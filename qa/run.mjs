@@ -57,6 +57,12 @@ async function drag(from, dx, dy = 0, keys) {
   if (keys) await page.keyboard.up(keys);
   await wait(60);
 }
+// Buttons of a clip show only under the pointer
+const clipButton = async (j, what) => {
+  const c = await box(`.clip[data-j="${j}"]`);
+  await page.mouse.move(c.x + Math.min(120, c.width / 3), c.y + 60);
+  await page.locator(`.clip[data-j="${j}"] ${what}`).click();
+};
 const mid = (b, fy = 0.6) => ({ x: b.x + b.width / 2, y: b.y + b.height * fy });
 
 try {
@@ -89,6 +95,21 @@ try {
   await page.keyboard.press('Escape');
   await page.fill('#q', '');
   await page.locator('#q').blur();
+
+  await page.click('[data-for="st"].dd');
+  await page.locator('.pop .it', { hasText: 'Techno_Peak' }).click();
+  const folders = await page.locator('#rows .rw > div:last-child').allTextContents();
+  check(
+    'folder list filters',
+    folders.length > 0 && folders.every(f => f === 'Techno_Peak') && !(await page.isVisible('.pop')),
+    folders.length,
+  );
+  await page.click('[data-for="yr"].dd');
+  await page.screenshot({ path: join(shots, '4-list.png') });
+  await page.keyboard.press('Escape');
+  check('Escape closes a list', !(await page.isVisible('.pop')));
+  await page.click('[data-for="st"].dd');
+  await page.locator('.pop .it').first().click();
 
   // Drag from the list: after the first track, then in front of it
   const dragRow = async (q, x, y) => {
@@ -334,7 +355,7 @@ try {
   // Grid correction survives, on the track
   s = await S();
   await page.click('#zf');
-  await page.locator('.clip[data-j="1"] [data-n="1"]').click();
+  await clipButton(1, '[data-n="1"]');
   await wait(300);
   t = await S();
   check(
@@ -378,9 +399,9 @@ try {
   await page.locator('.it[data-id]').first().click();
   await page.waitForFunction(() => mixPlanner.mix.clips.length > 0);
   check('open from the menu', (await S()).n === saved.n);
-  await page.locator('.clip[data-j="1"] [data-mv="1"]').click();
+  await clipButton(1, '[data-mv="1"]');
   check('play later button', (await S()).titles[2] === saved.titles[1]);
-  await page.locator('.clip[data-j="2"] .x').click();
+  await clipButton(2, '.x');
   check('remove button', (await S()).n === saved.n - 1);
   await analysed();
   await page.click('#zf');

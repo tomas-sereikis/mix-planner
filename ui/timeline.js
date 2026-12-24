@@ -144,9 +144,12 @@ export class Timeline {
         const t = m.t,
           weak = t.confidence < 0.25;
         h +=
-          `<div class="clip ${j === sel || j === sel - 1 ? 'sel' : ''}" data-j="${j}" style="--c:var(--${j % 2 ? 'B' : 'A'});left:${X(m.s)}px;width:${(m.e - m.s) * this.px}px;top:${RULER + (j % 2 ? lh + GAP : 0)}px;height:${lh}px"><div class="hd"><img alt="" draggable="false" src="${esc(coverUrl(t))}"><b>${j + 1}. ${esc(t.title)}</b><span>${esc(t.artist)}</span><span class="num">${t.bpm.toFixed(1)}${Math.abs(t.bpm - mix.bpm) > 0.05 ? ' → ' + mix.bpm.toFixed(1) : ''}</span><span>${esc(t.key)}</span>` +
-          `<span class="g32" title="Move the 32 grid by one bar (Shift: one beat)${weak ? '. The analysis is not sure here, check by ear' : ''}"><span style="color:${weak ? 'var(--en)' : '#999'}">${weak ? '32?' : '32'}</span><u data-n="-1">◀</u><u data-n="1">▶</u></span><span class="mvb" title="Play earlier / later in the mix">${j ? '<u data-mv="-1">⇤</u>' : ''}${j < C.length - 1 ? '<u data-mv="1">⇥</u>' : ''}</span></div>` +
-          '<b class="x" title="Remove">×</b><div class="tm l" title="Start: drag to trim"></div><div class="tm r" title="End: drag to trim"></div><canvas></canvas></div>';
+          `<div class="clip ${j === sel || j === sel - 1 ? 'sel' : ''}" data-j="${j}" style="--c:var(--${j % 2 ? 'B' : 'A'});left:${X(m.s)}px;width:${(m.e - m.s) * this.px}px;top:${RULER + (j % 2 ? lh + GAP : 0)}px;height:${lh}px"><div class="hd"><img alt="" draggable="false" src="${esc(coverUrl(t))}"><b>${j + 1}. ${esc(t.title)}</b><span class="by">${esc(t.artist)}</span><span class="num">${t.bpm.toFixed(1)}${Math.abs(t.bpm - mix.bpm) > 0.05 ? ' → ' + mix.bpm.toFixed(1) : ''}</span><span>${esc(t.key)}</span>` +
+          (weak ? '<span class="weak" title="The analysis is not sure where the 32 starts here. Check by ear">32?</span>' : '') +
+          '</div><div class="ctl"><span title="Move the 32 grid by one bar (Shift: one beat)">32</span><u data-n="-1" title="32 grid one bar earlier (Shift: one beat)">◀</u><u data-n="1" title="32 grid one bar later (Shift: one beat)">▶</u>' +
+          (j ? '<u data-mv="-1" title="Play earlier in the mix">⇤</u>' : '') +
+          (j < C.length - 1 ? '<u data-mv="1" title="Play later in the mix">⇥</u>' : '') +
+          '<u class="x" title="Remove">×</u></div><div class="tm l" title="Start: drag to trim"></div><div class="tm r" title="End: drag to trim"></div><canvas></canvas></div>';
       });
       if (this.drop != null) h += `<div class="drop" style="left:${this.drop.x}px"></div>`;
       this.in.innerHTML = h + '<div id="ph"></div>';
@@ -171,6 +174,7 @@ export class Timeline {
     const v0 = Math.max(0, this.el.scrollLeft - L),
       v1 = Math.min((m.e - m.s) * PX, this.el.scrollLeft + this.el.clientWidth - L);
     el.querySelector('.hd').style.left = Math.max(0, v0) + 'px';
+    el.querySelector('.ctl').style.right = Math.max(0, (m.e - m.s) * PX - v1) + 'px';
     if (v1 <= v0) {
       cv.width = 0;
       return;

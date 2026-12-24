@@ -219,10 +219,6 @@ kbd {
   width: 100%;
   margin: 2px 0;
 }
-.clip .mvb {
-  display: inline-flex;
-  gap: 3px;
-}
 #blank {
   position: sticky;
   left: 0;
@@ -249,19 +245,6 @@ kbd {
 }
 #count {
   white-space: nowrap;
-}
-.clip .mvb u {
-  text-decoration: none;
-  cursor: pointer;
-  color: #aaa;
-  padding: 0 4px;
-  border: 1px solid #444;
-  border-radius: 2px;
-  line-height: 13px;
-  font-size: 10px;
-}
-.clip .mvb u:hover {
-  color: #fff;
 }
 .drop {
   position: absolute;
@@ -344,4 +327,31 @@ kbd {
 }
 .seek:hover i {
   height: 9px;
+}
+.dd {
+  position: relative;
+  width: 100%;
+  margin-top: 6px;
+  text-align: left;
+  font-size: 13px;
+  font-weight: 400;
+  letter-spacing: 0;
+  background: #0f0f0f;
+  border-color: var(--ln);
+  padding-right: 24px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dd::after {
+  content: '▾';
+  position: absolute;
+  right: 9px;
+  color: var(--dm);
+}
+.dd.set {
+  color: var(--B);
+}
+select {
+  display: none !important;
 }

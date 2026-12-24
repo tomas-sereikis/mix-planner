@@ -109,18 +109,6 @@
   right: 0;
   border-right: 3px solid var(--c);
 }
-.clip .x {
-  position: absolute;
-  right: 12px;
-  top: 1px;
-  color: #888;
-  cursor: pointer;
-  z-index: 4;
-  font-size: 14px;
-}
-.clip .x:hover {
-  color: #fff;
-}
 .ov {
   position: absolute;
   background: rgba(255, 255, 255, 0.035);
@@ -246,35 +234,57 @@
   color: #fff;
   font-weight: 600;
 }
-.g32 {
-  margin-left: 4px;
-  display: inline-flex;
+
+/* Names shorten first; tempo and key stay */
+.clip .hd > * {
+  flex: none;
+}
+.clip .hd > b,
+.clip .hd > .by {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.clip .hd > .by {
+  flex-shrink: 4;
+}
+.clip .hd .weak {
+  color: var(--en);
+}
+/* Buttons appear under the pointer, above the swap line, at the visible end of the clip */
+.clip .ctl {
+  position: absolute;
+  top: 0;
+  right: 0;
+  height: 20px;
+  display: flex;
   gap: 3px;
   align-items: center;
+  padding: 0 12px 0 8px;
+  background: #2b2b2b;
+  color: #999;
+  font-size: 11px;
+  z-index: 7;
+  visibility: hidden;
 }
-.g32 u {
+.clip:hover .ctl {
+  visibility: visible;
+}
+.clip .ctl u {
   text-decoration: none;
   cursor: pointer;
-  color: #aaa;
-  padding: 0 4px;
-  border: 1px solid #444;
+  color: #ddd;
+  min-width: 20px;
+  text-align: center;
+  line-height: 16px;
   border-radius: 2px;
-  line-height: 13px;
-  font-size: 10px;
+  background: #3a3a3a;
 }
-.g32 u:hover {
+.clip .ctl u:hover {
+  background: #555;
   color: #fff;
 }
-
-/* The remove button keeps its own corner */
-.clip .hd {
-  padding-right: 34px;
-}
-.clip .x {
-  right: 3px;
-  top: 0;
-  height: 20px;
-  line-height: 19px;
-  padding: 0 8px;
-  background: #121212;
+.clip .ctl u.x:hover {
+  background: var(--no);
 }

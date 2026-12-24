@@ -1,6 +1,7 @@
 // The library list: what fits after the last track, filters, quick listening and dragging into the mix
 import { $, esc, say } from './dom.js';
 import { coverUrl } from './api.js';
+import { dropdown } from './dropdown.js';
 import { fitting, plain } from './matching.js';
 import { rel, splitKey } from './model.js';
 import { Audition } from './player.js';
@@ -38,6 +39,7 @@ export class Browser {
         this.reset();
         if (id !== 'q') e.target.blur();
       });
+    this.lists = ['yr', 'ad', 'st'].map(id => dropdown($(id)));
     $('allk').onclick = () => {
       this.all = !this.all;
       this.reset();
@@ -91,6 +93,7 @@ export class Browser {
         .join('');
     if (keep[0]) $('yr').value = keep[0];
     if (keep[1]) $('st').value = keep[1];
+    this.lists.forEach(show => show());
   }
   // Point the list at the last track of the mix
   follow() {

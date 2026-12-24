@@ -1,5 +1,6 @@
 import * as api from './api.js';
 import { $, say, store } from './dom.js';
+import { closeDropdown } from './dropdown.js';
 import { documents } from './documents.js';
 import { Mix, shiftGrid } from './model.js';
 import { Player } from './player.js';
@@ -122,6 +123,7 @@ addEventListener('keydown', e => {
     cmd = e.metaKey || e.ctrlKey;
   if (k === 'Escape') {
     docs.closeMenu();
+    closeDropdown();
     if (typing) {
       if (e.target.id === 'q') {
         e.target.value = '';
