@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Mix Planner</title>
+    <link rel="stylesheet" href="timeline.css" />
+    <link rel="stylesheet" href="browser.css" />
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <div id="bar">
+      <button id="mixbtn" title="Your mixes">Mix ▾</button>
+      <button class="pl" id="play" title="Play / stop (Space)">▶</button><span id="time" class="num">0:00.0</span>
+      <button id="follow" title="Keep the playhead in view while playing (F). Scrolling away turns it off">FOLLOW</button>
+      <span class="dm" id="mixinfo"></span>
+      <span id="pos"></span><span id="trx"></span><span id="msg"></span>
+      <span class="sp"></span>
+      <span class="seg"
+        ><button id="zo" title="Zoom out (−)">−</button><button id="zf" title="Whole mix">Fit</button
+        ><button id="zi" title="Zoom in (+)">+</button></span
+      >
+      <span class="rd"
+        ><span class="lbl">Master</span><button class="pl" id="bm" style="width: 24px" title="−0.5 BPM">−</button
+        ><input
+          id="mbpm"
+          class="num"
+          title="Mix tempo: type a value and press Enter. Empty = tempo of the first track"
+          style="width: 66px; text-align: center; font-size: 16px; font-weight: 600; color: #fff"
+        /><button class="pl" id="bp" style="width: 24px" title="+0.5 BPM">+</button><span class="dm">BPM</span></span
+      >
+    </div>
+    <section id="tl"><div id="tlIn"></div></section>
+    <div id="split" title="Drag to resize"></div>
+    <section id="br">
+      <div id="side">
+        <div>
+          <div class="lbl" style="display: flex; justify-content: space-between; align-items: center">
+            Key
+            <span class="hint" style="text-transform: none; letter-spacing: 0"
+              ><button id="allk" title="Show every key and tempo">ALL</button> <kbd>←</kbd><kbd>→</kbd> <kbd>M</kbd></span
+            >
+          </div>
+          <div class="keys" id="keys"></div>
+          <div class="hint" style="margin-top: 6px">
+            <span style="color: var(--ok)">■</span> match &nbsp;<span style="color: var(--en)">■</span> energy +2
+          </div>
+        </div>
+        <div>
+          <div class="lbl" style="display: flex; justify-content: space-between">
+            BPM <span id="bpmv" class="num" style="color: var(--tx); letter-spacing: 0"></span>
+          </div>
+          <div class="seg" id="tol" style="margin-top: 6px; display: flex"></div>
+        </div>
+        <div>
+          <div class="lbl">Year</div>
+          <select id="yr" style="width: 100%; margin-top: 6px"></select>
+        </div>
+        <div>
+          <div class="lbl">Added</div>
+          <select id="ad" style="width: 100%; margin-top: 6px">
+            <option value="0">Any time</option>
+            <option value="30">Last 30 days</option>
+            <option value="90">Last 90 days</option>
+          </select>
+        </div>
+        <div>
+          <div class="lbl">Folder</div>
+          <select id="st" style="width: 100%; margin-top: 6px"></select>
+        </div>
+      </div>
+      <div id="list">
+        <div id="lt">
+          <input id="q" placeholder="Search" /><span class="hint" id="count"></span
+          ><button id="reload" title="Read the music folder and Traktor again">↻</button><span class="sp"></span
+          ><span class="hint"
+            ><kbd>↑</kbd><kbd>↓</kbd> <kbd>P</kbd> listen &nbsp; <kbd>ENTER</kbd> or drag: add &nbsp; <kbd>SPACE</kbd> play &nbsp;
+            <kbd>⌘Z</kbd> undo &nbsp; <kbd>⌘</kbd> + scroll zoom &nbsp; <kbd>SHIFT</kbd> + drag: 32s</span
+          >
+        </div>
+        <div class="rw" id="cols"></div>
+        <div id="rows"></div>
+      </div>
+    </section>
+    <script type="module" src="main.js"></script>
+  </body>
+</html>

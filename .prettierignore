@@ -1,0 +1,5 @@
+src-tauri/
+node_modules/
+.superpowers/
+pnpm-lock.yaml
+qa/shots/

@@ -1,0 +1,189 @@
+//! The whole backend through its request handler, on a made-up home folder with real audio files.
+use mix_planner::api::{Api, Reply};
+use serde_json::{json, Value};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU32, Ordering};
+
+struct Home(PathBuf);
+impl Drop for Home {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+impl Home {
+    fn new() -> Self {
+        static N: AtomicU32 = AtomicU32::new(0);
+        let dir = std::env::temp_dir().join(format!("mix-planner-test-{}-{}", std::process::id(), N.fetch_add(1, Ordering::Relaxed)));
+        std::fs::create_dir_all(dir.join("Music/MusicLibrary/Techno/2026")).unwrap();
+        Self(dir)
+    }
+    fn api(&self) -> Api {
+        Api::new(self.0.clone(), self.0.join("data"), self.0.join("cache")).unwrap()
+    }
+    fn file(&self, name: &str) -> PathBuf {
+        self.0.join("Music/MusicLibrary/Techno/2026").join(name)
+    }
+    /// Kicks at 140 BPM from 0.2 s, 40 s long
+    fn track(&self, name: &str, rate: u32) -> PathBuf {
+        let beat = 60.0 / 140.0;
+        let sample = |i: u32| {
+            let t = f64::from(i) / f64::from(rate) - 0.2;
+            if t < 0.0 {
+                return 0.0;
+            }
+            let k = t % beat;
+            ((std::f64::consts::TAU * (50.0 * k + 12.0 * (1.0 - (-k * 40.0).exp()))).sin() * (-k * 12.0).exp() * 0.8) as f32
+        };
+        let data = (0..rate * 40).flat_map(|i| [sample(i); 2]).collect();
+        let p = self.file(name);
+        std::fs::write(&p, mix_planner::audio::Pcm { rate, data }.wav()).unwrap();
+        p
+    }
+    fn traktor(&self, file: &Path, extra: &str) {
+        let dir = self.0.join("Documents/Native Instruments/Traktor 3.11.1");
+        std::fs::create_dir_all(&dir).unwrap();
+        let colons = file.parent().unwrap().to_string_lossy().replace('/', "/:") + "/:";
+        let name = file.file_name().unwrap().to_string_lossy().replace('&', "&amp;");
+        let xml = format!(
+            r#"<?xml version="1.0"?><NML VERSION="19"><COLLECTION ENTRIES="1"><ENTRY TITLE="Known" ARTIST="Someone"><LOCATION DIR="{colons}" FILE="{name}" VOLUME="x"/><INFO KEY="8m" PLAYTIME="40" RANKING="255" PLAYCOUNT="3" IMPORT_DATE="2026/5/10"/><TEMPO BPM="140.000"/>{extra}</ENTRY></COLLECTION></NML>"#
+        );
+        std::fs::write(dir.join("collection.nml"), xml).unwrap();
+    }
+}
+const GRID: &str = r#"<CUE_V2 TYPE="4" START="200.0"/>"#;
+fn q(p: &Path) -> String {
+    format!("f={}", p.to_string_lossy().replace('%', "%25").replace(' ', "%20").replace('&', "%26").replace('#', "%23"))
+}
+fn value(r: &Reply) -> Value {
+    assert_eq!(r.status, 200, "{}", String::from_utf8_lossy(&r.body));
+    serde_json::from_slice(&r.body).unwrap()
+}
+
+#[test]
+fn library_joins_traktor_and_plain_files() {
+    let h = Home::new();
+    let known = h.track("Some & One - #1 100%.wav", 44100);
+    h.track("Artist - Song.wav", 44100);
+    std::fs::write(h.file("._junk.wav"), b"x").unwrap();
+    std::fs::write(h.file("notes.txt"), b"x").unwrap();
+    std::fs::write(h.file("broken.flac"), b"not audio").unwrap();
+    h.traktor(&known, GRID);
+    let v = value(&h.api().handle("/library", "", b""));
+    let t = v["tracks"].as_array().unwrap();
+    assert_eq!(t.len(), 3);
+    let find = |n: &str| t.iter().find(|t| t["title"] == n).unwrap_or_else(|| panic!("{n} missing in {t:?}"));
+    let k = find("Known");
+    assert_eq!((k["stars"].as_u64(), k["plays"].as_u64(), k["key"].as_str()), (Some(5), Some(3), Some("8m")));
+    assert_eq!((k["grid"].as_f64(), k["folder"].as_str()), (Some(0.2), Some("Techno")));
+    assert_eq!(find("Song")["artist"], "Artist");
+    assert!(find("Song")["bpm"].is_null());
+    assert!(v["note"].is_null());
+}
+
+#[test]
+fn a_damaged_or_missing_collection_still_shows_the_music() {
+    let h = Home::new();
+    let f = h.track("A - B.wav", 44100);
+    let v = value(&h.api().handle("/library", "", b""));
+    assert_eq!(v["tracks"].as_array().unwrap().len(), 1);
+    assert!(v["note"].as_str().unwrap().contains("Traktor"));
+    h.traktor(&f, "<OOPS");
+    let v = value(&h.api().handle("/library", "", b""));
+    assert_eq!(v["tracks"].as_array().unwrap().len(), 1);
+    assert!(v["note"].is_string());
+}
+
+#[test]
+fn a_missing_music_folder_is_an_error_not_a_crash() {
+    let h = Home::new();
+    std::fs::remove_dir_all(h.0.join("Music")).unwrap();
+    let r = h.api().handle("/library", "", b"");
+    assert_eq!(r.status, 400);
+    assert!(String::from_utf8_lossy(&r.body).contains("MusicLibrary"));
+}
+
+#[test]
+fn analysis_is_right_cached_and_correctable() {
+    let h = Home::new();
+    let f = h.track("a b.wav", 48000);
+    h.traktor(&f, GRID);
+    let api = h.api();
+    value(&api.handle("/library", "", b""));
+    let v = value(&api.handle("/analysis", &q(&f), b""));
+    assert_eq!(v["bpm"], 140.0);
+    // The bar may be chosen anew, the beat may not move
+    let beat = 60.0 / 140.0;
+    let off = (v["grid"].as_f64().unwrap() - 0.2) / beat;
+    assert!((off - off.round()).abs() < 1e-6, "{off}");
+    assert!((v["len"].as_f64().unwrap() - 40.0).abs() < 0.01);
+    assert_eq!(v["wave"].as_array().unwrap().len(), 3);
+    assert_eq!(std::fs::read_dir(h.0.join("cache/waves")).unwrap().count(), 1);
+    assert_eq!(value(&api.handle("/analysis", &q(&f), b"")), v);
+
+    let fix = json!({"file": f, "grid": 0.5, "phrases": [0.5, 14.2]});
+    value(&api.handle("/grid", "", fix.to_string().as_bytes()));
+    // Also after the app was closed and opened again
+    let again = h.api();
+    value(&again.handle("/library", "", b""));
+    let v = value(&again.handle("/analysis", &q(&f), b""));
+    assert_eq!((v["grid"].as_f64(), v["confidence"].as_f64()), (Some(0.5), Some(1.0)));
+    assert_eq!(v["phrases"], json!([0.5, 14.2]));
+    let bad = json!({"file": f, "grid": "x", "phrases": []});
+    assert_eq!(again.handle("/grid", "", bad.to_string().as_bytes()).status, 400);
+}
+
+#[test]
+fn audio_keeps_its_length_and_rate() {
+    let h = Home::new();
+    let f = h.track("x.wav", 48000);
+    let api = h.api();
+    value(&api.handle("/library", "", b""));
+    let r = api.handle("/audio", &q(&f), b"");
+    assert_eq!((r.status, r.mime, &r.body[..4]), (200, "audio/wav", &b"RIFF"[..]));
+    assert_eq!(u32::from_le_bytes(r.body[24..28].try_into().unwrap()), 48000);
+    assert_eq!(r.body.len(), 44 + 48000 * 40 * 4);
+}
+
+#[test]
+fn files_outside_the_library_cannot_be_read() {
+    let h = Home::new();
+    h.track("x.wav", 44100);
+    let secret = h.0.join("secret.wav");
+    std::fs::copy(h.file("x.wav"), &secret).unwrap();
+    let api = h.api();
+    value(&api.handle("/library", "", b""));
+    let sneaky = h.file("../../../../secret.wav");
+    for path in ["/audio", "/analysis", "/cover"] {
+        for f in [secret.as_path(), sneaky.as_path(), Path::new("/etc/hosts"), Path::new("")] {
+            assert_eq!(api.handle(path, &q(f), b"").status, 400, "{path} {}", f.display());
+        }
+    }
+    assert_eq!(api.handle("/mix", "id=../../secret", b"").status, 400);
+    assert_eq!(api.handle("/selftest", "", b"{}").status, 400);
+}
+
+#[test]
+fn unreadable_audio_and_covers_answer_with_an_error() {
+    let h = Home::new();
+    std::fs::write(h.file("bad.flac"), b"fLaC nonsense").unwrap();
+    let api = h.api();
+    value(&api.handle("/library", "", b""));
+    let f = q(&h.file("bad.flac"));
+    assert_eq!(api.handle("/audio", &f, b"").status, 400);
+    assert_eq!(api.handle("/cover", &f, b"").status, 404);
+    assert!(String::from_utf8_lossy(&api.handle("/analysis", &f, b"").body).contains("no BPM"));
+}
+
+#[test]
+fn mixes_round_trip() {
+    let h = Home::new();
+    let api = h.api();
+    let mix = json!({"id": "mix-1", "name": "Žiema ✓", "tempo": 148.5, "clips": [{"file": "a"}]});
+    value(&api.handle("/mix/save", "", mix.to_string().as_bytes()));
+    assert_eq!(value(&api.handle("/mixes", "", b""))[0]["name"], "Žiema ✓");
+    assert_eq!(value(&api.handle("/mix", "id=mix-1", b""))["tempo"], 148.5);
+    assert_eq!(api.handle("/mix/save", "", b"{broken").status, 400);
+    value(&api.handle("/mix/delete", "id=mix-1", b""));
+    assert_eq!(value(&api.handle("/mixes", "", b"")), json!([]));
+    assert_eq!(api.handle("/mix", "id=mix-1", b"").status, 400);
+}

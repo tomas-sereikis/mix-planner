@@ -1,0 +1,137 @@
+//! Decoding. Analysis and playback use the same decoder, so a grid always lines up with what is heard.
+use std::fs::File;
+use std::path::Path;
+use symphonia::core::audio::SampleBuffer;
+use symphonia::core::codecs::{DecoderOptions, CODEC_TYPE_NULL};
+use symphonia::core::errors::Error;
+use symphonia::core::formats::FormatOptions;
+use symphonia::core::io::MediaSourceStream;
+use symphonia::core::meta::MetadataOptions;
+use symphonia::core::probe::Hint;
+
+pub struct Pcm {
+    pub rate: u32,
+    /// Interleaved stereo
+    pub data: Vec<f32>,
+}
+
+pub fn decode(path: &Path) -> Result<Pcm, String> {
+    let err = |e: Error| format!("{}: {e}", path.display());
+    let file = File::open(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let stream = MediaSourceStream::new(Box::new(file), Default::default());
+    let mut hint = Hint::new();
+    if let Some(ext) = path.extension().and_then(|e| e.to_str()) {
+        hint.with_extension(ext);
+    }
+    let options = FormatOptions { enable_gapless: true, ..Default::default() };
+    let mut format = symphonia::default::get_probe().format(&hint, stream, &options, &MetadataOptions::default()).map_err(err)?.format;
+    let track = format.tracks().iter().find(|t| t.codec_params.codec != CODEC_TYPE_NULL).ok_or("no audio track")?;
+    let id = track.id;
+    let mut decoder = symphonia::default::get_codecs().make(&track.codec_params, &DecoderOptions::default()).map_err(err)?;
+    let mut pcm = Pcm { rate: track.codec_params.sample_rate.unwrap_or(44100), data: Vec::new() };
+    let mut buffer: Option<SampleBuffer<f32>> = None;
+    // The end of the file; a damaged tail keeps what was decoded before it
+    while let Ok(packet) = format.next_packet() {
+        if packet.track_id() != id {
+            continue;
+        }
+        let decoded = match decoder.decode(&packet) {
+            Ok(d) => d,
+            Err(Error::DecodeError(_)) => continue,
+            Err(e) => return Err(err(e)),
+        };
+        let spec = *decoded.spec();
+        pcm.rate = spec.rate;
+        let need = decoded.capacity();
+        if buffer.as_ref().is_none_or(|b| b.capacity() < need * spec.channels.count()) {
+            buffer = Some(SampleBuffer::new(need as u64, spec));
+        }
+        let buf = buffer.as_mut().unwrap();
+        buf.copy_interleaved_ref(decoded);
+        match spec.channels.count() {
+            2 => pcm.data.extend_from_slice(buf.samples()),
+            1 => pcm.data.extend(buf.samples().iter().flat_map(|&s| [s, s])),
+            n => pcm.data.extend(buf.samples().chunks_exact(n).flat_map(|c| [c[0], c[1]])),
+        }
+    }
+    if pcm.data.is_empty() {
+        return Err(format!("{}: no audio could be decoded", path.display()));
+    }
+    Ok(pcm)
+}
+
+impl Pcm {
+    pub fn seconds(&self) -> f64 {
+        self.data.len() as f64 / 2.0 / self.rate as f64
+    }
+
+    /// Mono at `rate`, low-passed first so nothing folds back.
+    pub fn mono(&self, rate: u32) -> Vec<f32> {
+        let mut x: Vec<f32> = self.data.as_chunks::<2>().0.iter().map(|c| (c[0] + c[1]) * 0.5).collect();
+        if rate < self.rate {
+            for q in [0.541, 1.307] {
+                Biquad::low(rate as f64 * 0.45, q, self.rate as f64).run(&mut x);
+            }
+        }
+        let step = self.rate as f64 / rate as f64;
+        let n = (x.len() as f64 / step) as usize;
+        (0..n)
+            .map(|i| {
+                let p = i as f64 * step;
+                let (a, f) = (p as usize, p.fract() as f32);
+                x[a] * (1.0 - f) + x.get(a + 1).copied().unwrap_or(0.0) * f
+            })
+            .collect()
+    }
+
+    /// 16-bit WAV for the player
+    pub fn wav(&self) -> Vec<u8> {
+        let bytes = (self.data.len() * 2) as u32;
+        let mut out = Vec::with_capacity(44 + bytes as usize);
+        out.extend_from_slice(b"RIFF");
+        out.extend_from_slice(&(36 + bytes).to_le_bytes());
+        out.extend_from_slice(b"WAVEfmt ");
+        out.extend_from_slice(&16u32.to_le_bytes());
+        out.extend_from_slice(&1u16.to_le_bytes());
+        out.extend_from_slice(&2u16.to_le_bytes());
+        out.extend_from_slice(&self.rate.to_le_bytes());
+        out.extend_from_slice(&(self.rate * 4).to_le_bytes());
+        out.extend_from_slice(&4u16.to_le_bytes());
+        out.extend_from_slice(&16u16.to_le_bytes());
+        out.extend_from_slice(b"data");
+        out.extend_from_slice(&bytes.to_le_bytes());
+        for s in &self.data {
+            out.extend_from_slice(&((s.clamp(-1.0, 1.0) * 32767.0) as i16).to_le_bytes());
+        }
+        out
+    }
+}
+
+/// Second-order filter (RBJ cookbook)
+pub struct Biquad {
+    b: [f64; 3],
+    a: [f64; 2],
+}
+
+impl Biquad {
+    pub fn low(freq: f64, q: f64, rate: f64) -> Self {
+        let (s, c) = (std::f64::consts::TAU * freq / rate).sin_cos();
+        let (al, a0) = (s / 2.0 / q, 1.0 + s / 2.0 / q);
+        Self { b: [(1.0 - c) / 2.0 / a0, (1.0 - c) / a0, (1.0 - c) / 2.0 / a0], a: [-2.0 * c / a0, (1.0 - al) / a0] }
+    }
+    pub fn high(freq: f64, q: f64, rate: f64) -> Self {
+        let (s, c) = (std::f64::consts::TAU * freq / rate).sin_cos();
+        let (al, a0) = (s / 2.0 / q, 1.0 + s / 2.0 / q);
+        Self { b: [(1.0 + c) / 2.0 / a0, -(1.0 + c) / a0, (1.0 + c) / 2.0 / a0], a: [-2.0 * c / a0, (1.0 - al) / a0] }
+    }
+    pub fn run(&self, x: &mut [f32]) {
+        let (mut z1, mut z2) = (0.0f64, 0.0f64);
+        for s in x {
+            let i = *s as f64;
+            let o = self.b[0] * i + z1;
+            z1 = self.b[1] * i - self.a[0] * o + z2;
+            z2 = self.b[2] * i - self.a[1] * o;
+            *s = o as f32;
+        }
+    }
+}

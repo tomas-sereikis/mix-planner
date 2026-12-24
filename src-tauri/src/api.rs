@@ -1,0 +1,187 @@
+//! One request handler behind both the app's `mp://` scheme and the QA server.
+use crate::{audio, beatgrid, library, store};
+use base64::Engine;
+use serde_json::{json, Value};
+use std::collections::hash_map::DefaultHasher;
+use std::collections::HashMap;
+use std::hash::{Hash, Hasher};
+use std::path::{Path, PathBuf};
+use std::sync::{Condvar, Mutex, RwLock};
+
+/// Raise when the analysis changes, so old cached results are not used
+const ANALYSIS: u32 = 1;
+const WAVE_HOP: usize = 110; // 200 frames a second
+
+pub struct Reply {
+    pub status: u16,
+    pub mime: &'static str,
+    pub body: Vec<u8>,
+    pub cache: bool,
+}
+
+pub struct Api {
+    music: PathBuf,
+    home: PathBuf,
+    data: PathBuf,
+    cache: PathBuf,
+    mixes: store::Store,
+    tracks: RwLock<HashMap<String, library::Track>>,
+    grids: Mutex<Value>,
+    heavy: Slots,
+}
+
+/// Decoding takes a lot of memory, so only a few run at a time
+struct Slots(Mutex<usize>, Condvar);
+struct Slot<'a>(&'a Slots);
+impl Slots {
+    fn take(&self) -> Slot<'_> {
+        let mut n = self.1.wait_while(self.0.lock().unwrap(), |n| *n == 0).unwrap();
+        *n -= 1;
+        Slot(self)
+    }
+}
+impl Drop for Slot<'_> {
+    fn drop(&mut self) {
+        *self.0 .0.lock().unwrap() += 1;
+        self.0 .1.notify_one();
+    }
+}
+
+fn ok(v: &Value) -> Reply {
+    Reply { status: 200, mime: "application/json", body: v.to_string().into_bytes(), cache: false }
+}
+
+impl Api {
+    /// `data`: mixes and grid corrections; `cache`: anything that can be rebuilt
+    pub fn new(home: PathBuf, data: PathBuf, cache: PathBuf) -> Result<Self, String> {
+        for d in [cache.join("covers"), cache.join("waves")] {
+            std::fs::create_dir_all(&d).map_err(|e| format!("Cannot create {}: {e}", d.display()))?;
+        }
+        let mixes = store::Store::new(data.join("mixes"))?;
+        let read = |f: &str| std::fs::read(data.join(f)).ok().and_then(|b| serde_json::from_slice::<Value>(&b).ok());
+        let music = read("settings.json").and_then(|s| s["music"].as_str().map(PathBuf::from)).unwrap_or_else(|| home.join("Music/MusicLibrary"));
+        let grids = Mutex::new(read("grids.json").filter(Value::is_object).unwrap_or(json!({})));
+        Ok(Self { music, home, data, cache, mixes, tracks: Default::default(), grids, heavy: Slots(Mutex::new(3), Condvar::new()) })
+    }
+
+    pub fn handle(&self, path: &str, query: &str, body: &[u8]) -> Reply {
+        let q: HashMap<String, String> = query
+            .split('&')
+            .filter_map(|p| p.split_once('='))
+            .map(|(k, v)| (k.into(), percent_encoding::percent_decode_str(v).decode_utf8_lossy().into()))
+            .collect();
+        let get = |k: &str| q.get(k).map(String::as_str).unwrap_or("");
+        let parsed = || serde_json::from_slice::<Value>(body).map_err(|e| e.to_string());
+        let result = match path {
+            "/library" => self.library(),
+            "/analysis" => self.track(get("f")).and_then(|t| self.analysis(&t)).map(|v| ok(&v)),
+            "/audio" => self.track(get("f")).and_then(|t| {
+                let _slot = self.heavy.take();
+                Ok(Reply { status: 200, mime: "audio/wav", body: audio::decode(Path::new(&t.file))?.wav(), cache: false })
+            }),
+            "/cover" => self.track(get("f")).map(|t| self.cover(&t.file)),
+            "/grid" => parsed().and_then(|v| self.set_grid(&v)).map(|v| ok(&v)),
+            "/mixes" => Ok(ok(&Value::Array(self.mixes.list()))),
+            "/mix" => self.mixes.load(get("id")).map(|v| ok(&v)),
+            "/mix/save" => parsed().and_then(|v| self.mixes.save(v)).map(|v| ok(&v)),
+            "/mix/delete" => self.mixes.delete(get("id")).map(|v| ok(&v)),
+            "/selftest" if std::env::var_os("MIXPLANNER_SELFTEST").is_some() => {
+                store::write_atomic(&self.data.join("selftest.json"), body).map(|_| ok(&json!({})))
+            }
+            _ => Err("Not found".into()),
+        };
+        result.unwrap_or_else(|e| Reply { status: 400, mime: "text/plain; charset=utf-8", body: e.into_bytes(), cache: false })
+    }
+
+    fn library(&self) -> Result<Reply, String> {
+        let collection = library::find_collection(&self.home);
+        // Without Traktor's file the music still shows, with a note why ratings and grids are missing
+        let (tracks, note) = match library::scan(&self.music, collection.as_deref()) {
+            Ok(t) if collection.is_some() => (t, None),
+            Ok(t) => (t, Some("Traktor's collection was not found".to_string())),
+            Err(e) => (library::scan(&self.music, None).map_err(|_| e.clone())?, Some(e)),
+        };
+        let reply = ok(&json!({"tracks": tracks, "note": note, "folder": self.music, "selftest": std::env::var_os("MIXPLANNER_SELFTEST").is_some()}));
+        *self.tracks.write().unwrap() = tracks.into_iter().map(|t| (t.file.clone(), t)).collect();
+        Ok(reply)
+    }
+
+    /// Only files that are in the library can be asked for
+    fn track(&self, file: &str) -> Result<library::Track, String> {
+        self.tracks.read().unwrap().get(file).cloned().ok_or_else(|| "This track is not in the library".into())
+    }
+
+    fn cached(&self, kind: &str, file: &str, extra: impl Hash) -> PathBuf {
+        let mut h = DefaultHasher::new();
+        let modified = Path::new(file).metadata().and_then(|m| m.modified()).ok();
+        (file, modified, extra).hash(&mut h);
+        self.cache.join(kind).join(format!("{:016x}", h.finish()))
+    }
+
+    fn cover(&self, file: &str) -> Reply {
+        let p = self.cached("covers", file, 1);
+        let body = std::fs::read(&p).unwrap_or_else(|_| {
+            let c = library::cover(Path::new(file)).unwrap_or_default();
+            let _ = store::write_atomic(&p, &c);
+            c
+        });
+        Reply { status: if body.is_empty() { 404 } else { 200 }, mime: "image/jpeg", body, cache: true }
+    }
+
+    fn analysis(&self, t: &library::Track) -> Result<Value, String> {
+        let p = self.cached("waves", &t.file, (ANALYSIS, t.bpm.map(f64::to_bits), t.grid.map(f64::to_bits)));
+        let hit = std::fs::read(&p).ok().and_then(|b| serde_json::from_slice::<Value>(&b).ok());
+        let mut v = match hit {
+            Some(v) => v,
+            None => {
+                let _slot = self.heavy.take();
+                let v = analyse(t)?;
+                store::write_atomic(&p, v.to_string().as_bytes())?;
+                v
+            }
+        };
+        if let Some(fix) = self.grids.lock().unwrap().get(&t.file) {
+            v["grid"] = fix["grid"].clone();
+            v["phrases"] = fix["phrases"].clone();
+            v["confidence"] = 1.into();
+        }
+        Ok(v)
+    }
+
+    /// The user's own correction of a track's 32 grid
+    fn set_grid(&self, v: &Value) -> Result<Value, String> {
+        let file = self.track(v["file"].as_str().unwrap_or(""))?.file;
+        if !v["grid"].is_number() || !v["phrases"].as_array().is_some_and(|p| p.iter().all(Value::is_number)) {
+            return Err("Bad grid".into());
+        }
+        let mut g = self.grids.lock().unwrap();
+        g[file] = json!({"grid": v["grid"], "phrases": v["phrases"]});
+        store::write_atomic(&self.data.join("grids.json"), &serde_json::to_vec_pretty(&*g).unwrap())?;
+        Ok(json!({}))
+    }
+}
+
+pub fn analyse(t: &library::Track) -> Result<Value, String> {
+    let bpm = t.bpm.ok_or("This track has no BPM yet. Analyse it in Traktor first.")?;
+    let path = Path::new(&t.file);
+    let pcm = audio::decode(path)?;
+    let x = pcm.mono(beatgrid::SR);
+    let lossless = path.extension().and_then(|e| e.to_str()).is_some_and(|e| ["flac", "wav", "aif", "aiff"].contains(&e.to_lowercase().as_str()));
+    let g = beatgrid::analyse(&x, bpm, t.grid, lossless);
+    let rate = beatgrid::SR as f64;
+    let filtered = |filters: &[audio::Biquad]| {
+        let mut y = x.clone();
+        filters.iter().for_each(|f| f.run(&mut y));
+        let r = beatgrid::rms(&y, WAVE_HOP);
+        let top = beatgrid::percentile(&r, 99.0) + 1e-9;
+        let bytes: Vec<u8> = r.iter().map(|v| ((v / top).min(1.0) * 99.0) as u8).collect();
+        base64::engine::general_purpose::STANDARD.encode(bytes)
+    };
+    use audio::Biquad as B;
+    let steep = |f: fn(f64, f64, f64) -> B, hz: f64| [f(hz, 0.541, rate), f(hz, 1.307, rate)];
+    let ([a, b], [c, d]) = (steep(B::high, 200.0), steep(B::low, 2500.0));
+    Ok(json!({
+        "bpm": g.bpm, "grid": g.start, "phrases": g.phrases, "confidence": g.confidence, "len": pcm.seconds(), "fps": rate / WAVE_HOP as f64,
+        "wave": [filtered(&steep(B::low, 200.0)), filtered(&[a, b, c, d]), filtered(&steep(B::high, 2500.0))],
+    }))
+}

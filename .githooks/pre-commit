@@ -1,0 +1,4 @@
+#!/bin/sh
+# Turned on by "pnpm install" (see "prepare" in package.json)
+PATH="$HOME/.cargo/bin:$PATH"
+exec pnpm run check
