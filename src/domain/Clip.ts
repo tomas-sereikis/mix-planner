@@ -1,6 +1,6 @@
 import { BeatGrid } from '#domain/BeatGrid'
 import type { PlayableTrack } from '#domain/Track'
-import { type TransitionShape, USUAL_LEVELS } from '#domain/transitions'
+import { type TransitionShape, usualLevels } from '#domain/transitions'
 
 /** A track's part in the mix. It plays track seconds [in, out], stretched to the master tempo */
 export class Clip implements TransitionShape {
@@ -15,11 +15,8 @@ export class Clip implements TransitionShape {
   overlap = 32
   /** Where in the overlap the bass changes over, 0..1 */
   swap = 0.5
-  // Also those of the clip before it: the whole transition is kept with the incoming track
-  inFrom = USUAL_LEVELS.inFrom
-  inLevel = USUAL_LEVELS.inLevel
-  outLevel = USUAL_LEVELS.outLevel
-  outTo = USUAL_LEVELS.outTo
+  /** Also those of the clip before it: the whole transition is kept with the incoming track */
+  readonly levels = usualLevels()
   /** Cut by hand: a new analysis no longer moves its ends */
   trimmed = false
 

@@ -340,7 +340,7 @@
   background: var(--no);
 }
 
-/* Volume handles at both ends and at the bass swap: the incoming track's on the left of the line, the outgoing one's on the right */
+/* Handles of the shown band at both ends and at the bass swap: the incoming track's on the left of the line, the outgoing one's on the right */
 .lv {
   position: absolute;
   z-index: 8;
@@ -349,7 +349,7 @@
   margin: -7px 0 0 -6px;
   border: 2px solid #111;
   border-radius: 50%;
-  background: #ffe27a;
+  background: var(--lv);
   cursor: ns-resize;
 }
 .lv:hover {
@@ -360,7 +360,7 @@
   top: -4px;
   padding: 1px 4px;
   background: #000c;
-  color: #ffe27a;
+  color: var(--lv);
   font-size: 11px;
   font-weight: 700;
   visibility: hidden;

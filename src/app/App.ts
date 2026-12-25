@@ -9,7 +9,7 @@ import { SoundCache } from '#audio/SoundCache'
 import type { Edge, Mix } from '#domain/Mix'
 import { clamp } from '#domain/math'
 import { isPlayable, type Track } from '#domain/Track'
-import { type LevelName, USUAL_LEVELS } from '#domain/transitions'
+import { type Band, type LevelName, USUAL_LEVELS } from '#domain/transitions'
 import { Api } from '#services/Api'
 import { Preferences } from '#services/Preferences'
 import { LibraryBrowser } from '#ui/library/LibraryBrowser'
@@ -63,6 +63,8 @@ export class App {
 
   /** Index of the clip whose transition is selected */
   selected = 1
+  /** Which band the lines over the transitions show */
+  band: Band = 'volume'
   #follow = true
 
   get mix(): Mix {
@@ -187,9 +189,14 @@ export class App {
     this.mix.setOverlap(this.selected, bars)
     this.changed()
   }
-  /** Sets a volume of a transition back to the usual one */
+  /** Chooses what the lines over the transitions show and change */
+  showBand(band: Band): void {
+    this.band = band
+    this.timeline.draw()
+  }
+  /** Sets a level of a transition back to the usual one */
   resetLevel(j: number, name: LevelName): void {
-    this.mix.clips[j][name] = USUAL_LEVELS[name]
+    this.mix.clips[j].levels[this.band][name] = USUAL_LEVELS[this.band][name]
     this.player.redraw()
     this.changed()
   }

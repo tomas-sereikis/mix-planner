@@ -60,7 +60,7 @@ test('playing from anywhere, the preview and FOLLOW', async ({ page, planner }) 
   await page.evaluate(() => mixPlanner.timeline.reveal(mixPlanner.mix.clips[1].start))
   await planner.drag(await planner.middle('.lv[data-j="1"][data-level="outLevel"]'), { by: 0, down: 25 })
   expect((await planner.state()).playing, 'changing a volume keeps playing').toBe(true)
-  expect((await planner.state()).clips[1].outLevel).toBeLessThan(1)
+  expect((await planner.state()).clips[1].levels.volume.outLevel).toBeLessThan(1)
 })
 
 test('the music plays on while the mix is edited', async ({ page, planner }) => {

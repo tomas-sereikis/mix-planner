@@ -1,5 +1,9 @@
+import type { LevelName } from '#domain/transitions'
+
 /** The file format of a mix. Field names are kept short and must not change: people's mixes are stored with them */
-export interface SavedClip {
+/** Missing or null in mixes saved by older versions */
+export type SavedLevels = { [name in LevelName]?: number | null | undefined }
+export interface SavedClip extends SavedLevels {
   file: string
   title: string
   artist: string
@@ -8,11 +12,7 @@ export interface SavedClip {
   /** Bars of overlap */
   ov: number
   swap: number
-  /** Volumes; missing or null in mixes saved by older versions */
-  inFrom?: number | null
-  inLevel?: number | null
-  outLevel?: number | null
-  outTo?: number | null
+  eq?: Partial<Record<'low' | 'mid' | 'high', SavedLevels>>
   trimmed: boolean
 }
 export interface SavedMix {

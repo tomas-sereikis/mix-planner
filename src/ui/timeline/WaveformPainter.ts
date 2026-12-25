@@ -1,11 +1,13 @@
 import type { App } from '#app/App'
 import type { Waveform } from '#app/TrackLibrary'
 import type { Clip } from '#domain/Clip'
+import { BANDS } from '#domain/transitions'
+import { BAND_STYLES } from '#ui/timeline/bandStyles'
 import { VolumeScale } from '#ui/timeline/VolumeScale'
 
 const FONT = 'Helvetica Neue,sans-serif'
 /** Low, mid, high: colour and share of the height. Painted over each other in this order */
-const BANDS = [
+const COLORS = [
   { color: '#2f6bff', height: 0.46 },
   { color: '#ff9a1f', height: 0.33 },
   { color: '#f4f4f4', height: 0.2 },
@@ -119,7 +121,7 @@ export class WaveformPainter {
   #waveform(picture: Picture, { fps, bands }: Waveform): void {
     const { context, width, height, middle, clip, index, secondAt } = picture,
       { mix } = this.#app,
-      heights = BANDS.map(() => new Float32Array(width))
+      heights = COLORS.map(() => new Float32Array(width))
     for (let x = 0; x < width; x++) {
       const second = secondAt(x),
         gains = mix.gains(index, mix.toMix(clip, second)),
@@ -127,10 +129,10 @@ export class WaveformPainter {
         to = secondAt(x + 1) * fps
       for (let k = 0; k < bands.length; k++) {
         const level = (WaveformPainter.#level(bands[k], from, to) / 99) ** 1.3
-        heights[k][x] = level * gains[k] * gains[3] * height * BANDS[k].height
+        heights[k][x] = level * gains[k] * gains[3] * height * COLORS[k].height
       }
     }
-    BANDS.forEach(({ color }, k) => {
+    COLORS.forEach(({ color }, k) => {
       context.beginPath()
       context.moveTo(0, middle)
       for (let x = 0; x < width; x++) context.lineTo(x, middle - heights[k][x])
@@ -173,7 +175,7 @@ export class WaveformPainter {
     context.fillStyle = color
     for (const x of seconds.map(xOf)) if (x >= 0 && x <= width) context.fillRect(x, 0, density, height)
   }
-  /** The volume lines over the transitions into and out of the clip */
+  /** The lines of the shown band over the transitions into and out of the clip */
   #volumes(picture: Picture): void {
     const { mix } = this.#app,
       { clip, index } = picture,
@@ -189,15 +191,17 @@ export class WaveformPainter {
       from = Math.max(0, Math.ceil(xOf(mix.toTrack(clip, start)))),
       to = Math.min(width, Math.floor(xOf(mix.toTrack(clip, end))))
     if (to <= from) return
+    const band = BANDS.indexOf(this.#app.band),
+      { color } = BAND_STYLES[this.#app.band]
     const line = new Path2D()
     for (let x = from; x <= to; x++)
-      line.lineTo(x, scale.yOf(mix.gains(index, mix.toMix(clip, secondAt(x)))[3]) * density)
+      line.lineTo(x, scale.yOf(mix.gains(index, mix.toMix(clip, secondAt(x)))[band]) * density)
     const area = new Path2D(line)
     area.lineTo(to, scale.yOf(0) * density)
     area.lineTo(from, scale.yOf(0) * density)
-    context.fillStyle = 'rgba(255,226,122,.13)'
+    context.fillStyle = `${color}22`
     context.fill(area)
-    context.strokeStyle = '#ffe27a'
+    context.strokeStyle = color
     context.lineWidth = 1.5 * density
     context.stroke(line)
   }

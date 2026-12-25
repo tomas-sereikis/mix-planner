@@ -66,10 +66,7 @@ export class Planner {
           out: c.out,
           overlap: c.overlap,
           swap: c.swap,
-          inFrom: c.inFrom,
-          inLevel: c.inLevel,
-          outLevel: c.outLevel,
-          outTo: c.outTo,
+          levels: c.levels,
           off: j ? mix.offBy(j) : 0,
         })),
       }

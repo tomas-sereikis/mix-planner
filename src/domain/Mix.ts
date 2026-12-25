@@ -1,8 +1,8 @@
 import { Clip } from '#domain/Clip'
 import { clamp, EPS, nearest } from '#domain/math'
-import type { SavedClip, SavedMix } from '#domain/SavedMix'
+import type { SavedClip, SavedLevels, SavedMix } from '#domain/SavedMix'
 import { isPlayable, type PlayableTrack, type Track } from '#domain/Track'
-import { type Gains, incoming, outgoing, SILENT, USUAL_LEVELS } from '#domain/transitions'
+import { type Gains, incoming, type LevelName, type Levels, outgoing, SILENT } from '#domain/transitions'
 
 export type Edge = 'start' | 'end'
 interface Trim {
@@ -293,13 +293,15 @@ export class Mix {
         outP: c.out,
         ov: c.overlap,
         swap: c.swap,
-        inFrom: c.inFrom,
-        inLevel: c.inLevel,
-        outLevel: c.outLevel,
-        outTo: c.outTo,
+        ...c.levels.volume,
+        eq: { low: c.levels.low, mid: c.levels.mid, high: c.levels.high },
         trimmed: c.trimmed,
       })),
     }
+  }
+  /** What an older version did not save stays as usual */
+  static #restore(levels: Levels, saved: SavedLevels = {}): void {
+    for (const name of Object.keys(levels) as LevelName[]) levels[name] = saved[name] ?? levels[name]
   }
   /** Clips whose file is gone are left out and returned */
   static load(saved: SavedMix, find: (file: string) => Track | undefined): { mix: Mix; missing: SavedClip[] } {
@@ -313,15 +315,10 @@ export class Mix {
         continue
       }
       const clip = new Clip(track)
-      Object.assign(clip, {
-        overlap: s.ov,
-        swap: s.swap,
-        inFrom: s.inFrom ?? USUAL_LEVELS.inFrom,
-        inLevel: s.inLevel ?? USUAL_LEVELS.inLevel,
-        outLevel: s.outLevel ?? USUAL_LEVELS.outLevel,
-        outTo: s.outTo ?? USUAL_LEVELS.outTo,
-        trimmed: !!s.trimmed,
-      })
+      Object.assign(clip, { overlap: s.ov, swap: s.swap, trimmed: !!s.trimmed })
+      const { inFrom, inLevel, outLevel, outTo, eq } = s
+      Mix.#restore(clip.levels.volume, { inFrom, inLevel, outLevel, outTo })
+      for (const band of ['low', 'mid', 'high'] as const) Mix.#restore(clip.levels[band], eq?.[band])
       if (clip.trimmed) Object.assign(clip, { in: s.inP, out: s.outP })
       mix.clips.push(clip)
     }

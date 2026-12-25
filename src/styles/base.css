@@ -156,20 +156,20 @@ kbd {
 #save {
   min-width: 62px;
 }
-@media (max-width: 1650px) {
+@media (max-width: 1840px) {
   .pp .tr,
   #bar .rd .lbl,
   #bar .rd .dm {
     display: none;
   }
 }
-@media (max-width: 1470px) {
+@media (max-width: 1690px) {
   #mixinfo,
   #trx .lbl {
     display: none;
   }
 }
-@media (max-width: 1330px) {
+@media (max-width: 1550px) {
   #bar {
     gap: 6px;
     padding: 0 8px;
@@ -179,11 +179,14 @@ kbd {
     padding-right: 6px;
   }
   #mixname {
-    width: 84px;
+    width: clamp(84px, 100vw - 1316px, 200px);
   }
 }
 /* Zooming is left to the fingers and keys */
-@media (max-width: 1200px) {
+@media (max-width: 1330px) {
+  #mixname {
+    width: 72px;
+  }
   #hear span,
   #mixbtn span,
   #zi,
@@ -410,4 +413,9 @@ kbd {
 }
 select {
   display: none !important;
+}
+
+#trx button[data-band].on {
+  color: var(--lv);
+  border-bottom-color: var(--lv);
 }
