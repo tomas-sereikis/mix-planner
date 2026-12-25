@@ -1,8 +1,11 @@
 pub mod api;
 pub mod audio;
 pub mod beatgrid;
+pub mod key;
 pub mod library;
 pub mod sound;
 pub mod sounds;
 pub mod speed;
 pub mod store;
+pub mod tempo;
+pub mod unknown;

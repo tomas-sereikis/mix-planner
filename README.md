@@ -11,6 +11,7 @@ It only reads the music and Traktor's collection; it never writes to them.
 - **Maybe:** `⚑` or `N` marks a track as a candidate for this mix; `⚑ MAYBE` shows only those. Each mix has its own.
 - **Right mouse button** on a track: everything that can be done with it.
 - **Sounds alike:** `S`, or `≈` on a track in the mix, lists the tracks nearest to it in kick, bass, groove and colour, in every key (the colour of the key still shows what fits; choosing a key narrows the list) and within the other filters. The first time the whole library is measured, a few minutes in the background.
+- **Tracks Traktor has not analysed** get their BPM and key from this app, in the background when the library is read.
 - **Rate and hide:** press the stars to rate; `×` at the end of a row never shows that track again (`HIDDEN` brings it back). Both are kept by this app, Traktor's collection is not changed.
 - **Add:** drag a track onto the timeline, between any two others, or press `Enter`.
 - **Arrange:** drag a track to change the overlap (far to the left it cuts the end of the one before), its edges to cut its start or end, the white line to move the bass swap, the dots to set how loud a track starts, how loud it is before the drop, and how loud the other goes on after it and ends. `VOLUME`, `LOW`, `MID` and `HIGH` at the top choose which of them the dots change. All of it snaps to 4 beats, with `Shift` to the 32s.
@@ -42,10 +43,11 @@ The UI is TypeScript, one class per file, built by Vite. Imports go by layer: `#
 | `src/ui/`                   | what is on the screen: `timeline/`, `library/` and the top bar                 |
 | `src/services/`             | requests to Rust, window preferences                                           |
 | `src-tauri/src/beatgrid.rs` | tempo, beat, downbeat and 32-beat phrases from the audio                       |
+| `src-tauri/src/unknown.rs`  | tempo (`tempo.rs`) and key (`key.rs`) of tracks nobody analysed                |
 | `src-tauri/src/library.rs`  | Traktor's collection and file tags                                             |
 | `src-tauri/src/api.rs`      | every request the UI makes                                                     |
 | `tests/unit`, `tests/e2e`   | Node's test runner; Playwright                                                 |
 
-`cargo run --example downbeat` (in `src-tauri`) measures the analysis against Traktor's own grids. `cargo run --release --example keylock` measures the key lock. No source file may pass 600 lines.
+`cargo run --example downbeat` (in `src-tauri`) measures the analysis against Traktor's own grids. `cargo run --release --example keylock` measures the key lock, `check_unknown` the tempo and key found from the sound alone. No source file may pass 600 lines.
 
 Mixes are in `~/Library/Application Support/com.tomassereikis.mixplanner`. Another music folder: `{"music": "/path"}` in `settings.json` there.

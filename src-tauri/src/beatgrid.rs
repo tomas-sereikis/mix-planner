@@ -1,5 +1,6 @@
 //! Beatgrid and 32-beat phrases of a constant-tempo track, worked out from the whole audio.
 use crate::audio::Biquad;
+use crate::tempo;
 
 pub const SR: u32 = 22050;
 const HOP: usize = 64; // 2.9 ms
@@ -37,41 +38,8 @@ pub fn percentile(x: &[f32], p: f64) -> f32 {
     *v.select_nth_unstable_by(i, f32::total_cmp).1
 }
 
-fn argmax(v: &[f64]) -> usize {
+pub fn argmax(v: &[f64]) -> usize {
     (0..v.len()).max_by(|&a, &b| v[a].total_cmp(&v[b]).then(b.cmp(&a))).unwrap_or(0)
-}
-
-fn tempo(x: &[f32], bpm: f64) -> f64 {
-    let e = rms(&band(x, 35.0, 150.0), HOP);
-    let mut on: Vec<f32> = (0..e.len()).map(|i| if i < 4 { 0.0 } else { (e[i] - e[i - 4]).max(0.0) }).collect();
-    let cap = percentile(&on, 99.5);
-    on.iter_mut().for_each(|v| *v = v.min(cap));
-    let hits: Vec<(f64, f64)> = on.iter().enumerate().filter(|(_, &v)| v > cap * 0.02).map(|(i, &v)| ((i * HOP) as f64 / SR as f64, v as f64)).collect();
-    let power = |b: f64| -> f64 {
-        (1..=3)
-            .map(|h| {
-                let w = std::f64::consts::TAU * h as f64 * b / 60.0;
-                let (s, c) = hits.iter().fold((0.0, 0.0), |(s, c), &(t, v)| {
-                    let (a, b) = (w * t).sin_cos();
-                    (s + a * v, c + b * v)
-                });
-                s.hypot(c)
-            })
-            .sum()
-    };
-    let mut best = bpm;
-    for (span, step) in [(bpm * 0.008, 0.04), (0.05, 0.005), (0.006, 0.0005)] {
-        let n = (2.0 * span / step) as usize + 1;
-        let c: Vec<f64> = (0..n).map(|i| best - span + i as f64 * step).collect();
-        best = c[argmax(&c.iter().map(|&b| power(b)).collect::<Vec<_>>())];
-    }
-    // Productions are nearly always on a whole or half BPM
-    let round = (best * 2.0).round() / 2.0;
-    if (best - round).abs() < 0.02 {
-        round
-    } else {
-        best
-    }
 }
 
 /// Where in the beat the kick hits: onsets that happen in several bands at the same moment. A rolling bass fools the low band alone.
@@ -155,7 +123,7 @@ pub fn trusted(file: &str) -> bool {
 /// `trust` is false for formats whose decoders disagree with Traktor's by some milliseconds.
 pub fn analyse(x: &[f32], bpm: f64, grid: Option<f64>, trust: bool) -> Grid {
     let secs = x.len() as f64 / SR as f64;
-    let bpm = if grid.is_some() { bpm } else { tempo(x, bpm) };
+    let bpm = if grid.is_some() { bpm } else { tempo::exact(x, bpm) };
     let beat = 60.0 / bpm;
     let ph = match grid {
         None => phase(x, bpm),

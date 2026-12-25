@@ -89,7 +89,7 @@ impl Sounds {
 }
 
 fn measure(t: &Track) -> Result<Sound, String> {
-    let bpm = t.bpm.ok_or("This track has no BPM yet. Analyse it in Traktor first.")?;
+    let bpm = t.bpm.ok_or("The tempo of this track is not known")?;
     let x = audio::decode(Path::new(&t.file))?.mono(beatgrid::SR);
     let g = beatgrid::analyse(&x, bpm, t.grid, beatgrid::trusted(&t.file));
     sound::listen(&x, g.bpm, g.start).ok_or_else(|| "This track is too short to compare".into())

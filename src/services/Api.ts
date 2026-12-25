@@ -7,7 +7,15 @@ export interface LibraryReply {
   /** What is wrong with Traktor's collection, if anything */
   note: string | null
   folder: string
+  /** The tempo or key of some is being worked out: ask for `measured` */
+  measuring: boolean
   selftest: boolean
+}
+export interface MeasuredReply {
+  /** Those worked out so far */
+  tracks: Pick<Track, 'file' | 'bpm' | 'key'>[]
+  /** More are under way: ask again */
+  busy: boolean
 }
 export interface Analysis {
   bpm: number
@@ -66,6 +74,9 @@ export class Api {
   }
   coverUrl(track: Track): string {
     return this.#url('/cover', { f: track.file })
+  }
+  measured(): Promise<MeasuredReply> {
+    return this.#json('/measured')
   }
   similar(track: Track): Promise<AlikeReply> {
     return this.#json('/similar', { f: track.file })

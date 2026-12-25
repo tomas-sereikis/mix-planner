@@ -351,7 +351,7 @@ fn unreadable_audio_and_covers_answer_with_an_error() {
     let f = q(&h.file("bad.flac"));
     assert_eq!(api.handle("/audio", &f, b"").status, 400);
     assert_eq!(api.handle("/cover", &f, b"").status, 404);
-    assert!(String::from_utf8_lossy(&api.handle("/analysis", &f, b"").body).contains("no BPM"));
+    assert!(String::from_utf8_lossy(&api.handle("/analysis", &f, b"").body).contains("not known"));
 }
 
 #[test]
@@ -371,4 +371,36 @@ fn mixes_round_trip() {
     value(&api.handle("/mix/delete", "id=mix-1", b""));
     assert_eq!(value(&api.handle("/mixes", "", b"")), json!([]));
     assert_eq!(api.handle("/mix", "id=mix-1", b"").status, 400);
+}
+
+#[test]
+fn a_track_nobody_analysed_gets_a_tempo_and_key() {
+    let h = Home::new();
+    // Kicks at 132 and an A minor chord over an A in the bass
+    let tone = |hz: f64, t: f64| (std::f64::consts::TAU * hz * t).sin();
+    let data = (0..44100 * 40)
+        .flat_map(|i| {
+            let t = f64::from(i) / 44100.0;
+            let beat = t % (60.0 / 132.0);
+            let chord = tone(110.0, t) + tone(220.0, t) + 0.7 * tone(261.63, t) + 0.7 * tone(329.63, t) + 0.5 * tone(440.0, t);
+            [(0.6 * tone(50.0, beat) * (-beat * 14.0).exp() + 0.06 * chord) as f32; 2]
+        })
+        .collect();
+    let f = h.file("new.wav");
+    std::fs::write(&f, mix_planner::audio::Pcm { rate: 44100, data }.wav()).unwrap();
+    std::fs::write(h.file("sample.wav"), mix_planner::audio::Pcm { rate: 44100, data: vec![0.1; 44100] }.wav()).unwrap();
+    let api = h.api();
+    assert_eq!(value(&api.handle("/library", "", b""))["measuring"], true);
+    let mut v = value(&api.handle("/measured", "", b""));
+    while v["busy"] == true {
+        std::thread::sleep(std::time::Duration::from_millis(50));
+        v = value(&api.handle("/measured", "", b""));
+    }
+    let find = |v: &Value| v["tracks"].as_array().unwrap().iter().find(|t| t["file"] == *f.to_string_lossy()).unwrap().clone();
+    let t = find(&v);
+    assert_eq!((t["bpm"].as_f64(), t["key"].as_str()), (Some(132.0), Some("1m")));
+    assert_eq!(value(&api.handle("/analysis", &q(&f), b""))["bpm"], 132.0);
+    // Kept for the next time, also that a sample has none
+    let v = value(&h.api().handle("/library", "", b""));
+    assert_eq!((v["measuring"].as_bool(), find(&v)["bpm"].as_f64()), (Some(false), Some(132.0)));
 }

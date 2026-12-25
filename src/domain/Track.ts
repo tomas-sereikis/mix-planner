@@ -18,6 +18,8 @@ export interface Track {
   folder: string
   /** Never to be offered again */
   hidden: boolean
+  /** Its tempo or key was not known to Traktor, so this app worked it out */
+  measured?: boolean
   /** Seconds of the 32-beat lines, once analysed */
   phrases?: number[]
   /** 0..1: how sure the analysis is about the 32s */

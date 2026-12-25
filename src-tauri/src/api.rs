@@ -1,5 +1,6 @@
 //! One request handler behind both the app's `mp://` scheme and the QA server.
 use crate::sounds::Sounds;
+use crate::unknown::{self, Unknown};
 use crate::{audio, beatgrid, library, store};
 use base64::Engine;
 use serde_json::{json, Value};
@@ -13,6 +14,8 @@ use std::sync::{Arc, Condvar, Mutex, RwLock};
 const ANALYSIS: u32 = 1;
 /// The same for the measured sound
 const SOUND: u32 = 1;
+/// The same for a tempo and key that nobody knew
+const UNKNOWN: u32 = 1;
 /// Room for two tracks at once and for peaks that stretching raises
 const HEADROOM: f32 = 0.7;
 /// Steps of a whole track in the list
@@ -37,6 +40,7 @@ pub struct Api {
     /// The user's own stars and hidden tracks, by file. Traktor's collection is never written to
     marks: Mutex<Value>,
     sounds: Arc<Sounds>,
+    unknown: Arc<Unknown>,
     heavy: Slots,
 }
 
@@ -64,7 +68,7 @@ fn ok(v: &Value) -> Reply {
 impl Api {
     /// `data`: mixes and grid corrections; `cache`: anything that can be rebuilt
     pub fn new(home: PathBuf, data: PathBuf, cache: PathBuf) -> Result<Self, String> {
-        for d in [cache.join("covers"), cache.join("waves"), cache.join("overviews"), cache.join("sounds")] {
+        for d in [cache.join("covers"), cache.join("waves"), cache.join("overviews"), cache.join("sounds"), cache.join("unknown")] {
             std::fs::create_dir_all(&d).map_err(|e| format!("Cannot create {}: {e}", d.display()))?;
         }
         let mixes = store::Store::new(data.join("mixes"))?;
@@ -82,6 +86,7 @@ impl Api {
             grids,
             marks,
             sounds: Default::default(),
+            unknown: Default::default(),
             heavy: Slots(Mutex::new(3), Condvar::new()),
         })
     }
@@ -103,6 +108,7 @@ impl Api {
             }
             "/cover" => self.track(get("f")).map(|t| self.cover(&t.file)),
             "/grid" => parsed().and_then(|v| self.set_grid(&v)).map(|v| ok(&v)),
+            "/measured" => Ok(ok(&self.measured())),
             "/similar" => self.track(get("f")).and_then(|t| self.similar(t)).map(|v| ok(&v)),
             "/mark" => parsed().and_then(|v| self.mark(&v)).map(|v| ok(&v)),
             "/mixes" => Ok(ok(&Value::Array(self.mixes.list()))),
@@ -129,15 +135,35 @@ impl Api {
         };
         let marks = self.marks.lock().unwrap();
         for t in &mut tracks {
+            unknown::complete(t, &self.kept_unknown(t));
             if let Some(mark) = marks.get(&t.file) {
                 t.stars = mark["stars"].as_u64().map_or(t.stars, |n| n.min(5) as u8);
                 t.hidden = mark["hidden"] == true;
             }
         }
         drop(marks);
-        let reply = ok(&json!({"tracks": tracks, "note": note, "folder": self.music, "selftest": std::env::var_os("MIXPLANNER_SELFTEST").is_some()}));
+        self.unknown.measure(tracks.iter().filter(|t| !t.measured && !unknown::is_known(t)).map(|t| (t.file.clone(), self.kept_unknown(t))).collect());
+        let reply = ok(
+            &json!({"tracks": tracks, "measuring": self.unknown.busy(), "note": note, "folder": self.music, "selftest": std::env::var_os("MIXPLANNER_SELFTEST").is_some()}),
+        );
         *self.tracks.write().unwrap() = tracks.into_iter().map(|t| (t.file.clone(), t)).collect();
         Ok(reply)
+    }
+
+    fn kept_unknown(&self, t: &library::Track) -> PathBuf {
+        self.cached("unknown", &t.file, UNKNOWN)
+    }
+    /// The tracks whose tempo or key was worked out so far, and whether more are under way
+    fn measured(&self) -> Value {
+        let busy = self.unknown.busy();
+        let mut tracks = self.tracks.write().unwrap();
+        for t in tracks.values_mut().filter(|t| !t.measured) {
+            if !unknown::is_known(t) {
+                unknown::complete(t, &self.kept_unknown(t));
+            }
+        }
+        let found: Vec<_> = tracks.values().filter(|t| t.measured).map(|t| json!({"file": t.file, "bpm": t.bpm, "key": t.key})).collect();
+        json!({"tracks": found, "busy": busy})
     }
 
     /// Only files that are in the library can be asked for
@@ -170,7 +196,7 @@ impl Api {
     }
 
     fn analysis(&self, t: &library::Track) -> Result<Value, String> {
-        let p = self.cached("waves", &t.file, (ANALYSIS, t.bpm.map(f64::to_bits), t.grid.map(f64::to_bits)));
+        let p = self.cached("waves", &t.file, (ANALYSIS + u32::from(t.grid.is_none()), t.bpm.map(f64::to_bits), t.grid.map(f64::to_bits)));
         let hit = std::fs::read(&p).ok().and_then(|b| serde_json::from_slice::<Value>(&b).ok());
         let mut v = match hit {
             Some(v) => v,
@@ -252,7 +278,7 @@ impl Api {
 }
 
 pub fn analyse(t: &library::Track) -> Result<Value, String> {
-    let bpm = t.bpm.ok_or("This track has no BPM yet. Analyse it in Traktor first.")?;
+    let bpm = t.bpm.ok_or("The tempo of this track is not known")?;
     let path = Path::new(&t.file);
     let pcm = audio::decode(path)?;
     let x = pcm.mono(beatgrid::SR);

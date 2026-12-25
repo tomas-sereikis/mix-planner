@@ -27,6 +27,8 @@ pub struct Track {
     pub grid: Option<f64>,
     /// Never to be offered again
     pub hidden: bool,
+    /// Its tempo or key was not known anywhere, so this app worked it out
+    pub measured: bool,
 }
 
 const AUDIO: [&str; 8] = ["flac", "mp3", "wav", "aif", "aiff", "m4a", "mp4", "aac"];
@@ -80,7 +82,8 @@ pub fn open_key(s: &str) -> String {
     pitch_key(pc, minor)
 }
 
-fn pitch_key(pc: i32, minor: bool) -> String {
+/// Open Key of a tonic, 0 = C
+pub fn pitch_key(pc: i32, minor: bool) -> String {
     let pc = if minor { (pc + 3) % 12 } else { pc };
     format!("{}{}", pc * 7 % 12 + 1, if minor { 'm' } else { 'd' })
 }
@@ -140,6 +143,7 @@ pub fn parse_collection(xml: &str) -> Result<HashMap<PathBuf, Track>, String> {
                 plays: info("PLAYCOUNT").parse().unwrap_or(0),
                 grid: grid.map(|g| g / 1000.0),
                 hidden: false,
+                measured: false,
             },
         );
     }

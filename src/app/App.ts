@@ -26,6 +26,9 @@ import { TransportBar } from '#ui/TransportBar'
 import { BAND_STYLES, type ShownBand } from '#ui/timeline/bandStyles'
 import { Timeline } from '#ui/timeline/Timeline'
 
+/** ms between two looks at which tracks were measured meanwhile */
+const MEASURED_EVERY = 2000
+
 /** Owns every part and holds the commands; the views call these and are redrawn by them */
 export class App {
   readonly api = new Api()
@@ -75,6 +78,7 @@ export class App {
   /** Which band the lines over the transitions show */
   band: ShownBand = 'volume'
   #follow = true
+  #asking: ReturnType<typeof setTimeout> | undefined
 
   get mix(): Mix {
     return this.document.mix
@@ -125,7 +129,21 @@ export class App {
     const reply = await this.library.load()
     this.status.say(reply.note ?? '', !!reply.note)
     this.browser.libraryChanged()
+    clearTimeout(this.#asking)
+    if (reply.measuring) this.#askForMeasured()
     return reply
+  }
+  /** Tracks Traktor does not know get their tempo and key little by little */
+  #askForMeasured(): void {
+    this.#asking = setTimeout(() => {
+      this.library.takeMeasured().then(
+        (count) => {
+          if (count || !this.library.measuring) this.browser.render()
+          if (this.library.measuring) this.#askForMeasured()
+        },
+        (e: unknown) => this.status.error(e as Error)
+      )
+    }, MEASURED_EVERY)
   }
   async analyse(track: Track): Promise<void> {
     try {
@@ -202,7 +220,10 @@ export class App {
   /** Says why, when a track cannot be laid on the timeline */
   requirePlayable(track: Track): track is Track & { bpm: number } {
     if (isPlayable(track)) return true
-    this.status.say(`${track.title} has no BPM yet. Analyse it in Traktor first`)
+    const why = this.library.measuring
+      ? 'is still being analysed, try again in a moment'
+      : 'has no tempo that could be found'
+    this.status.say(`${track.title} ${why}`)
     return false
   }
   remove(j: number): void {

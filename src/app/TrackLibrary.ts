@@ -15,6 +15,7 @@ export class TrackLibrary {
   /** null: being analysed */
   readonly #waveforms = new Map<string, Waveform | null>()
 
+  #measuring = false
   /** Whole tracks at a glance */
   readonly #overviews = new Map<string, Waveform>()
 
@@ -22,6 +23,10 @@ export class TrackLibrary {
     this.#api = api
   }
 
+  /** The tempo or key of some tracks is being worked out */
+  get measuring(): boolean {
+    return this.#measuring
+  }
   get size(): number {
     return this.#tracks.size
   }
@@ -48,15 +53,29 @@ export class TrackLibrary {
 
   async load(): Promise<LibraryReply> {
     const reply = await this.#api.library()
+    this.#measuring = reply.measuring
     this.#tracks = new Map(reply.tracks.map((track) => [track.file, this.#merge(track)]))
     return reply
+  }
+  /** Takes over the tempos and keys worked out since the last time; how many */
+  async takeMeasured(): Promise<number> {
+    const { tracks, busy } = await this.#api.measured()
+    this.#measuring = busy
+    let count = 0
+    for (const { file, bpm, key } of tracks) {
+      const track = this.#tracks.get(file)
+      if (!track || track.measured) continue
+      Object.assign(track, { bpm: track.bpm ?? bpm, key: track.key || key, measured: true })
+      count++
+    }
+    return count
   }
   /** Clips point to the track objects, so a known one is updated instead of replaced */
   #merge(track: Track): Track {
     const known = this.#tracks.get(track.file)
     if (!known) return track
-    const { stars, plays, key, hidden } = track
-    return Object.assign(known, this.waveform(known) ? { stars, plays, key, hidden } : track)
+    const { stars, plays, key, hidden, measured } = track
+    return Object.assign(known, this.waveform(known) ? { stars, plays, key, hidden, measured } : track)
   }
 
   /** Works out the grid and waveform. false: that is done or going on already */
