@@ -1,6 +1,6 @@
 import type { TrackLibrary } from '#app/TrackLibrary'
 import { Mix } from '#domain/Mix'
-import type { SavedClip, SavedMix } from '#domain/SavedMix'
+import type { GridState, History, HistoryStep, SavedClip, SavedMix } from '#domain/SavedMix'
 import type { Track } from '#domain/Track'
 import type { Api } from '#services/Api'
 import type { Preferences } from '#services/Preferences'
@@ -17,7 +17,7 @@ interface MixDocumentOptions {
 }
 type Snapshot = SavedMix & { name: string }
 
-/** The open mix as a file: its name, undo and saving */
+/** The open mix as a file: its name, saving, and undo that is kept with it */
 export class MixDocument {
   readonly #api: Api
   readonly #library: TrackLibrary
@@ -30,8 +30,8 @@ export class MixDocument {
   #missing: readonly SavedClip[] = []
   /** Files marked as maybe going into this mix */
   #maybe: ReadonlySet<string> = new Set()
-  #undo: string[] = []
-  #redo: string[] = []
+  #undo: HistoryStep[] = []
+  #redo: HistoryStep[] = []
   #current = this.#snapshot()
   #saveTimer: ReturnType<typeof setTimeout> | undefined
   #saving: Promise<unknown> = Promise.resolve()
@@ -74,30 +74,36 @@ export class MixDocument {
   }
 
   /** Call after every finished edit: makes an undo step and saves, if anything changed */
-  commit(): void {
+  commit(grid?: HistoryStep['grid']): void {
     const now = this.#snapshot()
-    if (now === this.#current) return
-    this.#undo.push(this.#current)
+    if (now === this.#current && !grid) return
+    this.#undo.push(grid ? { mix: this.#current, grid } : { mix: this.#current })
     if (this.#undo.length > UNDO_STEPS) this.#undo.shift()
     this.#redo = []
     this.#current = now
     this.#saveSoon()
   }
+  get canUndo(): boolean {
+    return this.#undo.length > 0
+  }
+  get canRedo(): boolean {
+    return this.#redo.length > 0
+  }
   /** false: nothing to undo */
   undo(): boolean {
-    return this.#step(this.#undo, this.#redo)
+    return this.#step(this.#undo, this.#redo, 'before')
   }
   redo(): boolean {
-    return this.#step(this.#redo, this.#undo)
+    return this.#step(this.#redo, this.#undo, 'after')
   }
 
   async open(id: string): Promise<void> {
     await this.flush()
-    const saved = await this.#api.mix(id)
+    const [saved, history] = await Promise.all([this.#api.mix(id), this.#api.history(id)])
     this.#restore(saved)
     this.#id = id
     this.#preferences.mix = id
-    this.#forgetHistory()
+    this.#startHistory(history)
   }
   async createNew(): Promise<void> {
     await this.flush()
@@ -106,7 +112,7 @@ export class MixDocument {
     this.#maybe = new Set()
     this.#id = null
     this.#name = UNTITLED
-    this.#forgetHistory()
+    this.#startHistory(null)
   }
   async duplicate(): Promise<void> {
     await this.flush()
@@ -134,17 +140,26 @@ export class MixDocument {
   #snapshot(): string {
     return JSON.stringify({ name: this.#name, maybe: [...this.#maybe], ...this.#mix.toJSON() })
   }
-  #step(from: string[], to: string[]): boolean {
-    const snapshot = from.pop()
-    if (snapshot === undefined) return false
-    to.push(this.#current)
-    this.#current = snapshot
-    // Undo steps do not carry the missing clips: those stay as they are
+  #step(from: HistoryStep[], to: HistoryStep[], side: 'before' | 'after'): boolean {
+    const step = from.pop()
+    if (!step) return false
+    to.push({ ...step, mix: this.#current })
+    this.#current = step.mix
+    // Before the mix: untrimmed clips take their ends from the grid
+    if (step.grid) this.#setGrid(step.grid.file, step.grid[side])
+    // Steps do not carry the missing clips: those stay as they are
     const missing = this.#missing
-    this.#restore(JSON.parse(snapshot) as Snapshot)
+    this.#restore(JSON.parse(step.mix) as Snapshot)
     this.#missing = missing
     this.#saveSoon()
     return true
+  }
+  #setGrid(file: string, state: GridState): void {
+    const track = this.#library.find(file)
+    if (!track) return
+    // A field that is not there in the saved step was not set then
+    Object.assign(track, { phrases: undefined, confidence: undefined, corrected: undefined }, state)
+    this.#api.saveGrid(track).catch(this.#onError)
   }
   #restore(saved: Snapshot): void {
     const { mix, missing } = Mix.load(saved, (file) => this.#library.find(file))
@@ -153,9 +168,9 @@ export class MixDocument {
     this.#maybe = new Set(saved.maybe)
     this.name = saved.name
   }
-  #forgetHistory(): void {
-    this.#undo = []
-    this.#redo = []
+  #startHistory(history: History | null): void {
+    this.#undo = history?.undo ?? []
+    this.#redo = history?.redo ?? []
     this.#current = this.#snapshot()
   }
   #saveSoon(): void {
@@ -169,8 +184,10 @@ export class MixDocument {
     this.#preferences.mix = this.#id
     const { tempo, clips } = this.#mix.toJSON(),
       file = { id: this.#id, name: this.#name, tempo, clips: [...clips, ...this.#missing], maybe: [...this.#maybe] }
+    const history = { undo: [...this.#undo], redo: [...this.#redo] }
     const saved = this.#saving
       .then(() => this.#api.saveMix(file))
+      .then(() => this.#api.saveHistory(file.id, history))
       .then(
         () => true,
         (error: Error) => {

@@ -9,6 +9,7 @@ import { SoundCache } from '#audio/SoundCache'
 import type { Clip } from '#domain/Clip'
 import { type Edge, FASTEST, type Mix, type PlacedTempo, SLOWEST } from '#domain/Mix'
 import { clamp } from '#domain/math'
+import type { GridState, HistoryStep } from '#domain/SavedMix'
 import { isPlayable, type Track } from '#domain/Track'
 import { type LevelName, USUAL_LEVELS } from '#domain/transitions'
 import { Api } from '#services/Api'
@@ -128,8 +129,8 @@ export class App {
   /* ---------- editing ---------- */
 
   /** Call after every finished edit. A mix that is playing plays on */
-  changed(): void {
-    this.document.commit()
+  changed(grid?: HistoryStep['grid']): void {
+    this.document.commit(grid)
     this.refresh()
     void this.player.update(this.mix)
   }
@@ -166,6 +167,7 @@ export class App {
   toggleMaybe(track: Track): void {
     this.document.toggleMaybe(track)
     this.document.commit()
+    this.title.show()
     this.browser.render()
   }
   /** Says why, when a track cannot be laid on the timeline */
@@ -183,11 +185,17 @@ export class App {
   }
   /** Moves the 32 grid of clip j's track */
   shiftGrid(j: number, beats: number): void {
-    const { track, grid } = this.mix.clips[j]
+    const { track, grid } = this.mix.clips[j],
+      state = (): GridState => {
+        const { grid: anchor, phrases, confidence, corrected } = track
+        return structuredClone({ grid: anchor, phrases, confidence, corrected })
+      },
+      before = state()
     grid.shift(beats)
+    track.corrected = true
     this.mix.regrid(track)
     this.api.saveGrid(track).catch((e: unknown) => this.status.error(e as Error))
-    this.changed()
+    this.changed({ file: track.file, before, after: state() })
   }
   /** Cuts at the playhead, by ear */
   cut(edge: Edge): void {

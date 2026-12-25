@@ -1,15 +1,19 @@
 import type { App } from '#app/App'
 import { byId } from '#ui/dom'
 
-/** The name of the open mix and SAVE. Edits save themselves; this is where a mix gets its name */
+/** The name of the open mix, SAVE, undo and redo. Edits save themselves; this is where a mix gets its name */
 export class MixTitle {
   readonly #app: App
   readonly #name = byId<HTMLInputElement>('mixname')
   readonly #save = byId('save')
+  readonly #undo = byId<HTMLButtonElement>('undo')
+  readonly #redo = byId<HTMLButtonElement>('redo')
 
   constructor(app: App) {
     this.#app = app
     this.#save.onclick = () => this.save()
+    this.#undo.onclick = () => app.undo()
+    this.#redo.onclick = () => app.redo()
     this.#name.onfocus = () => this.#name.select()
     this.#name.onchange = () => this.#rename()
     this.#name.onkeydown = (e) => {
@@ -29,7 +33,9 @@ export class MixTitle {
     void file.save().then((saved) => saved && status.say(`Saved as “${file.name}”`))
   }
   show(): void {
-    const { untitled, name } = this.#app.document
+    const { untitled, name, canUndo, canRedo } = this.#app.document
+    this.#undo.disabled = !canUndo
+    this.#redo.disabled = !canRedo
     this.#name.value = untitled ? '' : name
     this.#save.textContent = untitled ? 'SAVE' : 'SAVED ✓'
     this.#save.classList.toggle('on', untitled)

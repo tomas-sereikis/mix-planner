@@ -1,4 +1,4 @@
-import type { MixDocumentFile } from '#domain/SavedMix'
+import type { History, MixDocumentFile } from '#domain/SavedMix'
 import type { SpeedCurve } from '#domain/SpeedCurve'
 import type { Track } from '#domain/Track'
 
@@ -14,6 +14,7 @@ export interface Analysis {
   grid: number
   phrases: number[]
   confidence: number
+  corrected?: boolean
   len: number
   /** Frames a second of the waveform */
   fps: number
@@ -49,8 +50,16 @@ export class Api {
   coverUrl(track: Track): string {
     return this.#url('/cover', { f: track.file })
   }
-  async saveGrid({ file, grid, phrases }: Track): Promise<void> {
-    await this.#call('/grid', {}, { file, grid, phrases })
+  /** Keeps the grid of a track that was corrected by hand, or forgets the correction */
+  async saveGrid({ file, grid, phrases, corrected }: Track): Promise<void> {
+    await this.#call('/grid', {}, corrected ? { file, grid, phrases } : { file, grid: null })
+  }
+  /** null: none kept yet */
+  history(id: string): Promise<History | null> {
+    return this.#json('/mix/history', { id })
+  }
+  async saveHistory(id: string, history: History): Promise<void> {
+    await this.#call('/mix/history/save', { id }, history)
   }
   mixes(): Promise<MixSummary[]> {
     return this.#json('/mixes')

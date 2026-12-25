@@ -156,20 +156,20 @@ kbd {
 #save {
   min-width: 62px;
 }
-@media (max-width: 1890px) {
+@media (max-width: 1980px) {
   .pp .tr,
   #bar .rd .lbl,
   #bar .rd .dm {
     display: none;
   }
 }
-@media (max-width: 1740px) {
+@media (max-width: 1810px) {
   #mixinfo,
   #trx .lbl {
     display: none;
   }
 }
-@media (max-width: 1600px) {
+@media (max-width: 1670px) {
   #bar {
     gap: 6px;
     padding: 0 8px;
@@ -179,11 +179,11 @@ kbd {
     padding-right: 6px;
   }
   #mixname {
-    width: clamp(84px, 100vw - 1370px, 200px);
+    width: clamp(84px, 100vw - 1440px, 200px);
   }
 }
 /* Zooming is left to the fingers and keys */
-@media (max-width: 1390px) {
+@media (max-width: 1460px) {
   #bar button {
     padding-left: 4px;
     padding-right: 4px;
@@ -397,4 +397,29 @@ select {
 #trx button[data-band].on {
   color: var(--lv);
   border-bottom-color: var(--lv);
+}
+
+#undo,
+#redo {
+  font-size: 16px;
+}
+#bar button:disabled {
+  color: #555;
+  cursor: default;
+}
+
+@media (max-width: 1240px) {
+  #bar #time {
+    min-width: 64px;
+    font-size: 15px;
+  }
+  #bar .pp {
+    gap: 4px;
+  }
+  #bar .pp .n {
+    min-width: 32px;
+  }
+  #bar #mixname {
+    width: 64px;
+  }
 }

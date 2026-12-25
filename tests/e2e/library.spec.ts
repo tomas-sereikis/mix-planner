@@ -69,8 +69,6 @@ test('tracks are marked as maybe for this mix, and only for this one', async ({ 
   await page.reload()
   await page.waitForFunction(() => globalThis.mixPlanner?.mix.clips.length > 0)
   await expect(page.locator('#maybe')).toHaveText('⚑ MAYBE 2')
-  await page.keyboard.press('Meta+z')
-  await expect(page.locator('#maybe'), 'opening starts a new history').toHaveText('⚑ MAYBE 2')
   await page.click('#mixbtn')
   await page.locator('.it[data-a="new"]').click()
   await expect(page.locator('#maybe')).toHaveText('⚑ MAYBE')

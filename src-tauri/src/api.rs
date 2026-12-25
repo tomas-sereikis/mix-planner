@@ -88,6 +88,8 @@ impl Api {
             "/mixes" => Ok(ok(&Value::Array(self.mixes.list()))),
             "/mix" => self.mixes.load(get("id")).map(|v| ok(&v)),
             "/mix/save" => parsed().and_then(|v| self.mixes.save(v)).map(|v| ok(&v)),
+            "/mix/history" => self.mixes.history(get("id")).map(|v| ok(&v)),
+            "/mix/history/save" => parsed().and_then(|v| self.mixes.save_history(get("id"), &v)).map(|v| ok(&v)),
             "/mix/delete" => self.mixes.delete(get("id")).map(|v| ok(&v)),
             "/selftest" if std::env::var_os("MIXPLANNER_SELFTEST").is_some() => {
                 store::write_atomic(&self.data.join("selftest.json"), body).map(|_| ok(&json!({})))
@@ -152,6 +154,7 @@ impl Api {
             }
         };
         if let Some(fix) = self.grids.lock().unwrap().get(&t.file) {
+            v["corrected"] = true.into();
             v["grid"] = fix["grid"].clone();
             v["phrases"] = fix["phrases"].clone();
             v["confidence"] = 1.into();
@@ -172,14 +175,17 @@ impl Api {
         Ok(v)
     }
 
-    /// The user's own correction of a track's 32 grid
+    /// The user's own correction of a track's 32 grid; null takes it back
     fn set_grid(&self, v: &Value) -> Result<Value, String> {
         let file = self.track(v["file"].as_str().unwrap_or(""))?.file;
-        if !v["grid"].is_number() || !v["phrases"].as_array().is_some_and(|p| p.iter().all(Value::is_number)) {
+        let mut g = self.grids.lock().unwrap();
+        if v["grid"].is_null() {
+            g.as_object_mut().map(|all| all.remove(&file));
+        } else if v["grid"].is_number() && v["phrases"].as_array().is_some_and(|p| p.iter().all(Value::is_number)) {
+            g[file] = json!({"grid": v["grid"], "phrases": v["phrases"]});
+        } else {
             return Err("Bad grid".into());
         }
-        let mut g = self.grids.lock().unwrap();
-        g[file] = json!({"grid": v["grid"], "phrases": v["phrases"]});
         store::write_atomic(&self.data.join("grids.json"), &serde_json::to_vec_pretty(&*g).unwrap())?;
         Ok(json!({}))
     }

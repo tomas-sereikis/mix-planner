@@ -19,7 +19,9 @@ pub fn now_ms() -> u64 {
 
 impl Store {
     pub fn new(dir: PathBuf) -> Result<Self, String> {
-        fs::create_dir_all(dir.join("deleted")).map_err(|e| format!("Cannot create {}: {e}", dir.display()))?;
+        for sub in ["deleted", "history"] {
+            fs::create_dir_all(dir.join(sub)).map_err(|e| format!("Cannot create {}: {e}", dir.display()))?;
+        }
         Ok(Self { dir })
     }
 
@@ -58,6 +60,22 @@ impl Store {
         mix["saved"] = now_ms().into();
         write_atomic(&p, &serde_json::to_vec_pretty(&mix).unwrap())?;
         Ok(json!({"saved": mix["saved"]}))
+    }
+
+    /// Undo steps of a mix, whatever the UI keeps there; none yet: null
+    pub fn history(&self, id: &str) -> Result<Value, String> {
+        let p = self.history_path(id)?;
+        Ok(fs::read(p).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or(Value::Null))
+    }
+
+    pub fn save_history(&self, id: &str, history: &Value) -> Result<Value, String> {
+        write_atomic(&self.history_path(id)?, history.to_string().as_bytes())?;
+        Ok(json!({}))
+    }
+
+    fn history_path(&self, id: &str) -> Result<PathBuf, String> {
+        let p = self.path(id)?;
+        Ok(self.dir.join("history").join(p.file_name().unwrap()))
     }
 
     pub fn delete(&self, id: &str) -> Result<Value, String> {

@@ -1,3 +1,4 @@
+import type { Track } from '#domain/Track'
 import type { LevelName } from '#domain/transitions'
 
 /** The file format of a mix. Field names are kept short and must not change: people's mixes are stored with them */
@@ -26,4 +27,18 @@ export interface SavedMix {
 export interface MixDocumentFile extends SavedMix {
   id: string
   name: string
+}
+
+/** The grid of a track before or after it was moved by hand */
+export type GridState = Pick<Track, 'grid' | 'phrases' | 'confidence' | 'corrected'>
+/** One step back or forward */
+export interface HistoryStep {
+  /** The mix as text */
+  mix: string
+  /** Grids belong to tracks, not to the mix, so a change of one goes along with its step */
+  grid?: { file: string; before: GridState; after: GridState }
+}
+export interface History {
+  undo: HistoryStep[]
+  redo: HistoryStep[]
 }

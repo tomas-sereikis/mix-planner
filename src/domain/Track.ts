@@ -20,6 +20,8 @@ export interface Track {
   phrases?: number[]
   /** 0..1: how sure the analysis is about the 32s */
   confidence?: number
+  /** The grid was moved by hand */
+  corrected?: boolean
   /** Why the analysis failed */
   failed?: string
 }

@@ -2,6 +2,34 @@ import { expect, SET, test } from '#e2e/test'
 
 const NAME = 'QA <b>set</b>'
 
+test('undo and redo outlive closing the app', async ({ page, planner }) => {
+  await expect(page.locator('#undo')).toBeDisabled()
+  await planner.arrange(...SET.slice(0, 3))
+  const { clips } = await planner.state()
+  await planner.pressOnClip(1, '[data-n="1"]')
+  await page.click('[data-b="16"]')
+  await page.keyboard.press('n')
+  await page.evaluate(() => mixPlanner.document.flush())
+  const last = await planner.state()
+  const reopen = async () => {
+    await page.reload()
+    await page.waitForFunction(() => globalThis.mixPlanner?.mix.clips.length > 0)
+    await planner.analysed()
+  }
+  await reopen()
+  expect((await planner.state()).clips).toEqual(last.clips)
+  await expect(page.locator('#redo')).toBeDisabled()
+  for (let i = 0; i < 3; i++) await page.click('#undo')
+  expect((await planner.state()).clips, 'also the 32 grid').toEqual(clips)
+  await page.evaluate(() => mixPlanner.document.flush())
+  await reopen()
+  expect((await planner.state()).clips).toEqual(clips)
+  for (let i = 0; i < 3; i++) await page.click('#redo')
+  expect((await planner.state()).clips).toEqual(last.clips)
+  await expect(page.locator('#maybe')).toHaveText('⚑ MAYBE 1')
+  await expect(page.locator('#redo')).toBeDisabled()
+})
+
 test('naming, saving, opening again, duplicating and deleting', async ({ page, planner, backend }) => {
   await expect(page.locator('#save')).toHaveText('SAVE')
   await planner.arrange(...SET)

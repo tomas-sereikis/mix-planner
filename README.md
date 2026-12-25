@@ -15,7 +15,7 @@ It only reads the music and Traktor's collection; it never writes to them.
 - **Tempo:** `BPM` at the top shows the line of the master tempo: press it to add a point, drag the point, double click removes it. Both tracks stay on the beat while it changes.
 - **Listen:** double click anywhere on the timeline, or `Space`. `FOLLOW` (`F`) keeps the playhead in view. Tracks play at the master tempo in their own key (key lock).
 - **32 grid:** worked out from the whole track. `32?` in yellow means the analysis is unsure: `◀ ▶` moves it by a bar, with `Shift` by a beat, and the correction is kept.
-- **Save:** `SAVE` or `⌘S` asks for a name; after that the mix saves itself. `MIXES` opens the others. `⌘Z` undoes.
+- **Save:** `SAVE` or `⌘S` asks for a name; after that the mix saves itself. `MIXES` opens the others. `↶` `↷` (`⌘Z`, `⌘⇧Z`) undo and redo the last 200 steps, also after the app was closed: they are kept with the mix.
 
 ## Develop
 

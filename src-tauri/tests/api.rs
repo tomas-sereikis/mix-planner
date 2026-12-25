@@ -147,6 +147,11 @@ fn analysis_is_right_cached_and_correctable() {
     let v = value(&again.handle("/analysis", &q(&f), b""));
     assert_eq!((v["grid"].as_f64(), v["confidence"].as_f64()), (Some(0.5), Some(1.0)));
     assert_eq!(v["phrases"], json!([0.5, 14.2]));
+    assert_eq!(v["corrected"], true);
+    // Undone: back to what the analysis said
+    value(&again.handle("/grid", "", json!({"file": f, "grid": null}).to_string().as_bytes()));
+    let v = value(&again.handle("/analysis", &q(&f), b""));
+    assert!(v["corrected"].is_null() && v["grid"] != 0.5);
     let bad = json!({"file": f, "grid": "x", "phrases": []});
     assert_eq!(again.handle("/grid", "", bad.to_string().as_bytes()).status, 400);
 }
@@ -287,6 +292,11 @@ fn mixes_round_trip() {
     assert_eq!(value(&api.handle("/mixes", "", b""))[0]["name"], "Žiema ✓");
     assert_eq!(value(&api.handle("/mix", "id=mix-1", b""))["tempo"], 148.5);
     assert_eq!(api.handle("/mix/save", "", b"{broken").status, 400);
+    assert!(value(&api.handle("/mix/history", "id=mix-1", b"")).is_null());
+    value(&api.handle("/mix/history/save", "id=mix-1", br#"{"undo":["a"],"redo":[]}"#));
+    assert_eq!(value(&h.api().handle("/mix/history", "id=mix-1", b""))["undo"][0], "a");
+    assert_eq!(api.handle("/mix/history/save", "id=../x", b"{}").status, 400);
+    assert_eq!(value(&api.handle("/mixes", "", b"")).as_array().unwrap().len(), 1, "history is not a mix");
     value(&api.handle("/mix/delete", "id=mix-1", b""));
     assert_eq!(value(&api.handle("/mixes", "", b"")), json!([]));
     assert_eq!(api.handle("/mix", "id=mix-1", b"").status, 400);

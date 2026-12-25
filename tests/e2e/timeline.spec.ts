@@ -187,11 +187,15 @@ test('the tempo changes along the mix: points are added, dragged and removed', a
   expect(await tempos()).toHaveLength(0)
 })
 
-test('buttons on a clip', async ({ planner }) => {
+test('buttons on a clip', async ({ page, planner }) => {
   const { titles, clips, bar } = await planner.state()
   await planner.pressOnClip(1, '[data-n="1"]')
   const moved = (await planner.state()).clips[1].in - clips[1].in
   expect(Math.abs(((moved / bar) % 8) - 1)).toBeLessThan(0.05)
+  await page.click('#undo')
+  expect((await planner.state()).clips, 'the grid is undone too').toEqual(clips)
+  await page.click('#redo')
+  expect((await planner.state()).clips[1].in - clips[1].in).toBeCloseTo(moved, 6)
   await planner.pressOnClip(1, '[data-mv="1"]')
   expect((await planner.state()).titles[2]).toBe(titles[1])
   await planner.pressOnClip(2, '.x')
@@ -240,7 +244,7 @@ for (const kind of ['gesture', 'wheel'] as const)
 test('the top bar fits with two tracks playing', async ({ page, planner }) => {
   await planner.headInto(1, 0.1)
   await expect(page.locator('.pp')).toHaveCount(2)
-  for (const width of [1900, 1880, 1750, 1730, 1610, 1590, 1512, 1400, 1380, 1180]) {
+  for (const width of [1990, 1970, 1820, 1800, 1680, 1660, 1512, 1470, 1450, 1250, 1230, 1180]) {
     await page.setViewportSize({ width, height: 900 })
     const over = await page.locator('#bar').evaluate((bar) => bar.scrollWidth - bar.clientWidth)
     expect.soft(over, `${width} px`).toBeLessThanOrEqual(0)
