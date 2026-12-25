@@ -52,6 +52,12 @@ test('filters by year, date added, folder and tracks already used', () => {
   assert.deepEqual(names({ folder: 'House' }), ['Other mode'])
   assert.ok(!names({ used: new Set([lib[0]]) }).includes('Same'))
 })
+test('marked tracks show whatever their key, tempo and folder', () => {
+  const only = (t: Track): boolean => ['Clash', 'Too slow', 'Same'].includes(t.title)
+  assert.deepEqual(names({ only, folder: 'House' }), ['Same', 'Too slow', 'Clash'])
+  assert.deepEqual(names({ only, used: new Set([lib[0]]) }), ['Too slow', 'Clash'])
+  assert.deepEqual(names({ only, text: 'slow' }), ['Too slow'])
+})
 test('sorting by column', () => {
   assert.equal(names({ sort: 'stars' })[0], 'Neighbour')
   assert.equal(names({ sort: 'added' })[0], 'Boost')

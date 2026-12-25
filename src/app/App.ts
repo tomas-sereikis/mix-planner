@@ -162,6 +162,12 @@ export class App {
     const after = this.goesAfter
     this.add(track, after ? this.mix.clips.indexOf(after) + 1 : 0)
   }
+  /** A candidate for this mix, to decide later */
+  toggleMaybe(track: Track): void {
+    this.document.toggleMaybe(track)
+    this.document.commit()
+    this.browser.render()
+  }
   /** Says why, when a track cannot be laid on the timeline */
   requirePlayable(track: Track): track is Track & { bpm: number } {
     if (isPlayable(track)) return true

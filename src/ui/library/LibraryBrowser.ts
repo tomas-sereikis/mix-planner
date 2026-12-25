@@ -41,7 +41,7 @@ export class LibraryBrowser {
     }
     this.#rows.onmousedown = (e) => this.#press(e)
     this.#rows.ondblclick = (e) => {
-      if (targetOf(e, '.rw') && !targetOf(e, '.cv,.wv')) this.addCurrent()
+      if (targetOf(e, '.rw') && !targetOf(e, '.cv,.wv,.no')) this.addCurrent()
     }
   }
 
@@ -81,6 +81,11 @@ export class LibraryBrowser {
     // While listening, the arrows flip through the list by ear
     if (this.#app.audition.track) this.#listen(this.#current)
   }
+  /** Marks the highlighted track as maybe going into this mix, or takes the mark off */
+  toggleMaybe(): void {
+    const match = this.#found.at(this.#current)
+    if (match) this.#app.toggleMaybe(match.track)
+  }
   addCurrent(): void {
     const match = this.#found.at(this.#current)
     if (!match) return
@@ -99,8 +104,11 @@ export class LibraryBrowser {
     this.#filters.render()
     this.#count.textContent = found.length > MOST ? `${MOST} of ${found.length}` : plural(found.length, 'track')
     this.#headings.innerHTML = TrackRow.headings(this.#sort)
+    const { document: file } = this.#app
     this.#rows.innerHTML =
-      this.#found.map((match, i) => this.#row.html(match, i, i === this.#current)).join('') || this.#emptyNote()
+      this.#found
+        .map((match, i) => this.#row.html(match, i, { current: i === this.#current, maybe: file.isMaybe(match.track) }))
+        .join('') || this.#emptyNote()
     dropBrokenImages(this.#rows)
     this.#waves.paintAll()
     this.showListening()
@@ -133,6 +141,8 @@ export class LibraryBrowser {
     if (button) button.textContent = sign
   }
   #emptyNote(): string {
+    if (this.#filters.maybeOnly)
+      return '<div class="empty">Nothing is marked for this mix yet: press ⚑ on a track, or N.</div>'
     const text = this.#app.library.size
       ? 'No tracks. Widen the BPM range, change the key or press ALL.'
       : 'The library is empty.'
@@ -170,6 +180,10 @@ export class LibraryBrowser {
       return
     }
     this.#select(index)
+    if (targetOf(event, '.no')) {
+      this.toggleMaybe()
+      return
+    }
     const onCover = !!targetOf(event, '.cv')
     new TrackDrag({ app: this.#app, track, row, press: event, onClick: () => onCover && this.#listen(index) })
   }

@@ -31,6 +31,9 @@ export class LibraryFilters {
   readonly #year = this.#dropdown('yr')
   readonly #added = this.#dropdown('ad')
   readonly #folder = this.#dropdown('st')
+  readonly #maybe = byId('maybe')
+  /** Only the tracks marked for this mix */
+  #maybeOnly = false
   /** Every key and tempo */
   #all = true
   #keyNumber = 1
@@ -44,6 +47,10 @@ export class LibraryFilters {
     this.#matchingKeys.onclick = exact(false)
     this.#exactKey.onclick = exact(true)
     this.#search.oninput = onChange
+    this.#maybe.onclick = () => {
+      this.#maybeOnly = !this.#maybeOnly
+      onChange()
+    }
     const after = byId<HTMLSelectElement>('after')
     after.value = app.preferences.offerAfter
     this.#after.refresh()
@@ -63,6 +70,9 @@ export class LibraryFilters {
     }
   }
 
+  get maybeOnly(): boolean {
+    return this.#maybeOnly
+  }
   get criteria(): TrackCriteria {
     const days = Number(this.#added.value)
     return {
@@ -74,7 +84,8 @@ export class LibraryFilters {
       year: Number(this.#year.value),
       since: days ? Date.now() / 1000 - days * DAY : 0,
       folder: this.#folder.value,
-      used: new Set(this.#app.mix.clips.map((c) => c.track)),
+      used: this.#used,
+      ...(this.#maybeOnly ? { only: (track: Track) => this.#app.document.isMaybe(track) } : {}),
     }
   }
   /** Points at what fits after a track. `keepAll`: only if the user is not looking at everything */
@@ -108,7 +119,11 @@ export class LibraryFilters {
 
   render(): void {
     const around = (percent: number): number => Math.round(this.#bpm * (1 + percent / 100))
-    const { exactKey } = this.#app.preferences
+    const { exactKey } = this.#app.preferences,
+      used = this.#used,
+      marked = this.#app.library.tracks.filter((t) => this.#app.document.isMaybe(t) && !used.has(t)).length
+    this.#maybe.textContent = marked ? `⚑ MAYBE ${marked}` : '⚑ MAYBE'
+    this.#maybe.classList.toggle('on', this.#maybeOnly)
     this.#anyKey.classList.toggle('on', this.#all)
     this.#matchingKeys.classList.toggle('on', !this.#all && !exactKey)
     this.#exactKey.classList.toggle('on', !this.#all && exactKey)
@@ -128,6 +143,9 @@ export class LibraryFilters {
     const { mix, playback, preferences } = this.#app
     return mix.bpmAt(preferences.offerAfter === 'last' ? mix.total : playback.head)
   }
+  get #used(): Set<Track> {
+    return new Set(this.#app.mix.clips.map((c) => c.track))
+  }
   get #key(): string {
     return `${this.#keyNumber}${this.#keyMode}`
   }
@@ -139,6 +157,7 @@ export class LibraryFilters {
   /** Choosing a key or tempo turns ALL off */
   #set(change: () => void, all = false): void {
     this.#all = all
+    this.#maybeOnly = false
     change()
     this.#onChange()
   }

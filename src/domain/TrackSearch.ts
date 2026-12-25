@@ -20,6 +20,8 @@ export interface TrackCriteria {
   /** Unix seconds */
   since?: number
   folder?: string
+  /** Shows just these, whatever the key, tempo, year and folder */
+  only?: (track: Track) => boolean
   used?: ReadonlySet<Track>
   sort?: SortBy
 }
@@ -68,14 +70,16 @@ export class TrackSearch {
         relation: key ? relate(key, track.key) : KeyRelation.Clash,
         distance: track.bpm ? (Math.abs(track.bpm - bpm) / bpm) * 100 : 999,
       }
-      if (this.#words.length ? this.#hasWords(track) : this.#fits(match)) matches.push(match)
+      const wanted = this.#words.length ? this.#hasWords(track) : this.#criteria.only || this.#fits(match)
+      if (wanted) matches.push(match)
     }
     const compare = this.#comparison()
     return compare ? matches.sort(compare) : matches
   }
 
   #passesFilters(track: Track): boolean {
-    const { used, folder, since, year = 0 } = this.#criteria
+    const { only, used, folder, since, year = 0 } = this.#criteria
+    if (only) return only(track) && !used?.has(track)
     if (used?.has(track) || (folder && track.folder !== folder) || (since && track.added < since)) return false
     if (!year) return true
     return !!track.year && (year > 0 ? track.year >= year : track.year <= -year)

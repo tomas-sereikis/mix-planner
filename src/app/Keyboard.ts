@@ -29,6 +29,7 @@ export class Keyboard {
       i: () => app.cut('start'),
       o: () => app.cut('end'),
       f: () => (app.follow = !app.follow),
+      n: () => app.browser.toggleMaybe(),
       p: () => app.browser.listenToCurrent(),
       arrowright: () => app.browser.stepKey(1),
       arrowleft: () => app.browser.stepKey(-1),

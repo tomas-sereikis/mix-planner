@@ -3,6 +3,12 @@ import type { Match, SortBy } from '#domain/TrackSearch'
 import type { Api } from '#services/Api'
 import { escapeHtml } from '#ui/dom'
 
+interface RowState {
+  /** Highlighted */
+  current: boolean
+  /** Marked for this mix */
+  maybe: boolean
+}
 interface Column {
   label: string
   sort?: SortBy
@@ -35,12 +41,12 @@ export class TrackRow {
     this.#api = api
   }
 
-  html({ track, relation }: Match, index: number, current: boolean): string {
+  html({ track, relation }: Match, index: number, { current, maybe }: RowState): string {
     const { bpm, key, stars, plays, year, added, folder, title, artist } = track,
       isNew = added > Date.now() / 1000 - NEW_FOR,
       keyClass = relation <= KeyRelation.Neighbour ? 'g' : relation === KeyRelation.Boost ? 'y' : ''
     return (
-      `<div class="rw ${current ? 'cur' : ''} ${bpm ? '' : 'off'}" data-i="${index}"${bpm ? '' : NOT_ANALYSED}><div class="dm num">${index + 1}</div>` +
+      `<div class="rw ${current ? 'cur' : ''} ${maybe ? 'maybe' : ''} ${bpm ? '' : 'off'}" data-i="${index}"${bpm ? '' : NOT_ANALYSED}><div class="dm num no" title="Maybe for this mix (N)"><b>${index + 1}</b><i>⚑</i></div>` +
       `<div class="cv" title="Listen (P)"><img loading="lazy" decoding="async" draggable="false" alt="" src="${escapeHtml(this.#api.coverUrl(track))}"><i class="pb">▶</i></div>` +
       `<div class="ta"><div class="t1">${escapeHtml(title)}${isNew ? '<span class="new">NEW</span>' : ''}</div><div class="t2">${escapeHtml(artist)}</div></div>` +
       '<div class="wv" title="Click to play from here"><canvas></canvas><i></i></div>' +

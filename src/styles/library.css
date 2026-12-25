@@ -223,3 +223,37 @@
 .lis .wv i {
   display: block;
 }
+
+/* The mark: a track that may go into this mix. Shown on hover in place of the number, and always on marked ones */
+.rw > .no {
+  align-self: stretch;
+  display: grid;
+  align-items: center;
+  padding: 0;
+}
+.no b {
+  font-weight: 400;
+}
+.no i {
+  display: none;
+  font-style: normal;
+  font-size: 19px;
+  color: #777;
+}
+.no i:hover {
+  color: #fff;
+}
+#rows .rw:hover .no b,
+.maybe .no b {
+  display: none;
+}
+#rows .rw:hover .no i,
+.maybe .no i {
+  display: block;
+}
+#rows .maybe .no i {
+  color: var(--B);
+}
+#maybe {
+  white-space: nowrap;
+}

@@ -20,6 +20,8 @@ export interface SavedClip extends SavedLevels {
 export interface SavedMix {
   tempo?: number | null
   clips: SavedClip[]
+  /** Files of the tracks marked as candidates for this mix */
+  maybe?: string[]
 }
 export interface MixDocumentFile extends SavedMix {
   id: string

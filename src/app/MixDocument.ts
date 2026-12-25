@@ -1,6 +1,7 @@
 import type { TrackLibrary } from '#app/TrackLibrary'
 import { Mix } from '#domain/Mix'
 import type { SavedClip, SavedMix } from '#domain/SavedMix'
+import type { Track } from '#domain/Track'
 import type { Api } from '#services/Api'
 import type { Preferences } from '#services/Preferences'
 
@@ -27,6 +28,8 @@ export class MixDocument {
   #name = UNTITLED
   /** Clips whose file is gone: kept in the saved mix, not shown */
   #missing: readonly SavedClip[] = []
+  /** Files marked as maybe going into this mix */
+  #maybe: ReadonlySet<string> = new Set()
   #undo: string[] = []
   #redo: string[] = []
   #current = this.#snapshot()
@@ -62,6 +65,14 @@ export class MixDocument {
     return this.#missing
   }
 
+  isMaybe(track: Track): boolean {
+    return this.#maybe.has(track.file)
+  }
+  toggleMaybe({ file }: Track): void {
+    const others = [...this.#maybe].filter((f) => f !== file)
+    this.#maybe = new Set(this.#maybe.has(file) ? others : [...others, file])
+  }
+
   /** Call after every finished edit: makes an undo step and saves, if anything changed */
   commit(): void {
     const now = this.#snapshot()
@@ -92,6 +103,7 @@ export class MixDocument {
     await this.flush()
     this.#mix = new Mix()
     this.#missing = []
+    this.#maybe = new Set()
     this.#id = null
     this.#name = UNTITLED
     this.#forgetHistory()
@@ -120,7 +132,7 @@ export class MixDocument {
   }
 
   #snapshot(): string {
-    return JSON.stringify({ name: this.#name, ...this.#mix.toJSON() })
+    return JSON.stringify({ name: this.#name, maybe: [...this.#maybe], ...this.#mix.toJSON() })
   }
   #step(from: string[], to: string[]): boolean {
     const snapshot = from.pop()
@@ -138,6 +150,7 @@ export class MixDocument {
     const { mix, missing } = Mix.load(saved, (file) => this.#library.find(file))
     this.#mix = mix
     this.#missing = missing
+    this.#maybe = new Set(saved.maybe)
     this.name = saved.name
   }
   #forgetHistory(): void {
@@ -155,7 +168,7 @@ export class MixDocument {
     this.#id ??= `mix-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`
     this.#preferences.mix = this.#id
     const { tempo, clips } = this.#mix.toJSON(),
-      file = { id: this.#id, name: this.#name, tempo, clips: [...clips, ...this.#missing] }
+      file = { id: this.#id, name: this.#name, tempo, clips: [...clips, ...this.#missing], maybe: [...this.#maybe] }
     const saved = this.#saving
       .then(() => this.#api.saveMix(file))
       .then(
