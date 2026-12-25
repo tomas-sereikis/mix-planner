@@ -76,20 +76,32 @@ export class TimelineMouse {
           this.#timeline.dragging = false
           drag?.finish?.()
           this.#app.changed()
-        } else if (!grip) this.#click(up, index)
-        else if (placed && grip.matches('.tp') && this.#isDouble(up)) this.#app.removeTempo(placed)
-        else if (placed && grip.matches('.hit')) this.#app.changed()
-        else if (grip.dataset.level && this.#isDouble(up)) this.#app.resetLevel(index, grip.dataset.level as LevelName)
+        } else if (grip && placed) this.#touchTempo(up, grip, placed)
+        else if (grip) this.#touchLevel(up, grip, index)
+        else this.#click(up, index)
       }
     )
+  }
+  /** A point pressed and let go in its place */
+  #touchTempo(up: MouseEvent, grip: HTMLElement, placed: PlacedTempo): void {
+    if (grip.matches('[data-start]')) {
+      // The start needs no point of its own until it is changed
+      this.#app.mix.removeTempo(placed)
+      this.#timeline.draw()
+    } else if (grip.matches('.hit')) this.#app.changed()
+    else if (this.#isDouble(up)) this.#app.removeTempo(placed)
+  }
+  #touchLevel(up: MouseEvent, { dataset }: HTMLElement, index: number): void {
+    if (dataset.level && this.#isDouble(up)) this.#app.resetLevel(index, dataset.level as LevelName)
   }
   /** The point pressed; a press on the line makes a new one there */
   #tempoAt(event: MouseEvent): PlacedTempo | undefined {
     const { mix } = this.#app,
       index = targetOf(event, '.tp')?.dataset.point
     if (index !== undefined) return mix.tempoPoints[Number(index)]
-    if (!targetOf(event, '.hit')) return undefined
-    const placed = mix.addTempo(this.#timeline.secondAt(event.clientX))
+    const start = targetOf(event, '[data-start]')
+    if (!start && !targetOf(event, '.hit')) return undefined
+    const placed = mix.addTempo(start ? 0 : this.#timeline.secondAt(event.clientX))
     this.#timeline.draw()
     return placed
   }

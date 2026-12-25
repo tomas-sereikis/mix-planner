@@ -26,30 +26,29 @@ test('search, quick listening and Enter', async ({ page, planner }) => {
   expect((await planner.state()).clips).toHaveLength(1)
 })
 
-test('the waveform in the list shows on hover, and plays from where it is pressed', async ({ page, planner }) => {
+test('rows show the waveform without being touched; it plays from where it is pressed', async ({ page, planner }) => {
+  await planner.search('insomnia')
+  const missing = () =>
+    page.locator('#rows .wv canvas').evaluateAll(
+      (all) =>
+        (all as HTMLCanvasElement[]).filter((canvas) => {
+          const { data } = canvas.getContext('2d')?.getImageData(0, 0, canvas.width, canvas.height) ?? { data: [] }
+          return !data.some((v) => v > 0)
+        }).length
+    )
+  await expect.poll(missing, { timeout: 30_000 }).toBeLessThanOrEqual(1)
+  await page.screenshot({ path: 'test-results/waves.png' })
+  const rows = await page.locator('#rows .rw').count()
+  expect(rows).toBeGreaterThan(5)
   await planner.search('insomnia (daxson')
   const wave = await planner.box('#rows .wv')
   expect(wave.height, 'easy to hit').toBeGreaterThan(40)
   expect(wave.width).toBeGreaterThan(300)
-  await page.mouse.move(wave.x + 30, wave.y + 20)
-  const painted = () =>
-    page
-      .locator('#rows .wv canvas')
-      .first()
-      .evaluate((canvas: HTMLCanvasElement) => {
-        const { data } = canvas.getContext('2d')?.getImageData(0, 0, canvas.width, canvas.height) ?? { data: [] }
-        return data.some((v) => v > 0)
-      })
-  await expect.poll(painted, { timeout: 15_000 }).toBe(true)
   await page.mouse.click(wave.x + wave.width * 0.5, wave.y + 5)
   await planner.listening()
   const place = await page.evaluate(() => mixPlanner.audition.position / mixPlanner.audition.length)
   expect(place).toBeGreaterThan(0.48)
   expect(place).toBeLessThan(0.53)
-  await planner.search('insomnia')
-  await page.mouse.move(wave.x + 30, wave.y + 70)
-  await page.waitForTimeout(1500)
-  await page.screenshot({ path: 'test-results/waves.png' })
 })
 
 test('tracks are marked as maybe for this mix, and only for this one', async ({ page, planner, backend }) => {

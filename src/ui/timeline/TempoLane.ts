@@ -1,5 +1,5 @@
 import type { App } from '#app/App'
-import { clamp } from '#domain/math'
+import { clamp, EPS } from '#domain/math'
 import { BAND_STYLES } from '#ui/timeline/bandStyles'
 
 /** BPM shown above and below the starting tempo, and the room left around points that go further */
@@ -28,26 +28,33 @@ export class TempoLane {
       { color, label } = BAND_STYLES.tempo
     this.#height = height
     const dot = (second: number, index: number | null): string =>
-      `<div class="tp ${index === null ? 'first' : ''}" ${index === null ? '' : `data-point="${index}"`} data-second="${second}" title="${label}: ${index === null ? 'the start, set at MASTER' : 'drag to change, double click removes'}"><span class="num">${mix.bpmAt(second).toFixed(1)}</span></div>`
+      `<div class="tp ${second < EPS ? 'first' : ''}" ${index === null ? 'data-start' : `data-point="${index}"`} title="${label}: ${second < EPS ? 'where the mix starts, drag up or down' : 'drag to change, double click removes'}"><span class="num">${mix.bpmAt(second).toFixed(1)}</span></div>`
     return (
       `<div id="tempo" style="--lv:${color};top:${top}px;height:${height}px"><svg><path class="line"/><path class="hit"><title>Press to add a point</title></path></svg>` +
       (mix.tempoPoints.length
         ? ''
         : '<em>Press the line to add a point, drag it to change the tempo, double click to remove it</em>') +
-      dot(0, null) +
-      mix.tempoPoints.map(({ second }, i) => dot(second, i)).join('') +
+      this.#places.map(({ second, index }) => dot(second, index)).join('') +
       '</div>'
     )
+  }
+  /** The start, also when no point was put there, and the points */
+  get #places(): { second: number; index: number | null }[] {
+    const points = this.#app.mix.tempoPoints.map(({ second }, index) => ({ second, index }))
+    return points[0]?.second < EPS ? points : [{ second: 0, index: null }, ...points]
   }
   /** `xOf`: pixels of a mix second; `held`: a point is being dragged, so the scale has to stay */
   place(element: HTMLElement, xOf: (second: number) => number, held: boolean): void {
     const { mix } = this.#app,
-      seconds = [0, ...mix.tempoPoints.map((p) => p.second)]
-    if (!held) this.#range = this.#fit(seconds.map((s) => mix.bpmAt(s)))
-    const corners = [
-      ...[{ second: 0, bpm: mix.bpm }, ...mix.tempoPoints.map(({ second, point }) => ({ second, bpm: point.bpm }))],
-      { second: mix.total, bpm: mix.bpmAt(mix.total) },
-    ].map(({ second, bpm }) => [xOf(second), this.#yOf(bpm)])
+      places = this.#places.map(({ second, index }) => ({
+        second,
+        bpm: index === null ? mix.bpm : mix.tempoPoints[index].point.bpm,
+      }))
+    if (!held) this.#range = this.#fit(places.map((p) => p.bpm))
+    const corners = [...places, { second: mix.total, bpm: mix.bpmAt(mix.total) }].map(({ second, bpm }) => [
+      xOf(second),
+      this.#yOf(bpm),
+    ])
     const path = `M${corners.map(([x, y]) => `${x} ${y}`).join('L')}`
     for (const line of element.querySelectorAll('path')) line.setAttribute('d', path)
     for (const [i, dot] of element.querySelectorAll<HTMLElement>('.tp').entries()) {

@@ -9,62 +9,94 @@ const COLORS = [
   { color: '#ff9a1f', height: 0.68 },
   { color: '#f4f4f4', height: 0.4 },
 ]
-/** Passing over a row with the mouse does not load it yet, ms */
-const REST = 120
+/** Requests at once for those the backend has ready */
+const AT_ONCE = 8
 
-/** Whole tracks as waveforms in the rows of the list: the blue shows where the bass and the drops are */
+/**
+ * Whole tracks as waveforms in the rows of the list: the blue shows where the bass and the drops are.
+ * Rows in view get theirs at once if it was ever made; the others are made one by one, the one under the mouse first.
+ */
 export class RowWaves {
   readonly #app: App
-  readonly #rows: HTMLElement
   readonly #trackOf: (row: HTMLElement) => Track | undefined
-  /** Only the last one asked for is loaded next, not every row the mouse went over */
-  #next: Track | null = null
-  #loading = false
-  #timer: ReturnType<typeof setTimeout> | undefined
+  readonly #observer: IntersectionObserver
+  readonly #visible = new Map<Track, HTMLElement>()
+  /** Not made yet, or cannot be: asked for again only one by one */
+  readonly #missing = new Set<Track>()
+  readonly #failed = new Set<Track>()
+  #hovered: Track | null = null
+  #asking = 0
+  #making = false
 
   constructor(app: App, rows: HTMLElement, trackOf: (row: HTMLElement) => Track | undefined) {
     this.#app = app
-    this.#rows = rows
     this.#trackOf = trackOf
+    this.#observer = new IntersectionObserver((entries) => this.#seen(entries), { root: rows, rootMargin: '100px' })
     rows.addEventListener('mouseover', (e) => {
-      const row = targetOf(e, '.rw'),
-        track = row && trackOf(row)
-      clearTimeout(this.#timer)
-      if (track) this.#timer = setTimeout(() => this.show(track), REST)
+      const row = targetOf(e, '.rw')
+      this.#hovered = (row && trackOf(row)) ?? null
     })
-    addEventListener('resize', () => this.paintAll())
+    addEventListener('resize', () => {
+      for (const [track, row] of this.#visible) this.#show(track, row)
+    })
   }
 
-  /** Paints a track's row, once its waveform is known */
-  show(track: Track): void {
-    if (this.#app.library.overview(track)) return
-    this.#next = track
-    void this.#load()
-  }
-  /** Those known already, after the list was drawn anew */
-  paintAll(): void {
-    for (const row of this.#rows.querySelectorAll<HTMLElement>('.rw')) {
-      const track = this.#trackOf(row),
-        wave = track && this.#app.library.overview(track)
-      if (wave) this.#paint(row, wave)
-    }
+  /** The list was drawn anew */
+  watch(rows: Iterable<Element>): void {
+    this.#observer.disconnect()
+    this.#visible.clear()
+    for (const row of rows) this.#observer.observe(row)
   }
 
-  async #load(): Promise<void> {
-    if (this.#loading) return
-    this.#loading = true
-    while (this.#next) {
-      const track = this.#next
-      this.#next = null
-      try {
-        const wave = await this.#app.library.loadOverview(track),
-          row = [...this.#rows.querySelectorAll<HTMLElement>('.rw')].find((r) => this.#trackOf(r) === track)
-        if (row) this.#paint(row, wave)
-      } catch {
-        /* a file that cannot be read says so when it is played */
+  #seen(entries: IntersectionObserverEntry[]): void {
+    for (const { target, isIntersecting } of entries) {
+      const row = target as HTMLElement,
+        track = this.#trackOf(row)
+      if (!track) continue
+      if (!isIntersecting) this.#visible.delete(track)
+      else {
+        this.#visible.set(track, row)
+        this.#show(track, row)
       }
     }
-    this.#loading = false
+    this.#load()
+  }
+  #show(track: Track, row: HTMLElement): void {
+    const wave = this.#app.library.overview(track)
+    if (wave) this.#paint(row, wave)
+  }
+  #load(): void {
+    const { library } = this.#app,
+      wanted = [...this.#visible.keys()].filter((t) => !library.overview(t) && !this.#failed.has(t)),
+      unknown = wanted.filter((t) => !this.#missing.has(t))
+    for (const track of unknown.slice(0, AT_ONCE - this.#asking)) void this.#ask(track)
+    if (unknown.length || this.#asking || this.#making) return
+    const next = wanted.find((t) => t === this.#hovered) ?? wanted.at(0)
+    if (next) void this.#make(next)
+  }
+  async #ask(track: Track): Promise<void> {
+    this.#asking++
+    // Not asked for twice while under way
+    this.#missing.add(track)
+    await this.#fetch(track, true)
+    this.#asking--
+    this.#load()
+  }
+  async #make(track: Track): Promise<void> {
+    this.#making = true
+    await this.#fetch(track, false)
+    this.#making = false
+    this.#load()
+  }
+  async #fetch(track: Track, readyOnly: boolean): Promise<void> {
+    try {
+      await this.#app.library.loadOverview(track, readyOnly)
+      const row = this.#visible.get(track)
+      if (row) this.#show(track, row)
+    } catch {
+      // A file that cannot be read says so when it is played
+      this.#failed.add(track)
+    }
   }
   #paint(row: HTMLElement, { bands }: Waveform): void {
     const canvas = row.querySelector('canvas'),

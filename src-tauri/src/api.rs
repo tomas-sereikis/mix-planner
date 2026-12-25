@@ -79,7 +79,7 @@ impl Api {
         let result = match path {
             "/library" => self.library(),
             "/analysis" => self.track(get("f")).and_then(|t| self.analysis(&t)).map(|v| ok(&v)),
-            "/overview" => self.track(get("f")).and_then(|t| self.overview(&t)).map(|v| ok(&v)),
+            "/overview" => self.track(get("f")).and_then(|t| self.overview(&t, !get("ready").is_empty())).map(|v| ok(&v)),
             "/audio" => {
                 self.track(get("f")).and_then(|t| self.audio(&t, get("speed"))).map(|body| Reply { status: 200, mime: "audio/wav", body, cache: false })
             }
@@ -162,11 +162,14 @@ impl Api {
         Ok(v)
     }
 
-    /// The whole track at a glance, for the list. Also for tracks without a BPM
-    fn overview(&self, t: &library::Track) -> Result<Value, String> {
+    /// The whole track at a glance, for the list. Also for tracks without a BPM. `ready_only`: null instead of making it
+    fn overview(&self, t: &library::Track, ready_only: bool) -> Result<Value, String> {
         let p = self.cached("overviews", &t.file, ANALYSIS);
         if let Some(v) = std::fs::read(&p).ok().and_then(|b| serde_json::from_slice::<Value>(&b).ok()) {
             return Ok(v);
+        }
+        if ready_only {
+            return Ok(Value::Null);
         }
         let _slot = self.heavy.take();
         let x = audio::decode(Path::new(&t.file))?.mono(beatgrid::SR);

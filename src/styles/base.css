@@ -443,3 +443,8 @@ select {
     display: none;
   }
 }
+
+#mbpm:read-only {
+  color: #7ee0a1 !important;
+  cursor: pointer;
+}

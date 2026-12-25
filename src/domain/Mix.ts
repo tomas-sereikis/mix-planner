@@ -143,15 +143,17 @@ export class Mix {
   addTempo(second: number): PlacedTempo | undefined {
     const clip = this.clips.find((c) => c.covers(second))
     if (!clip) return undefined
-    const at = clamp(nearest(clip.grid.lines(4), this.toTrack(clip, second)), clip.in, clip.out),
+    const at =
+        second < EPS ? clip.in : clamp(nearest(clip.grid.lines(4), this.toTrack(clip, second)), clip.in, clip.out),
       point = { at, bpm: Math.round(this.bpmAt(this.toMix(clip, at)) * 10) / 10 }
     clip.tempo.push(point)
     this.layout()
     return this.tempoPoints.find((p) => p.point === point)
   }
-  /** Moves it to the nearest 4 beats within its track */
+  /** Moves it to the nearest 4 beats within its track; one at the start of the mix stays there */
   setTempo({ clip, point }: PlacedTempo, { second, bpm }: { second: number; bpm: number }): void {
-    point.at = clamp(nearest(clip.grid.lines(4), this.toTrack(clip, second)), clip.in, clip.out)
+    const atStart = this.toMix(clip, point.at) < EPS
+    if (!atStart) point.at = clamp(nearest(clip.grid.lines(4), this.toTrack(clip, second)), clip.in, clip.out)
     point.bpm = clamp(bpm, SLOWEST, FASTEST)
     this.layout()
   }

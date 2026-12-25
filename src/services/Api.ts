@@ -39,9 +39,11 @@ export class Api {
   analysis(track: Track): Promise<Analysis> {
     return this.#json('/analysis', { f: track.file })
   }
-  /** The whole track in 800 steps, coded as in Analysis */
-  async overview(track: Track): Promise<Analysis['wave']> {
-    return (await this.#json<Pick<Analysis, 'wave'>>('/overview', { f: track.file })).wave
+  /** The whole track in 800 steps, coded as in Analysis. null: not made yet, when only a ready one was wanted */
+  async overview(track: Track, readyOnly: boolean): Promise<Analysis['wave'] | null> {
+    const query = { f: track.file, ...(readyOnly ? { ready: 1 } : {}) },
+      reply = await this.#json<Pick<Analysis, 'wave'> | null>('/overview', query)
+    return reply?.wave ?? null
   }
   /** The whole track as a WAV at another speed, in its own key */
   async audio(track: Track, speed: SpeedCurve | null = null): Promise<ArrayBuffer> {

@@ -12,6 +12,8 @@ export class TransportBar {
   readonly #decks = byId('pos')
   readonly #summary = byId('mixinfo')
   readonly #tempoLine = byId('tempoline')
+  readonly #slower = byId<HTMLButtonElement>('bm')
+  readonly #faster = byId<HTMLButtonElement>('bp')
   readonly #tempo = byId<HTMLInputElement>('mbpm')
 
   constructor(app: App) {
@@ -20,10 +22,16 @@ export class TransportBar {
     this.#follow.onclick = () => (app.follow = !app.follow)
     byId('cutl').onclick = () => app.cut('start')
     byId('cutr').onclick = () => app.cut('end')
-    byId('bm').onclick = () => app.setTempo(app.mix.bpm - TEMPO_STEP)
-    byId('bp').onclick = () => app.setTempo(app.mix.bpm + TEMPO_STEP)
+    this.#slower.onclick = () => app.setTempo(app.mix.bpm - TEMPO_STEP)
+    this.#faster.onclick = () => app.setTempo(app.mix.bpm + TEMPO_STEP)
     this.#tempoLine.onclick = () => app.showBand(app.band === 'tempo' ? 'volume' : 'tempo')
-    this.#tempo.onfocus = () => this.#tempo.select()
+    this.#tempo.onfocus = () => {
+      // With a tempo line it only shows the tempo; the line is where it is changed
+      if (this.#tempo.readOnly) {
+        this.#tempo.blur()
+        app.showBand('tempo')
+      } else this.#tempo.select()
+    }
     this.#tempo.onkeydown = (e) => {
       if (e.key === 'Enter') this.#tempo.blur()
     }
@@ -48,12 +56,25 @@ export class TransportBar {
       count = mix.clips.length
     this.#tempoLine.classList.toggle('on', this.#app.band === 'tempo')
     this.#summary.textContent = count ? `${plural(count, 'track')} · ${clock(mix.toClock(mix.total))}` : ''
-    if (document.activeElement !== this.#tempo) this.#tempo.value = count || mix.tempo ? mix.bpm.toFixed(1) : ''
+    const byLine = mix.tempoPoints.length > 0
+    this.#tempo.readOnly = byLine
+    this.#slower.disabled = byLine
+    this.#faster.disabled = byLine
+    this.#tempo.title = byLine
+      ? 'Tempo at the playhead. It is changed on the tempo line'
+      : 'Mix tempo: type a value and press Enter. Empty = tempo of the first track'
+    this.#showTempo()
+  }
+  #showTempo(): void {
+    const { mix, playback } = this.#app
+    if (document.activeElement === this.#tempo) return
+    this.#tempo.value = mix.clips.length || mix.tempo ? mix.bpmAt(playback.head).toFixed(1) : ''
   }
   /** The time, and for each track being heard which 32 and beat it is at */
   showPosition(): void {
     const { mix } = this.#app,
       { head } = this.#app.playback
+    if (mix.tempoPoints.length) this.#showTempo()
     const time = mix.toClock(head)
     this.#time.textContent = `${clock(time)}.${Math.floor((time * 10) % 10)}`
     const deck = (j: number): string => {

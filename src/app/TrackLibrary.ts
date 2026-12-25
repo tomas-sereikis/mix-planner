@@ -38,11 +38,12 @@ export class TrackLibrary {
   overview(track: Track): Waveform | undefined {
     return this.#overviews.get(track.file)
   }
-  async loadOverview(track: Track): Promise<Waveform> {
-    const bands = (await this.#api.overview(track)).map(decode),
-      wave = { fps: bands[0].length / track.len, bands }
-    this.#overviews.set(track.file, wave)
-    return wave
+  /** `readyOnly`: only if it was made before; otherwise it takes about half a second */
+  async loadOverview(track: Track, readyOnly: boolean): Promise<void> {
+    const wave = await this.#api.overview(track, readyOnly)
+    if (!wave) return
+    const bands = wave.map(decode)
+    this.#overviews.set(track.file, { fps: bands[0].length / track.len, bands })
   }
 
   async load(): Promise<LibraryReply> {

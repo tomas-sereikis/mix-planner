@@ -165,7 +165,10 @@ fn an_overview_needs_no_bpm_and_shows_where_the_bass_is() {
     std::fs::write(&f, mix_planner::audio::Pcm { rate: 44100, data }.wav()).unwrap();
     let api = h.api();
     value(&api.handle("/library", "", b""));
+    let ready = format!("{}&ready=1", q(&f));
+    assert!(value(&api.handle("/overview", &ready, b"")).is_null());
     let v = value(&api.handle("/overview", &q(&f), b""));
+    assert_eq!(value(&api.handle("/overview", &ready, b"")), v);
     let low = base64::Engine::decode(&base64::engine::general_purpose::STANDARD, v["wave"][0].as_str().unwrap()).unwrap();
     assert_eq!(low.len(), 800);
     assert!(low[..390].iter().all(|v| *v < 5) && low[410..].iter().all(|v| *v > 80));

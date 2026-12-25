@@ -422,9 +422,7 @@
   background: #fff;
 }
 .tp.first {
-  background: #111;
-  border-color: var(--lv);
-  cursor: default;
+  cursor: ns-resize;
 }
 .tp span {
   position: absolute;

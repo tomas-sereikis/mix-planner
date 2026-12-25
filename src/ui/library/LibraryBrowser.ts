@@ -123,7 +123,7 @@ export class LibraryBrowser {
         .map((match, i) => this.#row.html(match, i, { current: i === this.#current, maybe: file.isMaybe(match.track) }))
         .join('') || this.#emptyNote()
     dropBrokenImages(this.#rows)
-    this.#waves.paintAll()
+    this.#waves.watch(this.#rows.querySelectorAll('.rw'))
     this.showListening()
   }
   /** Marks the row being listened to and shows how far it is */
@@ -138,7 +138,6 @@ export class LibraryBrowser {
     if (index < 0) return
     const row = this.#rows.children[index],
       place = row.querySelector<HTMLElement>('.wv i')
-    if (track) this.#waves.show(track)
     row.classList.add('lis')
     LibraryBrowser.#setButton(row, audition.loading ? '…' : '■')
     const tick = (): void => {
