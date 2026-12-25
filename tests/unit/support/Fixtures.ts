@@ -20,6 +20,7 @@ export class Fixtures {
       year: 2024,
       added: 0,
       folder: 'Techno',
+      hidden: false,
       ...over,
     }
   }

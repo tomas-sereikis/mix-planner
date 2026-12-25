@@ -55,8 +55,8 @@ export class TrackLibrary {
   #merge(track: Track): Track {
     const known = this.#tracks.get(track.file)
     if (!known) return track
-    const { stars, plays, key } = track
-    return Object.assign(known, this.waveform(known) ? { stars, plays, key } : track)
+    const { stars, plays, key, hidden } = track
+    return Object.assign(known, this.waveform(known) ? { stars, plays, key, hidden } : track)
   }
 
   /** Works out the grid and waveform. false: that is done or going on already */

@@ -25,6 +25,8 @@ pub struct Track {
     pub plays: u32,
     /// Traktor's beatgrid anchor, seconds
     pub grid: Option<f64>,
+    /// Never to be offered again
+    pub hidden: bool,
 }
 
 const AUDIO: [&str; 8] = ["flac", "mp3", "wav", "aif", "aiff", "m4a", "mp4", "aac"];
@@ -137,6 +139,7 @@ pub fn parse_collection(xml: &str) -> Result<HashMap<PathBuf, Track>, String> {
                 stars: (info("RANKING").parse::<f64>().unwrap_or(0.0) / 51.0).round().min(5.0) as u8,
                 plays: info("PLAYCOUNT").parse().unwrap_or(0),
                 grid: grid.map(|g| g / 1000.0),
+                hidden: false,
             },
         );
     }

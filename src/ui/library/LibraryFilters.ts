@@ -2,7 +2,7 @@ import type { App } from '#app/App'
 import { isKeyChoice, KEY_CHOICES, type KeyMode, KeyRelation, parseKey, relate } from '#domain/keys'
 import type { Track } from '#domain/Track'
 import type { TrackCriteria } from '#domain/TrackSearch'
-import type { FilterState } from '#services/MixView'
+import type { FilterState, SpecialList } from '#services/MixView'
 import type { OfferAfter } from '#services/Preferences'
 import { Dropdown } from '#ui/Dropdown'
 import { byId, targetOf } from '#ui/dom'
@@ -27,8 +27,8 @@ export class LibraryFilters {
   readonly #added = this.#dropdown('ad')
   readonly #folder = this.#dropdown('st')
   readonly #maybe = byId('maybe')
-  /** Only the tracks marked for this mix */
-  #maybeOnly = false
+  readonly #hidden = byId('hidden')
+  #only: SpecialList | null = null
   /** Every key and tempo */
   #all = true
   #keyNumber = 1
@@ -43,10 +43,12 @@ export class LibraryFilters {
       if (isKeyChoice(choice)) this.#set(() => (app.preferences.keyChoice = choice))
     }
     this.#search.oninput = onChange
-    this.#maybe.onclick = () => {
-      this.#maybeOnly = !this.#maybeOnly
+    const special = (list: SpecialList) => () => {
+      this.#only = this.#only === list ? null : list
       onChange()
     }
+    this.#maybe.onclick = special('maybe')
+    this.#hidden.onclick = special('hidden')
     const after = byId<HTMLSelectElement>('after')
     after.value = app.preferences.offerAfter
     this.#after.refresh()
@@ -66,8 +68,8 @@ export class LibraryFilters {
     }
   }
 
-  get maybeOnly(): boolean {
-    return this.#maybeOnly
+  get only(): SpecialList | null {
+    return this.#only
   }
   get criteria(): TrackCriteria {
     const days = Number(this.#added.value)
@@ -81,7 +83,7 @@ export class LibraryFilters {
       since: days ? Date.now() / 1000 - days * DAY : 0,
       folders: this.#folder.values,
       used: this.#used,
-      ...(this.#maybeOnly ? { only: (track: Track) => this.#app.document.isMaybe(track) } : {}),
+      ...(this.#only ? { only: this.#isIn(this.#only) } : {}),
     }
   }
   get state(): FilterState {
@@ -90,7 +92,7 @@ export class LibraryFilters {
       keyNumber: this.#keyNumber,
       keyMode: this.#keyMode,
       tolerance: this.#tolerance,
-      maybeOnly: this.#maybeOnly,
+      only: this.#only,
       text: this.#search.value,
       year: this.#year.value,
       added: this.#added.value,
@@ -102,7 +104,7 @@ export class LibraryFilters {
     this.#keyNumber = state.keyNumber
     this.#keyMode = state.keyMode
     this.#tolerance = state.tolerance
-    this.#maybeOnly = state.maybeOnly
+    this.#only = state.only ?? null
     this.#search.value = state.text
     this.#year.value = state.year
     this.#added.value = state.added
@@ -144,7 +146,13 @@ export class LibraryFilters {
       used = this.#used,
       marked = this.#app.library.tracks.filter((t) => this.#app.document.isMaybe(t) && !used.has(t)).length
     this.#maybe.textContent = marked ? `⚑ MAYBE ${marked}` : '⚑ MAYBE'
-    this.#maybe.classList.toggle('on', this.#maybeOnly)
+    this.#maybe.classList.toggle('on', this.#only === 'maybe')
+    const hidden = this.#app.library.tracks.filter((t) => t.hidden).length
+    // The list of the last one closes with it
+    if (!hidden && this.#only === 'hidden') this.#only = null
+    this.#hidden.hidden = !hidden
+    this.#hidden.textContent = `HIDDEN ${hidden}`
+    this.#hidden.classList.toggle('on', this.#only === 'hidden')
     this.#anyKey.classList.toggle('on', this.#all)
     for (const button of this.#keyChoices.querySelectorAll<HTMLElement>('[data-choice]'))
       button.classList.toggle('on', !this.#all && button.dataset.choice === keyChoice)
@@ -163,6 +171,9 @@ export class LibraryFilters {
   get #bpm(): number {
     const { mix, playback, preferences } = this.#app
     return mix.bpmAt(preferences.offerAfter === 'last' ? mix.total : playback.head)
+  }
+  #isIn(list: SpecialList): (track: Track) => boolean {
+    return (track) => (list === 'hidden' ? track.hidden : !track.hidden && this.#app.document.isMaybe(track))
   }
   get #used(): Set<Track> {
     return new Set(this.#app.mix.clips.map((c) => c.track))
@@ -188,7 +199,7 @@ export class LibraryFilters {
   /** Choosing a key or tempo turns ALL off */
   #set(change: () => void, all = false): void {
     this.#all = all
-    this.#maybeOnly = false
+    this.#only = null
     change()
     this.#onChange()
   }

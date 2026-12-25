@@ -81,6 +81,7 @@ export class TrackSearch {
   #passesFilters(track: Track): boolean {
     const { only, used, folders = [], since, year = 0 } = this.#criteria
     if (only) return only(track) && !used?.has(track)
+    if (track.hidden) return false
     if (used?.has(track) || (folders.length > 0 && !folders.includes(track.folder)) || (since && track.added < since))
       return false
     if (!year) return true

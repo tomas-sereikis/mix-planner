@@ -76,6 +76,14 @@ test('marked tracks show whatever their key, tempo and folder', () => {
   assert.deepEqual(names({ only, used: new Set([lib[0]]) }), ['Too slow', 'Clash'])
   assert.deepEqual(names({ only, text: 'slow' }), ['Too slow'])
 })
+test('a hidden track is found nowhere but among the hidden', () => {
+  const track = make('Gone', { hidden: true })
+  const search = (criteria: Partial<TrackCriteria>): number =>
+    new TrackSearch({ key: null, bpm: 150, tolerance: null, ...criteria }).in([track]).length
+  assert.equal(search({}), 0)
+  assert.equal(search({ text: 'gone' }), 0)
+  assert.equal(search({ only: (t) => t.hidden }), 1)
+})
 test('sorting by column', () => {
   assert.equal(names({ sort: 'stars' })[0], 'Neighbour')
   assert.equal(names({ sort: 'added' })[0], 'Boost')

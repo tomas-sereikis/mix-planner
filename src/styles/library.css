@@ -82,7 +82,7 @@
 }
 .rw {
   display: grid;
-  grid-template-columns: 34px 44px minmax(180px, 1fr) minmax(130px, 1.2fr) 60px 46px 92px 58px 54px 104px 104px;
+  grid-template-columns: 34px 44px minmax(180px, 1fr) minmax(130px, 1.2fr) 60px 46px 92px 58px 54px 104px 104px 24px;
   grid-template-rows: 100%;
   align-items: center;
   height: 52px;
@@ -179,9 +179,38 @@
   letter-spacing: 1px;
   font-size: 12px;
 }
-.st i {
+.st b {
+  display: inline-block;
+  padding: 8px 0;
+  font-weight: 400;
   color: #3a3a3a;
-  font-style: normal;
+}
+.st b.lit {
+  color: #e8b33a;
+}
+/* The stars up to the pointer light up */
+.st:hover b.lit {
+  color: #7d6531;
+}
+.st:hover b:has(~ b:hover),
+.st b:hover {
+  color: #ffd35c;
+}
+.rw > .hide {
+  padding: 0;
+  align-self: stretch;
+  display: grid;
+  place-items: center;
+  font-size: 18px;
+  color: #888;
+  visibility: hidden;
+}
+#rows .rw:hover .hide {
+  visibility: visible;
+}
+#rows .hide:hover {
+  color: #fff;
+  background: var(--no);
 }
 .new {
   color: var(--B);
@@ -262,6 +291,7 @@
 #rows .maybe .no i {
   color: var(--B);
 }
-#maybe {
+#maybe,
+#hidden {
   white-space: nowrap;
 }

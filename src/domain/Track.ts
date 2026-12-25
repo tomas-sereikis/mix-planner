@@ -16,6 +16,8 @@ export interface Track {
   /** Unix seconds */
   added: number
   folder: string
+  /** Never to be offered again */
+  hidden: boolean
   /** Seconds of the 32-beat lines, once analysed */
   phrases?: number[]
   /** 0..1: how sure the analysis is about the 32s */

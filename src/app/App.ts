@@ -173,6 +173,18 @@ export class App {
     this.title.show()
     this.browser.render()
   }
+  rate(track: Track, stars: number): void {
+    track.stars = stars
+    this.api.rate(track).catch((e: unknown) => this.status.error(e as Error))
+    this.browser.render()
+  }
+  /** Never offers a track again, or offers it as before. What is in a mix stays there */
+  hide(track: Track, hidden: boolean): void {
+    track.hidden = hidden
+    if (hidden && this.audition.track === track) this.audition.stop()
+    this.api.hide(track).catch((e: unknown) => this.status.error(e as Error))
+    this.browser.render()
+  }
   /** Says why, when a track cannot be laid on the timeline */
   requirePlayable(track: Track): track is Track & { bpm: number } {
     if (isPlayable(track)) return true

@@ -52,6 +52,13 @@ export class Api {
   coverUrl(track: Track): string {
     return this.#url('/cover', { f: track.file })
   }
+  /** Kept by this app; Traktor's collection is not written to */
+  async rate({ file, stars }: Track): Promise<void> {
+    await this.#call('/mark', {}, { file, stars })
+  }
+  async hide({ file, hidden }: Track): Promise<void> {
+    await this.#call('/mark', {}, { file, hidden })
+  }
   /** Keeps the grid of a track that was corrected by hand, or forgets the correction */
   async saveGrid({ file, grid, phrases, corrected }: Track): Promise<void> {
     await this.#call('/grid', {}, corrected ? { file, grid, phrases } : { file, grid: null })

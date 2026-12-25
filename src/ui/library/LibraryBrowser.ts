@@ -1,6 +1,7 @@
 import type { App } from '#app/App'
 import type { Clip } from '#domain/Clip'
 import { clamp } from '#domain/math'
+import type { Track } from '#domain/Track'
 import { type Match, type SortBy, TrackSearch } from '#domain/TrackSearch'
 import type { MixView } from '#services/MixView'
 import { blurFocused, byId, dropBrokenImages, plural, targetOf } from '#ui/dom'
@@ -42,7 +43,7 @@ export class LibraryBrowser {
     }
     this.#rows.onmousedown = (e) => this.#press(e)
     this.#rows.ondblclick = (e) => {
-      if (targetOf(e, '.rw') && !targetOf(e, '.cv,.wv,.no')) this.addCurrent()
+      if (targetOf(e, '.rw') && !targetOf(e, '.cv,.wv,.no,.st,.hide')) this.addCurrent()
     }
   }
 
@@ -153,7 +154,7 @@ export class LibraryBrowser {
     if (button) button.textContent = sign
   }
   #emptyNote(): string {
-    if (this.#filters.maybeOnly)
+    if (this.#filters.only === 'maybe')
       return '<div class="empty">Nothing is marked for this mix yet: press ⚑ on a track, or N.</div>'
     const text = this.#app.library.size
       ? 'No tracks. Widen the BPM range, change the key or press ALL.'
@@ -177,6 +178,15 @@ export class LibraryBrowser {
     if (this.#app.audition.track === track) this.#app.audition.stop()
     else this.#app.listen(track)
   }
+  /** A press on a star or on the × of a row */
+  #mark(event: MouseEvent, track: Track): boolean {
+    const star = targetOf(event, '[data-star]')?.dataset.star
+    // Once more on the same star takes the rating off
+    if (star) this.#app.rate(track, track.stars === Number(star) ? 0 : Number(star))
+    else if (targetOf(event, '.hide')) this.#app.hide(track, !track.hidden)
+    else return false
+    return true
+  }
   #press(event: MouseEvent): void {
     const row = targetOf(event, '.rw')
     if (!row || event.button) return
@@ -196,6 +206,7 @@ export class LibraryBrowser {
       this.toggleMaybe()
       return
     }
+    if (this.#mark(event, track)) return
     const onCover = !!targetOf(event, '.cv')
     new TrackDrag({ app: this.#app, track, row, press: event, onClick: () => onCover && this.#listen(index) })
   }

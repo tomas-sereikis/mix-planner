@@ -31,6 +31,8 @@ pub struct Api {
     mixes: store::Store,
     tracks: RwLock<HashMap<String, library::Track>>,
     grids: Mutex<Value>,
+    /// The user's own stars and hidden tracks, by file. Traktor's collection is never written to
+    marks: Mutex<Value>,
     heavy: Slots,
 }
 
@@ -64,8 +66,9 @@ impl Api {
         let mixes = store::Store::new(data.join("mixes"))?;
         let read = |f: &str| std::fs::read(data.join(f)).ok().and_then(|b| serde_json::from_slice::<Value>(&b).ok());
         let music = read("settings.json").and_then(|s| s["music"].as_str().map(PathBuf::from)).unwrap_or_else(|| home.join("Music/MusicLibrary"));
-        let grids = Mutex::new(read("grids.json").filter(Value::is_object).unwrap_or(json!({})));
-        Ok(Self { music, home, data, cache, mixes, tracks: Default::default(), grids, heavy: Slots(Mutex::new(3), Condvar::new()) })
+        let object = |f: &str| Mutex::new(read(f).filter(Value::is_object).unwrap_or(json!({})));
+        let (grids, marks) = (object("grids.json"), object("marks.json"));
+        Ok(Self { music, home, data, cache, mixes, tracks: Default::default(), grids, marks, heavy: Slots(Mutex::new(3), Condvar::new()) })
     }
 
     pub fn handle(&self, path: &str, query: &str, body: &[u8]) -> Reply {
@@ -85,6 +88,7 @@ impl Api {
             }
             "/cover" => self.track(get("f")).map(|t| self.cover(&t.file)),
             "/grid" => parsed().and_then(|v| self.set_grid(&v)).map(|v| ok(&v)),
+            "/mark" => parsed().and_then(|v| self.mark(&v)).map(|v| ok(&v)),
             "/mixes" => Ok(ok(&Value::Array(self.mixes.list()))),
             "/mix" => self.mixes.load(get("id")).map(|v| ok(&v)),
             "/mix/save" => parsed().and_then(|v| self.mixes.save(v)).map(|v| ok(&v)),
@@ -102,11 +106,19 @@ impl Api {
     fn library(&self) -> Result<Reply, String> {
         let collection = library::find_collection(&self.home);
         // Without Traktor's file the music still shows, with a note why ratings and grids are missing
-        let (tracks, note) = match library::scan(&self.music, collection.as_deref()) {
+        let (mut tracks, note) = match library::scan(&self.music, collection.as_deref()) {
             Ok(t) if collection.is_some() => (t, None),
             Ok(t) => (t, Some("Traktor's collection was not found".to_string())),
             Err(e) => (library::scan(&self.music, None).map_err(|_| e.clone())?, Some(e)),
         };
+        let marks = self.marks.lock().unwrap();
+        for t in &mut tracks {
+            if let Some(mark) = marks.get(&t.file) {
+                t.stars = mark["stars"].as_u64().map_or(t.stars, |n| n.min(5) as u8);
+                t.hidden = mark["hidden"] == true;
+            }
+        }
+        drop(marks);
         let reply = ok(&json!({"tracks": tracks, "note": note, "folder": self.music, "selftest": std::env::var_os("MIXPLANNER_SELFTEST").is_some()}));
         *self.tracks.write().unwrap() = tracks.into_iter().map(|t| (t.file.clone(), t)).collect();
         Ok(reply)
@@ -176,6 +188,21 @@ impl Api {
         let v = json!({"wave": waves(&x).map(|w| encode(shrink(&w)))});
         store::write_atomic(&p, v.to_string().as_bytes())?;
         Ok(v)
+    }
+
+    /// Stars given in this app, or a track never to be shown again
+    fn mark(&self, v: &Value) -> Result<Value, String> {
+        let file = self.track(v["file"].as_str().unwrap_or(""))?.file;
+        let mut marks = self.marks.lock().unwrap();
+        let mut mark = marks.get(&file).cloned().unwrap_or(json!({}));
+        match (v["stars"].as_u64(), v["hidden"].as_bool()) {
+            (Some(stars @ 0..=5), None) => mark["stars"] = stars.into(),
+            (None, Some(hidden)) => mark["hidden"] = hidden.into(),
+            _ => return Err("Bad mark".into()),
+        }
+        marks[file] = mark;
+        store::write_atomic(&self.data.join("marks.json"), &serde_json::to_vec_pretty(&*marks).unwrap())?;
+        Ok(json!({}))
     }
 
     /// The user's own correction of a track's 32 grid; null takes it back

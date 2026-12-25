@@ -81,6 +81,27 @@ fn library_joins_traktor_and_plain_files() {
 }
 
 #[test]
+fn own_stars_and_hidden_tracks_are_kept_and_traktor_is_left_alone() {
+    let h = Home::new();
+    let f = h.track("a.wav", 44100);
+    h.traktor(&f, GRID);
+    let nml = h.0.join("Documents/Native Instruments/Traktor 3.11.1/collection.nml");
+    let before = std::fs::read(&nml).unwrap();
+    let api = h.api();
+    let first = |api: &Api| value(&api.handle("/library", "", b""))["tracks"][0].clone();
+    assert_eq!((first(&api)["stars"].as_u64(), first(&api)["hidden"].as_bool()), (Some(5), Some(false)));
+    let mark = |v: Value| api.handle("/mark", "", v.to_string().as_bytes()).status;
+    assert_eq!(mark(json!({"file": f, "stars": 2})), 200);
+    assert_eq!(mark(json!({"file": f, "hidden": true})), 200);
+    for bad in [json!({"file": f, "stars": 9}), json!({"file": f}), json!({"file": "/etc/hosts", "stars": 1})] {
+        assert_eq!(mark(bad), 400);
+    }
+    let t = first(&h.api());
+    assert_eq!((t["stars"].as_u64(), t["hidden"].as_bool()), (Some(2), Some(true)));
+    assert_eq!(std::fs::read(&nml).unwrap(), before);
+}
+
+#[test]
 fn a_track_moved_to_another_folder_is_still_known() {
     let h = Home::new();
     let old = h.track("Tiësto - Moved.wav", 44100);
