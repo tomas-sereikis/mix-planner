@@ -1,21 +1,16 @@
 import type { App } from '#app/App'
-import { type KeyMode, KeyRelation, parseKey, relate } from '#domain/keys'
+import { isKeyChoice, KEY_CHOICES, type KeyMode, KeyRelation, parseKey, relate } from '#domain/keys'
 import type { Track } from '#domain/Track'
 import type { TrackCriteria } from '#domain/TrackSearch'
 import type { FilterState } from '#services/MixView'
 import type { OfferAfter } from '#services/Preferences'
 import { Dropdown } from '#ui/Dropdown'
 import { byId, targetOf } from '#ui/dom'
+import { KEY_TONES } from '#ui/keyTones'
 
 const DAY = 86_400
 /** ± %, null: any tempo */
 const TOLERANCES = [3, 6, 10, null]
-const KEY_CLASS: Record<KeyRelation, string> = {
-  [KeyRelation.Same]: 'c',
-  [KeyRelation.Neighbour]: 'n',
-  [KeyRelation.Boost]: 'e',
-  [KeyRelation.Clash]: '',
-}
 
 /** The panel beside the list: key, tempo, year, date added, folder; and the search box above it */
 export class LibraryFilters {
@@ -24,8 +19,7 @@ export class LibraryFilters {
   readonly #search = byId<HTMLInputElement>('q')
   readonly #anyKey = byId('allk')
   readonly #keys = byId('keys')
-  readonly #matchingKeys = byId('keymatch')
-  readonly #exactKey = byId('keyexact')
+  readonly #keyChoices = byId('keychoice')
   readonly #tempoRange = byId('bpmv')
   readonly #tolerances = byId('tol')
   readonly #after = new Dropdown(byId<HTMLSelectElement>('after'))
@@ -44,9 +38,10 @@ export class LibraryFilters {
   constructor(app: App, onChange: () => void) {
     this.#app = app
     this.#onChange = onChange
-    const exact = (on: boolean) => () => this.#set(() => (app.preferences.exactKey = on))
-    this.#matchingKeys.onclick = exact(false)
-    this.#exactKey.onclick = exact(true)
+    this.#keyChoices.onclick = (e) => {
+      const choice = targetOf(e, '[data-choice]')?.dataset.choice ?? null
+      if (isKeyChoice(choice)) this.#set(() => (app.preferences.keyChoice = choice))
+    }
     this.#search.oninput = onChange
     this.#maybe.onclick = () => {
       this.#maybeOnly = !this.#maybeOnly
@@ -78,7 +73,7 @@ export class LibraryFilters {
     const days = Number(this.#added.value)
     return {
       key: this.#all ? null : this.#key,
-      exactKey: this.#app.preferences.exactKey,
+      keyChoice: this.#app.preferences.keyChoice,
       bpm: this.#bpm,
       tolerance: this.#all ? null : this.#tolerance,
       text: this.#search.value,
@@ -145,14 +140,14 @@ export class LibraryFilters {
 
   render(): void {
     const around = (percent: number): number => Math.round(this.#bpm * (1 + percent / 100))
-    const { exactKey } = this.#app.preferences,
+    const { keyChoice } = this.#app.preferences,
       used = this.#used,
       marked = this.#app.library.tracks.filter((t) => this.#app.document.isMaybe(t) && !used.has(t)).length
     this.#maybe.textContent = marked ? `⚑ MAYBE ${marked}` : '⚑ MAYBE'
     this.#maybe.classList.toggle('on', this.#maybeOnly)
     this.#anyKey.classList.toggle('on', this.#all)
-    this.#matchingKeys.classList.toggle('on', !this.#all && !exactKey)
-    this.#exactKey.classList.toggle('on', !this.#all && exactKey)
+    for (const button of this.#keyChoices.querySelectorAll<HTMLElement>('[data-choice]'))
+      button.classList.toggle('on', !this.#all && button.dataset.choice === keyChoice)
     this.#keys.innerHTML = ['m', 'd']
       .flatMap((mode) => Array.from({ length: 12 }, (_, i) => this.#keyCell(`${i + 1}${mode}`)))
       .join('')
@@ -176,9 +171,13 @@ export class LibraryFilters {
     return `${this.#keyNumber}${this.#keyMode}`
   }
   #keyCell(key: string): string {
-    const relation = this.#all ? KeyRelation.Clash : relate(this.#key, key)
-    const shown = relation === KeyRelation.Same || !this.#app.preferences.exactKey
-    return `<div class="kb ${shown ? KEY_CLASS[relation] : ''}" data-k="${key}">${key}</div>`
+    const relation = relate(this.#key, key),
+      offered: readonly KeyRelation[] = KEY_CHOICES[this.#app.preferences.keyChoice]
+    // The key itself is always shown, also when only others are offered
+    if (this.#all || (relation !== KeyRelation.Same && !offered.includes(relation)))
+      return `<div class="kb" data-k="${key}">${key}</div>`
+    const look = relation === KeyRelation.Same ? 'c' : 'fits'
+    return `<div class="kb ${look}" style="--tone:var(--${KEY_TONES[relation]})" data-k="${key}">${key}</div>`
   }
   /** The user's own key, or ALL: it is kept from now on, whatever is added to the mix */
   #choose(change: () => void, all = false): void {

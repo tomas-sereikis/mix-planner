@@ -63,12 +63,13 @@
             >
           </div>
           <div class="keys" id="keys"></div>
-          <div class="seg" style="margin-top: 6px; display: flex">
-            <button type="button" id="keymatch" style="flex: 1" title="This key and those that go with it">MATCHING</button>
-            <button type="button" id="keyexact" style="flex: 1" title="Only this key">EXACT</button>
-          </div>
-          <div class="hint" style="margin-top: 6px">
-            <span style="color: var(--ok)">■</span> match &nbsp;<span style="color: var(--en)">■</span> energy +2
+<div id="keychoice">
+            <button type="button" data-choice="matching" title="This key, those next to it, and energy +2">MATCHING</button>
+            <button type="button" data-choice="exact" title="Only this key">EXACT</button>
+            <button type="button" data-choice="smooth" title="This key, one step either way, or the other mode at the same place">SMOOTH</button>
+            <button type="button" data-choice="up" title="Up a whole tone (+2) or a semitone (+7): lifts the energy. Best with a short transition">ENERGY ↑</button>
+            <button type="button" data-choice="mood" title="Between minor and major: a step away, or on the same note (±3)">MOOD</button>
+            <button type="button" data-choice="down" title="Down a whole tone (−2) or a semitone (−7): calms down. Best with a short transition">ENERGY ↓</button>
           </div>
         </div>
         <div>

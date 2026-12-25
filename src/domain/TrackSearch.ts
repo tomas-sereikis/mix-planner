@@ -1,4 +1,4 @@
-import { KeyRelation, parseKey, relate } from '#domain/keys'
+import { KEY_CHOICES, type KeyChoice, KeyRelation, parseKey, relate } from '#domain/keys'
 import type { Track } from '#domain/Track'
 
 export type TrackField = 'title' | 'artist' | 'folder'
@@ -8,8 +8,8 @@ export type SortBy = 'match' | 'key' | TrackField | TrackNumber
 export interface TrackCriteria {
   /** null: any key */
   key: string | null
-  /** Only that very key, not those that go with it */
-  exactKey?: boolean
+  /** Which keys go after it */
+  keyChoice?: KeyChoice
   bpm: number
   /** Tempo distance in %, null: any tempo */
   tolerance: number | null
@@ -95,9 +95,9 @@ export class TrackSearch {
     return this.#words.every((word) => text.includes(word))
   }
   #fits({ relation, distance }: Match): boolean {
-    const { key, exactKey, tolerance } = this.#criteria,
-      furthest = exactKey ? KeyRelation.Same : KeyRelation.Boost
-    return (!key || relation <= furthest) && (tolerance === null || distance <= tolerance)
+    const { key, keyChoice = 'matching', tolerance } = this.#criteria,
+      wanted: readonly KeyRelation[] = KEY_CHOICES[keyChoice]
+    return (!key || wanted.includes(relation)) && (tolerance === null || distance <= tolerance)
   }
   /** null: the order of the library */
   #comparison(): Compare | null {

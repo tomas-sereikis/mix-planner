@@ -1,3 +1,5 @@
+import { isKeyChoice, type KeyChoice } from '#domain/keys'
+
 /** Which track of the mix the library list looks at; 'own': none, the key is the user's choice */
 export type OfferAfter = 'playhead' | 'last' | 'own'
 
@@ -6,14 +8,14 @@ interface Values {
   mix: string
   follow: boolean
   timelineHeight: number
-  exactKey: boolean
+  keyChoice: KeyChoice
   offerAfter: OfferAfter
 }
 const KEYS: Record<keyof Values, string> = {
   mix: 'mix',
   follow: 'follow',
   timelineHeight: 'th',
-  exactKey: 'exactKey',
+  keyChoice: 'keyChoice',
   offerAfter: 'offerAfter',
 }
 
@@ -38,11 +40,12 @@ export class Preferences {
   set offerAfter(place: OfferAfter) {
     this.#write('offerAfter', place)
   }
-  get exactKey(): boolean {
-    return this.#read('exactKey') === '1'
+  get keyChoice(): KeyChoice {
+    const choice = this.#read('keyChoice')
+    return isKeyChoice(choice) ? choice : 'matching'
   }
-  set exactKey(on: boolean) {
-    this.#write('exactKey', on ? '1' : '0')
+  set keyChoice(choice: KeyChoice) {
+    this.#write('keyChoice', choice)
   }
   get timelineHeight(): number {
     return Number(this.#read('timelineHeight')) || 250

@@ -36,13 +36,27 @@
   border-color: var(--B);
   color: #000;
 }
-.kb.n {
-  color: var(--ok);
-  border-color: #2c5a3a;
+.kb.fits {
+  color: var(--tone);
+  border-color: color-mix(in srgb, var(--tone) 45%, #000);
 }
-.kb.e {
+#keychoice {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 3px;
+  margin-top: 6px;
+}
+#keychoice [data-choice="smooth"] {
+  color: var(--ok);
+}
+#keychoice [data-choice="up"] {
   color: var(--en);
-  border-color: #5a4e22;
+}
+#keychoice [data-choice="down"] {
+  color: var(--dn);
+}
+#keychoice [data-choice="mood"] {
+  color: var(--md);
 }
 #list {
   display: grid;
@@ -159,12 +173,6 @@
 }
 .kc {
   font-weight: 700;
-}
-.kc.g {
-  color: var(--ok);
-}
-.kc.y {
-  color: var(--en);
 }
 .st {
   color: #e8b33a;

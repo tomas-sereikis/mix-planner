@@ -1,8 +1,9 @@
 import type { App } from '#app/App'
 import type { Clip } from '#domain/Clip'
-import { KeyRelation, relate } from '#domain/keys'
+import { relate } from '#domain/keys'
 import { type Band, type LevelName, USUAL_LEVELS } from '#domain/transitions'
 import { clock, escapeHtml } from '#ui/dom'
+import { KEY_TONES } from '#ui/keyTones'
 import { BAND_STYLES } from '#ui/timeline/bandStyles'
 import type { TempoLane } from '#ui/timeline/TempoLane'
 import { VolumeScale } from '#ui/timeline/VolumeScale'
@@ -67,8 +68,7 @@ export class TimelineTemplate {
     const { mix, selected } = this.#app,
       from = mix.clips[j - 1].track.key,
       { track } = mix.clips[j],
-      relation = relate(from, track.key),
-      color = relation <= KeyRelation.Neighbour ? 'ok' : relation === KeyRelation.Boost ? 'en' : 'no',
+      color = KEY_TONES[relate(from, track.key)],
       off = mix.offBy(j),
       offColor = off % 4 ? 'var(--no)' : off ? '#bbb' : 'var(--ok)',
       box = `top:${RULER}px;height:${lane * 2 + GAP}px`

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import type { KeyChoice } from '#domain/keys'
 import type { Track } from '#domain/Track'
 import { type TrackCriteria, TrackSearch } from '#domain/TrackSearch'
 import { Fixtures } from '#unit/Fixtures'
@@ -27,9 +28,25 @@ test('offers matching keys and tempos, best first', () =>
 test('a narrower tempo range offers fewer tracks', () =>
   assert.deepEqual(names({ tolerance: 1 }), ['Same', 'Neighbour', 'Other mode', 'Boost']))
 test('exact offers only the very same key', () => {
-  assert.deepEqual(names({ exactKey: true }), ['Same', 'Near tempo'])
-  assert.deepEqual(names({ exactKey: true, key: null, tolerance: null }).length, lib.length)
-  assert.deepEqual(names({ exactKey: true, text: 'clash' }), ['Clash'])
+  assert.deepEqual(names({ keyChoice: 'exact' }), ['Same', 'Near tempo'])
+  assert.deepEqual(names({ keyChoice: 'exact', key: null, tolerance: null }).length, lib.length)
+  assert.deepEqual(names({ keyChoice: 'exact', text: 'clash' }), ['Clash'])
+})
+test('energy, mood and smooth offer their own keys', () => {
+  const wheel = ['m', 'd'].flatMap((mode) =>
+    Array.from({ length: 12 }, (_, i) => make(`${i + 1}${mode}`, { key: `${i + 1}${mode}` }))
+  )
+  const offered = (key: string, keyChoice: KeyChoice): string[] =>
+    new TrackSearch({ key, bpm: 150, tolerance: null, keyChoice })
+      .in(wheel)
+      .map((m) => m.track.key)
+      .sort()
+  assert.deepEqual(offered('8m', 'smooth'), ['7m', '8d', '8m', '9m'])
+  assert.deepEqual(offered('8m', 'up'), ['10m', '3m'])
+  assert.deepEqual(offered('8m', 'down'), ['1m', '6m'])
+  assert.deepEqual(offered('8m', 'mood'), ['11d', '7d', '9d'])
+  assert.deepEqual(offered('11d', 'mood'), ['10m', '12m', '8m'], 'and back')
+  assert.deepEqual(offered('8m', 'matching'), ['10m', '7m', '8d', '8m', '9m'])
 })
 test('any tempo still keeps to the key', () => {
   const found = names({ tolerance: null })

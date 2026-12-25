@@ -2,6 +2,7 @@ import { KeyRelation } from '#domain/keys'
 import type { Match, SortBy } from '#domain/TrackSearch'
 import type { Api } from '#services/Api'
 import { escapeHtml } from '#ui/dom'
+import { KEY_TONES } from '#ui/keyTones'
 
 interface RowState {
   /** Highlighted */
@@ -44,13 +45,13 @@ export class TrackRow {
   html({ track, relation }: Match, index: number, { current, maybe }: RowState): string {
     const { bpm, key, stars, plays, year, added, folder, title, artist } = track,
       isNew = added > Date.now() / 1000 - NEW_FOR,
-      keyClass = relation <= KeyRelation.Neighbour ? 'g' : relation === KeyRelation.Boost ? 'y' : ''
+      tone = relation === KeyRelation.Clash ? '' : ` style="color:var(--${KEY_TONES[relation]})"`
     return (
       `<div class="rw ${current ? 'cur' : ''} ${maybe ? 'maybe' : ''} ${bpm ? '' : 'off'}" data-i="${index}"${bpm ? '' : NOT_ANALYSED}><div class="dm num no" title="Maybe for this mix (N)"><b>${index + 1}</b><i>⚑</i></div>` +
       `<div class="cv" title="Listen (P)"><img loading="lazy" decoding="async" draggable="false" alt="" src="${escapeHtml(this.#api.coverUrl(track))}"><i class="pb">▶</i></div>` +
       `<div class="ta"><div class="t1">${escapeHtml(title)}${isNew ? '<span class="new">NEW</span>' : ''}</div><div class="t2">${escapeHtml(artist)}</div></div>` +
       '<div class="wv" title="Click to play from here"><canvas></canvas><i></i></div>' +
-      `<div class="r num">${bpm ? bpm.toFixed(1) : 'NO BPM'}</div><div class="kc ${keyClass}">${escapeHtml(key || '—')}</div>` +
+      `<div class="r num">${bpm ? bpm.toFixed(1) : 'NO BPM'}</div><div class="kc"${tone}>${escapeHtml(key || '—')}</div>` +
       `<div class="st">${'★'.repeat(stars)}<i>${'★'.repeat(5 - stars)}</i></div><div class="r num dm">${plays || ''}</div>` +
       `<div class="r num dm">${year ?? ''}</div><div class="num dm">${date(added)}</div><div class="dm">${escapeHtml(folder)}</div></div>`
     )

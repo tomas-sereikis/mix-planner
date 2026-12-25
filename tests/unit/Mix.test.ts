@@ -14,8 +14,10 @@ test('key relations follow the Open Key wheel', () => {
   assert.equal(relate('1m', '12m'), 1)
   assert.equal(relate('8m', '8d'), 1)
   assert.equal(relate('8m', '10m'), 2)
-  assert.equal(relate('8m', '6m'), 9)
-  assert.equal(relate('8m', '9d'), 9)
+  assert.equal(relate('8m', '6m'), 5)
+  assert.equal(relate('8m', '9d'), 4)
+  assert.equal(relate('8m', '3m'), 3)
+  assert.equal(relate('8m', '12m'), 9)
   assert.equal(relate('', '8m'), 9)
 })
 test('a slower track is sped up to the master tempo', () => {

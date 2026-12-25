@@ -33,7 +33,7 @@ test('undo and redo outlive closing the app', async ({ page, planner }) => {
 test('a mix opens the way it was left', async ({ page, planner }) => {
   await planner.arrange(...SET)
   await page.click('[data-band="tempo"]')
-  await page.click('#keyexact')
+  await page.click('[data-choice="exact"]')
   await page.click('[data-t="any"]')
   await page.evaluate(() => {
     mixPlanner.timeline.zoom(4)
