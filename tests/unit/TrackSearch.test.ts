@@ -84,6 +84,7 @@ test('tracks that sound alike come nearest first, within the filters', () => {
   ])
   const alike = (t: Track): number | undefined => near.get(t.title)
   assert.deepEqual(names({ alike }), ['Boost', 'Same'])
+  assert.deepEqual(names({ alike, anyKey: true }), ['Clash', 'Boost', 'Same'])
   assert.deepEqual(names({ alike, key: null, tolerance: null }), ['Clash', 'Boost', 'Same'])
 })
 test('a hidden track is found nowhere but among the hidden', () => {

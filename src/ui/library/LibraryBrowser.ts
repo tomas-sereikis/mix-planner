@@ -186,7 +186,7 @@ export class LibraryBrowser {
     this.#alike.hidden = !track
     if (!track) return
     this.#alike.textContent = `≈ ${track.title}  ×`
-    this.#alike.title = `Tracks that sound like ${track.title}. Press to see the usual list again`
+    this.#alike.title = `Tracks in any key that sound like ${track.title}; choose a key to narrow them. Press to see the usual list again`
     if (busy) this.#count.textContent += ` · listening to the library ${measured} / ${total}`
   }
   static #setButton(row: Element, sign: string): void {

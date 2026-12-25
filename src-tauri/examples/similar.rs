@@ -79,6 +79,19 @@ fn main() {
             avg(r.iter().map(|x| x.4).collect())
         );
     }
+    let same_key = |w: [f32; 4]| -> f64 {
+        let of: Vec<_> = tracks.iter().filter(|t| !t.0.key.is_empty()).collect();
+        of.par_iter()
+            .map(|(t, s)| {
+                let mut o: Vec<_> = of.iter().filter(|o| o.0.file != t.file).map(|o| (near(s, o.1, w), &o.0.key)).collect();
+                o.sort_by(|a, b| a.0.total_cmp(&b.0));
+                let share = |n: usize| o[..n].iter().filter(|x| *x.1 == t.key).count() as f64 / n as f64;
+                share(20) / share(o.len()).max(1e-3)
+            })
+            .sum::<f64>()
+            / of.len() as f64
+    };
+    println!("same key in the nearest 20, times chance: {:.2}, by kick alone {:.2}", same_key([1.0; 4]), same_key([1., 0., 0., 0.]));
     for name in ["Space 92 Remix", "Rave Angel", "Obey The Code"] {
         let Some((t, s)) = tracks.iter().find(|t| t.0.title.contains(name)) else { continue };
         let mut o: Vec<_> = tracks.iter().filter(|o| o.0.file != t.file).map(|o| (near(s, o.1, [1.0; 4]) / 4.0, o.0)).collect();

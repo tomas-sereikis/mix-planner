@@ -34,13 +34,18 @@ export class LibraryFilters {
   #keyNumber = 1
   #keyMode: KeyMode = 'm'
   #tolerance: number | null = 6
+  /** The track whose likes were narrowed to a key by hand */
+  #keyedFor: Track | null = null
 
   constructor(app: App, onChange: () => void) {
     this.#app = app
     this.#onChange = onChange
     this.#keyChoices.onclick = (e) => {
       const choice = targetOf(e, '[data-choice]')?.dataset.choice ?? null
-      if (isKeyChoice(choice)) this.#set(() => (app.preferences.keyChoice = choice))
+      if (isKeyChoice(choice)) {
+        this.#useKey()
+        this.#set(() => (app.preferences.keyChoice = choice))
+      }
     }
     this.#search.oninput = onChange
     const special = (list: SpecialList) => () => {
@@ -76,6 +81,7 @@ export class LibraryFilters {
       { alike } = this.#app
     return {
       key: this.#all ? null : this.#key,
+      anyKey: this.#anyKeyDoes,
       keyChoice: this.#app.preferences.keyChoice,
       bpm: this.#bpm,
       tolerance: this.#all ? null : this.#tolerance,
@@ -121,12 +127,15 @@ export class LibraryFilters {
   /** A text search looks past the key, so it is cleared */
   chooseKey(key: string): void {
     this.#search.value = ''
+    this.#useKey()
     this.#choose(() => ([this.#keyNumber, this.#keyMode] = parseKey(key)))
   }
   stepKey(by: number): void {
+    this.#useKey()
     this.#choose(() => (this.#keyNumber = ((this.#keyNumber + by + 11) % 12) + 1))
   }
   toggleKeyMode(): void {
+    this.#useKey()
     this.#choose(() => (this.#keyMode = this.#keyMode === 'm' ? 'd' : 'm'))
   }
   clearSearch(): void {
@@ -162,7 +171,7 @@ export class LibraryFilters {
     this.#hidden.classList.toggle('on', this.#only === 'hidden')
     this.#anyKey.classList.toggle('on', this.#all)
     for (const button of this.#keyChoices.querySelectorAll<HTMLElement>('[data-choice]'))
-      button.classList.toggle('on', !this.#all && button.dataset.choice === keyChoice)
+      button.classList.toggle('on', !this.#all && !this.#anyKeyDoes && button.dataset.choice === keyChoice)
     this.#keys.innerHTML = ['m', 'd']
       .flatMap((mode) => Array.from({ length: 12 }, (_, i) => this.#keyCell(`${i + 1}${mode}`)))
       .join('')
@@ -179,6 +188,14 @@ export class LibraryFilters {
     const { mix, playback, preferences } = this.#app
     return mix.bpmAt(preferences.offerAfter === 'last' ? mix.total : playback.head)
   }
+  /** What sounds alike is looked for in every key, until a key is chosen for it */
+  get #anyKeyDoes(): boolean {
+    const { track } = this.#app.alike
+    return !!track && track !== this.#keyedFor
+  }
+  #useKey(): void {
+    this.#keyedFor = this.#app.alike.track
+  }
   #isIn(list: SpecialList): (track: Track) => boolean {
     return (track) => (list === 'hidden' ? track.hidden : !track.hidden && this.#app.document.isMaybe(track))
   }
@@ -192,7 +209,7 @@ export class LibraryFilters {
     const relation = relate(this.#key, key),
       offered: readonly KeyRelation[] = KEY_CHOICES[this.#app.preferences.keyChoice]
     // The key itself is always shown, also when only others are offered
-    if (this.#all || (relation !== KeyRelation.Same && !offered.includes(relation)))
+    if (this.#all || this.#anyKeyDoes || (relation !== KeyRelation.Same && !offered.includes(relation)))
       return `<div class="kb" data-k="${key}">${key}</div>`
     const look = relation === KeyRelation.Same ? 'c' : 'fits'
     return `<div class="kb ${look}" style="--tone:var(--${KEY_TONES[relation]})" data-k="${key}">${key}</div>`

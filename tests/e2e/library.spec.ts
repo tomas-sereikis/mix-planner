@@ -131,6 +131,11 @@ test('tracks that sound alike are found while the library is measured', async ({
   await expect(page.locator('#alike')).toContainText('Rave Angel')
   await expect(page.locator('#count')).toContainText('listening to the library')
   await expect.poll(() => page.evaluate(() => mixPlanner.alike.measured), { timeout: 30_000 }).toBeGreaterThan(25)
+  // Every key is offered, until one is chosen
+  const keys = async () => new Set(await page.locator('#rows .kc').allTextContents())
+  await expect.poll(async () => (await keys()).size, { timeout: 20_000 }).toBeGreaterThan(6)
+  await page.keyboard.press('M')
+  await expect.poll(async () => (await keys()).size).toBeLessThan(6)
   await page.click('#allk')
   await expect.poll(() => page.locator('#rows .part').count()).toBeGreaterThan(0)
   const far = await page.evaluate(() =>
