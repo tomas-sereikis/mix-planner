@@ -14,6 +14,8 @@ export interface SavedClip extends SavedLevels {
   swap: number
   eq?: Partial<Record<'low' | 'mid' | 'high', SavedLevels>>
   trimmed: boolean
+  /** Changes of the master tempo */
+  tempo?: { at: number; bpm: number }[]
 }
 export interface SavedMix {
   tempo?: number | null

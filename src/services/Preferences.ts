@@ -1,11 +1,21 @@
+/** Which track of the mix the library list looks at */
+export type OfferAfter = 'playhead' | 'last'
+
 interface Values {
   /** The mix that was open */
   mix: string
   follow: boolean
   timelineHeight: number
   exactKey: boolean
+  offerAfter: OfferAfter
 }
-const KEYS: Record<keyof Values, string> = { mix: 'mix', follow: 'follow', timelineHeight: 'th', exactKey: 'exactKey' }
+const KEYS: Record<keyof Values, string> = {
+  mix: 'mix',
+  follow: 'follow',
+  timelineHeight: 'th',
+  exactKey: 'exactKey',
+  offerAfter: 'offerAfter',
+}
 
 /** What the window remembers. Where storage is forbidden it just forgets */
 export class Preferences {
@@ -20,6 +30,12 @@ export class Preferences {
   }
   set follow(on: boolean) {
     this.#write('follow', on ? '1' : '0')
+  }
+  get offerAfter(): OfferAfter {
+    return this.#read('offerAfter') === 'last' ? 'last' : 'playhead'
+  }
+  set offerAfter(place: OfferAfter) {
+    this.#write('offerAfter', place)
   }
   get exactKey(): boolean {
     return this.#read('exactKey') === '1'

@@ -15,6 +15,9 @@ export class TrackLibrary {
   /** null: being analysed */
   readonly #waveforms = new Map<string, Waveform | null>()
 
+  /** Whole tracks at a glance */
+  readonly #overviews = new Map<string, Waveform>()
+
   constructor(api: Api) {
     this.#api = api
   }
@@ -30,6 +33,16 @@ export class TrackLibrary {
   }
   waveform(track: Track): Waveform | null {
     return this.#waveforms.get(track.file) ?? null
+  }
+
+  overview(track: Track): Waveform | undefined {
+    return this.#overviews.get(track.file)
+  }
+  async loadOverview(track: Track): Promise<Waveform> {
+    const bands = (await this.#api.overview(track)).map(decode),
+      wave = { fps: bands[0].length / track.len, bands }
+    this.#overviews.set(track.file, wave)
+    return wave
   }
 
   async load(): Promise<LibraryReply> {

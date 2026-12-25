@@ -1,9 +1,10 @@
 import type { App } from '#app/App'
 import type { Clip } from '#domain/Clip'
 import { KeyRelation, relate } from '#domain/keys'
-import { type LevelName, USUAL_LEVELS } from '#domain/transitions'
+import { type Band, type LevelName, USUAL_LEVELS } from '#domain/transitions'
 import { clock, escapeHtml } from '#ui/dom'
 import { BAND_STYLES } from '#ui/timeline/bandStyles'
+import type { TempoLane } from '#ui/timeline/TempoLane'
 import { VolumeScale } from '#ui/timeline/VolumeScale'
 
 const RULER = 24,
@@ -16,6 +17,14 @@ const RULER = 24,
 /** Below this confidence the 32s are marked as unsure */
 const UNSURE = 0.25
 
+interface LevelHandle {
+  j: number
+  lane: number
+  name: LevelName
+  band: Band
+  level: number
+}
+const LEVELS: readonly LevelName[] = ['inFrom', 'inLevel', 'outLevel', 'outTo']
 const LEVEL_TITLES: Record<LevelName, string> = {
   inFrom: 'where MIX IN starts',
   inLevel: 'what MIX IN reaches before the drop; full from there',
@@ -26,9 +35,11 @@ const LEVEL_TITLES: Record<LevelName, string> = {
 /** The elements of the timeline as HTML; Timeline.place() then puts them where they belong */
 export class TimelineTemplate {
   readonly #app: App
+  readonly #tempo: TempoLane
 
-  constructor(app: App) {
+  constructor(app: App, tempo: TempoLane) {
     this.#app = app
+    this.#tempo = tempo
   }
 
   empty(width: number): string {
@@ -44,6 +55,7 @@ export class TimelineTemplate {
       this.#lane('B', RULER + lane + GAP, lane),
       ...transitions.map((j) => this.#transition(j, lane)),
       ...clips.map((clip, j) => this.#clip(clip, j, lane)),
+      this.#app.band === 'tempo' ? this.#tempo.html(RULER, lane * 2 + GAP) : '',
       '<div id="ph"></div>',
     ].join('')
   }
@@ -63,17 +75,18 @@ export class TimelineTemplate {
     return (
       `<div class="ov ${j === selected ? 'sel' : ''}" data-j="${j}" style="${box}"><span class="tag" style="top:${lane + 3}px;color:var(--${color})">${escapeHtml(from || '?')}→${escapeHtml(track.key || '?')} <span style="color:${offColor}">${off ? `32 +${off}` : '32 ✓'}</span></span>${this.#times(j, lane)}</div>` +
       `<div class="sw" data-j="${j}" style="${box}"><i style="top:${lane + 4}px;padding:0 3px;left:-7px" title="Bass swap: drag">◆</i></div>` +
-      this.#level(j, 'inFrom', lane) +
-      this.#level(j, 'inLevel', lane) +
-      this.#level(j, 'outLevel', lane) +
-      this.#level(j, 'outTo', lane)
+      this.#levels(j, lane)
     )
   }
+  #levels(j: number, lane: number): string {
+    const { mix, band } = this.#app
+    if (band === 'tempo') return ''
+    const { levels } = mix.clips[j]
+    return LEVELS.map((name) => this.#level({ j, lane, name, band, level: levels[band][name] })).join('')
+  }
   /** The handle of a line, on the track it belongs to */
-  #level(j: number, name: LevelName, lane: number): string {
-    const { mix, band } = this.#app,
-      level = mix.clips[j].levels[band][name],
-      { label, color } = BAND_STYLES[band],
+  #level({ j, lane, name, band, level }: LevelHandle): string {
+    const { label, color } = BAND_STYLES[band],
       onLaneB = (j % 2 === 1) === name.startsWith('in'),
       top = RULER + (onLaneB ? lane + GAP : 0) + HEADER + new VolumeScale(lane - HEADER).yOf(level)
     return `<div class="lv ${name} ${level === USUAL_LEVELS[band][name] ? '' : 'set'}" data-j="${j}" data-level="${name}" data-lane="${lane - HEADER}" style="--lv:${color};top:${top}px" title="${label}: ${LEVEL_TITLES[name]}. Drag up or down; double click resets"><span class="num">${Math.round(level * 100)}%</span></div>`
@@ -83,7 +96,7 @@ export class TimelineTemplate {
     const { mix } = this.#app,
       [before, clip] = [mix.clips[j - 1], mix.clips[j]],
       tag = (side: 'in' | 'out', second: number, track: number): string =>
-        `<span class="tm-${side} num" style="top:${lane + 3}px" title="In the track itself: ${clock(track)}">MIX ${side.toUpperCase()} <b>${clock(second)}</b></span>`
+        `<span class="tm-${side} num" style="top:${lane + 3}px" title="In the track itself: ${clock(track)}">MIX ${side.toUpperCase()} <b>${clock(mix.toClock(second))}</b></span>`
     return tag('in', clip.start, clip.in) + tag('out', before.end, before.out)
   }
   #clip(clip: Clip, j: number, lane: number): string {
@@ -100,13 +113,14 @@ export class TimelineTemplate {
       '<canvas></canvas></div>'
     )
   }
-  #header({ track }: Clip, j: number): string {
+  #header({ track, start }: Clip, j: number): string {
     const { api, mix } = this.#app,
-      stretched = Math.abs(track.bpm - mix.bpm) > 0.05,
+      bpm = mix.bpmAt(start),
+      stretched = Math.abs(track.bpm - bpm) > 0.05,
       unsure = track.confidence !== undefined && track.confidence < UNSURE
     return (
       `<div class="hd"><img alt="" draggable="false" src="${escapeHtml(api.coverUrl(track))}"><b>${j + 1}. ${escapeHtml(track.title)}</b><span class="by">${escapeHtml(track.artist)}</span>` +
-      `<span class="num">${track.bpm.toFixed(1)}${stretched ? ` → ${mix.bpm.toFixed(1)}` : ''}</span><span>${escapeHtml(track.key)}</span>` +
+      `<span class="num">${track.bpm.toFixed(1)}${stretched ? ` → ${bpm.toFixed(1)}` : ''}</span><span>${escapeHtml(track.key)}</span>` +
       (unsure
         ? '<span class="weak" title="The analysis is not sure where the 32 starts here. Check by ear">32?</span>'
         : '') +

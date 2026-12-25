@@ -1,7 +1,7 @@
 import type { App } from '#app/App'
 import type { Waveform } from '#app/TrackLibrary'
 import type { Clip } from '#domain/Clip'
-import { BANDS } from '#domain/transitions'
+import { BANDS, type Band } from '#domain/transitions'
 import { BAND_STYLES } from '#ui/timeline/bandStyles'
 import { VolumeScale } from '#ui/timeline/VolumeScale'
 
@@ -177,6 +177,7 @@ export class WaveformPainter {
   }
   /** The lines of the shown band over the transitions into and out of the clip */
   #volumes(picture: Picture): void {
+    if (this.#app.band === 'tempo') return
     const { mix } = this.#app,
       { clip, index } = picture,
       next = mix.clips.at(index + 1)
@@ -191,7 +192,7 @@ export class WaveformPainter {
       from = Math.max(0, Math.ceil(xOf(mix.toTrack(clip, start)))),
       to = Math.min(width, Math.floor(xOf(mix.toTrack(clip, end))))
     if (to <= from) return
-    const band = BANDS.indexOf(this.#app.band),
+    const band = BANDS.indexOf(this.#app.band as Band),
       { color } = BAND_STYLES[this.#app.band]
     const line = new Path2D()
     for (let x = from; x <= to; x++)

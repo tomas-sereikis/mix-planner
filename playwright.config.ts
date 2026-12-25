@@ -4,10 +4,15 @@ import { defineConfig } from '@playwright/test'
 export default defineConfig({
   testDir: 'tests/e2e',
   outputDir: 'test-results',
-  timeout: 90_000,
+  timeout: 45_000,
   fullyParallel: false,
   // Each worker has its own backend, and decoding takes a lot of memory
   workers: 3,
   reporter: 'list',
-  use: { browserName: 'webkit', viewport: { width: 1512, height: 900 }, screenshot: 'only-on-failure' },
+  use: {
+    actionTimeout: 10_000,
+    browserName: 'webkit',
+    viewport: { width: 1512, height: 900 },
+    screenshot: 'only-on-failure',
+  },
 })

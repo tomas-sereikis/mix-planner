@@ -12,6 +12,8 @@ use std::sync::{Condvar, Mutex, RwLock};
 const ANALYSIS: u32 = 1;
 /// Room for two tracks at once and for peaks that stretching raises
 const HEADROOM: f32 = 0.7;
+/// Steps of a whole track in the list
+const OVERVIEW: usize = 800;
 const WAVE_HOP: usize = 110; // 200 frames a second
 
 pub struct Reply {
@@ -56,7 +58,7 @@ fn ok(v: &Value) -> Reply {
 impl Api {
     /// `data`: mixes and grid corrections; `cache`: anything that can be rebuilt
     pub fn new(home: PathBuf, data: PathBuf, cache: PathBuf) -> Result<Self, String> {
-        for d in [cache.join("covers"), cache.join("waves")] {
+        for d in [cache.join("covers"), cache.join("waves"), cache.join("overviews")] {
             std::fs::create_dir_all(&d).map_err(|e| format!("Cannot create {}: {e}", d.display()))?;
         }
         let mixes = store::Store::new(data.join("mixes"))?;
@@ -77,7 +79,10 @@ impl Api {
         let result = match path {
             "/library" => self.library(),
             "/analysis" => self.track(get("f")).and_then(|t| self.analysis(&t)).map(|v| ok(&v)),
-            "/audio" => self.track(get("f")).and_then(|t| self.audio(&t, get("rate"))).map(|body| Reply { status: 200, mime: "audio/wav", body, cache: false }),
+            "/overview" => self.track(get("f")).and_then(|t| self.overview(&t)).map(|v| ok(&v)),
+            "/audio" => {
+                self.track(get("f")).and_then(|t| self.audio(&t, get("speed"))).map(|body| Reply { status: 200, mime: "audio/wav", body, cache: false })
+            }
             "/cover" => self.track(get("f")).map(|t| self.cover(&t.file)),
             "/grid" => parsed().and_then(|v| self.set_grid(&v)).map(|v| ok(&v)),
             "/mixes" => Ok(ok(&Value::Array(self.mixes.list()))),
@@ -117,11 +122,11 @@ impl Api {
         self.cache.join(kind).join(format!("{:016x}", h.finish()))
     }
 
-    /// The track at `rate` times its own tempo, in its own key
-    fn audio(&self, t: &library::Track, rate: &str) -> Result<Vec<u8>, String> {
-        let rate = if rate.is_empty() { 1.0 } else { rate.parse().ok().filter(|r| (0.2..=5.0).contains(r)).ok_or("Bad tempo")? };
+    /// The track at another speed, in its own key
+    fn audio(&self, t: &library::Track, speed: &str) -> Result<Vec<u8>, String> {
+        let speed = speed.parse()?;
         let _slot = self.heavy.take();
-        Ok(audio::decode(Path::new(&t.file))?.quieter(HEADROOM).at_tempo(rate).wav())
+        Ok(audio::decode(Path::new(&t.file))?.quieter(HEADROOM).at_speed(&speed).wav())
     }
 
     fn cover(&self, file: &str) -> Reply {
@@ -154,6 +159,19 @@ impl Api {
         Ok(v)
     }
 
+    /// The whole track at a glance, for the list. Also for tracks without a BPM
+    fn overview(&self, t: &library::Track) -> Result<Value, String> {
+        let p = self.cached("overviews", &t.file, ANALYSIS);
+        if let Some(v) = std::fs::read(&p).ok().and_then(|b| serde_json::from_slice::<Value>(&b).ok()) {
+            return Ok(v);
+        }
+        let _slot = self.heavy.take();
+        let x = audio::decode(Path::new(&t.file))?.mono(beatgrid::SR);
+        let v = json!({"wave": waves(&x).map(|w| encode(shrink(&w)))});
+        store::write_atomic(&p, v.to_string().as_bytes())?;
+        Ok(v)
+    }
+
     /// The user's own correction of a track's 32 grid
     fn set_grid(&self, v: &Value) -> Result<Value, String> {
         let file = self.track(v["file"].as_str().unwrap_or(""))?.file;
@@ -174,20 +192,41 @@ pub fn analyse(t: &library::Track) -> Result<Value, String> {
     let x = pcm.mono(beatgrid::SR);
     let lossless = path.extension().and_then(|e| e.to_str()).is_some_and(|e| ["flac", "wav", "aif", "aiff"].contains(&e.to_lowercase().as_str()));
     let g = beatgrid::analyse(&x, bpm, t.grid, lossless);
+    Ok(json!({
+        "bpm": g.bpm, "grid": g.start, "phrases": g.phrases, "confidence": g.confidence, "len": pcm.seconds(),
+        "fps": beatgrid::SR as f64 / WAVE_HOP as f64, "wave": waves(&x).map(encode),
+    }))
+}
+
+fn encode(bytes: impl AsRef<[u8]>) -> String {
+    base64::engine::general_purpose::STANDARD.encode(bytes)
+}
+
+/// Loudness of the lows, mids and highs, 0..99 for every `WAVE_HOP` samples
+fn waves(x: &[f32]) -> [Vec<u8>; 3] {
+    use audio::Biquad as B;
     let rate = beatgrid::SR as f64;
-    let filtered = |filters: &[audio::Biquad]| {
-        let mut y = x.clone();
+    let steep = |f: fn(f64, f64, f64) -> B, hz: f64| [f(hz, 0.541, rate), f(hz, 1.307, rate)];
+    let ([a, b], [c, d]) = (steep(B::high, 200.0), steep(B::low, 2500.0));
+    let filtered = |filters: &[B]| {
+        let mut y = x.to_vec();
         filters.iter().for_each(|f| f.run(&mut y));
         let r = beatgrid::rms(&y, WAVE_HOP);
         let top = beatgrid::percentile(&r, 99.0) + 1e-9;
-        let bytes: Vec<u8> = r.iter().map(|v| ((v / top).min(1.0) * 99.0) as u8).collect();
-        base64::engine::general_purpose::STANDARD.encode(bytes)
+        r.iter().map(|v| ((v / top).min(1.0) * 99.0) as u8).collect()
     };
-    use audio::Biquad as B;
-    let steep = |f: fn(f64, f64, f64) -> B, hz: f64| [f(hz, 0.541, rate), f(hz, 1.307, rate)];
-    let ([a, b], [c, d]) = (steep(B::high, 200.0), steep(B::low, 2500.0));
-    Ok(json!({
-        "bpm": g.bpm, "grid": g.start, "phrases": g.phrases, "confidence": g.confidence, "len": pcm.seconds(), "fps": rate / WAVE_HOP as f64,
-        "wave": [filtered(&steep(B::low, 200.0)), filtered(&[a, b, c, d]), filtered(&steep(B::high, 2500.0))],
-    }))
+    [filtered(&steep(B::low, 200.0)), filtered(&[a, b, c, d]), filtered(&steep(B::high, 2500.0))]
+}
+
+/// The same in `OVERVIEW` steps for the whole track
+fn shrink(wave: &[u8]) -> Vec<u8> {
+    let step = wave.len() as f64 / OVERVIEW as f64;
+    (0..OVERVIEW)
+        .map(|i| {
+            let from = ((i as f64 * step) as usize).min(wave.len().saturating_sub(1));
+            let part = &wave[from..(((i + 1) as f64 * step) as usize).clamp(from + 1, wave.len().max(from + 1))];
+            let (peak, sum) = part.iter().fold((0, 0), |(p, s), v| (p.max(u32::from(*v)), s + u32::from(*v)));
+            (0.4 * f64::from(peak) + 0.6 * f64::from(sum) / part.len() as f64) as u8
+        })
+        .collect()
 }

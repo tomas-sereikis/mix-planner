@@ -12,6 +12,7 @@ const COLUMNS: readonly Column[] = [
   { label: '#' },
   { label: '' },
   { label: 'Title', sort: 'title' },
+  { label: '' },
   { label: 'BPM', sort: 'bpm', right: true },
   { label: 'Key', sort: 'key' },
   { label: 'Rating', sort: 'stars' },
@@ -42,6 +43,7 @@ export class TrackRow {
       `<div class="rw ${current ? 'cur' : ''} ${bpm ? '' : 'off'}" data-i="${index}"${bpm ? '' : NOT_ANALYSED}><div class="dm num">${index + 1}</div>` +
       `<div class="cv" title="Listen (P)"><img loading="lazy" decoding="async" draggable="false" alt="" src="${escapeHtml(this.#api.coverUrl(track))}"><i class="pb">▶</i></div>` +
       `<div class="ta"><div class="t1">${escapeHtml(title)}${isNew ? '<span class="new">NEW</span>' : ''}</div><div class="t2">${escapeHtml(artist)}</div></div>` +
+      '<div class="wv" title="Click to play from here"><canvas></canvas><i></i></div>' +
       `<div class="r num">${bpm ? bpm.toFixed(1) : 'NO BPM'}</div><div class="kc ${keyClass}">${escapeHtml(key || '—')}</div>` +
       `<div class="st">${'★'.repeat(stars)}<i>${'★'.repeat(5 - stars)}</i></div><div class="r num dm">${plays || ''}</div>` +
       `<div class="r num dm">${year ?? ''}</div><div class="num dm">${date(added)}</div><div class="dm">${escapeHtml(folder)}</div></div>`

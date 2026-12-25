@@ -156,20 +156,20 @@ kbd {
 #save {
   min-width: 62px;
 }
-@media (max-width: 1840px) {
+@media (max-width: 1890px) {
   .pp .tr,
   #bar .rd .lbl,
   #bar .rd .dm {
     display: none;
   }
 }
-@media (max-width: 1690px) {
+@media (max-width: 1740px) {
   #mixinfo,
   #trx .lbl {
     display: none;
   }
 }
-@media (max-width: 1550px) {
+@media (max-width: 1600px) {
   #bar {
     gap: 6px;
     padding: 0 8px;
@@ -179,11 +179,15 @@ kbd {
     padding-right: 6px;
   }
   #mixname {
-    width: clamp(84px, 100vw - 1316px, 200px);
+    width: clamp(84px, 100vw - 1370px, 200px);
   }
 }
 /* Zooming is left to the fingers and keys */
-@media (max-width: 1330px) {
+@media (max-width: 1390px) {
+  #bar button {
+    padding-left: 4px;
+    padding-right: 4px;
+  }
   #mixname {
     width: 72px;
   }
@@ -361,31 +365,6 @@ kbd {
 .rw.cur .pb,
 .rw.lis .pb {
   display: flex;
-}
-.seek {
-  position: absolute;
-  left: 44px;
-  right: 0;
-  bottom: 0;
-  height: 9px;
-  padding: 0 !important;
-  display: flex;
-  align-items: flex-end;
-  background: linear-gradient(transparent 5px, #3a3a3a 5px);
-  cursor: pointer;
-  z-index: 2;
-}
-.seek i {
-  display: block;
-  height: 4px;
-  background: var(--ok);
-  width: 0;
-}
-.seek:hover {
-  background: #3a3a3a;
-}
-.seek:hover i {
-  height: 9px;
 }
 .dd {
   position: relative;

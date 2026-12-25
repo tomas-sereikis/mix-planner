@@ -1,4 +1,5 @@
 //! Decoding. Analysis and playback use the same decoder, so a grid always lines up with what is heard.
+use crate::speed::SpeedCurve;
 use signalsmith_stretch::Stretch;
 use std::fs::File;
 use std::path::Path;
@@ -85,19 +86,44 @@ impl Pcm {
             .collect()
     }
 
-    /// Faster or slower with the pitch kept (key lock). What was at `t` seconds is then at `t / rate`.
-    pub fn at_tempo(self, rate: f64) -> Self {
-        if (rate - 1.0).abs() < 1e-6 {
-            return self;
-        }
+    /// Faster or slower with the pitch kept (key lock). What was at `t` seconds is then at `speed.duration(t)`.
+    pub fn at_speed(self, speed: &SpeedCurve) -> Self {
         // Chosen with `cargo run --example keylock`: the library's own preset puts bass notes up to half a semitone off
         let ms = |n: usize| self.rate as usize * n / 1000;
-        let mut data = vec![0.0; (self.data.len() as f64 / 2.0 / rate).round() as usize * 2];
-        if Stretch::new(2, ms(200), ms(40)).exact(&self.data, &mut data) {
-            return Self { rate: self.rate, data };
+        let mut stretch = Stretch::new(2, ms(200), ms(40));
+        let frames = (speed.duration(self.seconds()) * self.rate as f64).round() as usize;
+        match speed.as_constant() {
+            Some(v) if (v - 1.0).abs() < 1e-6 => self,
+            // Too short to stretch
+            _ if frames <= 2 * stretch.output_latency() => self,
+            Some(_) => {
+                let mut data = vec![0.0; frames * 2];
+                stretch.exact(&self.data, &mut data);
+                Self { rate: self.rate, data }
+            }
+            None => self.at_changing_speed(speed, &mut stretch, frames),
         }
-        // Too short to stretch
-        self
+    }
+
+    /// The same in small steps, each at the speed of its place
+    fn at_changing_speed(self, speed: &SpeedCurve, stretch: &mut Stretch, frames: usize) -> Self {
+        const STEP: usize = 1024;
+        let (ahead, late) = (stretch.input_latency(), stretch.output_latency());
+        let rate = self.rate as f64;
+        let mut input = self.data;
+        input.resize(input.len() + (ahead + 2 * STEP) * 2 * 6, 0.0);
+        let last = input.len() / 2;
+        // Input wanted once `n` frames have come out
+        let fed = |n: usize| ((speed.place(n as f64 / rate) * rate).round().max(0.0) as usize + ahead).min(last);
+        let mut out = vec![0.0; (frames + late) * 2];
+        stretch.seek(&input[..fed(0) * 2], (fed(STEP) - fed(0)) as f64 / STEP as f64);
+        for from in (0..frames).step_by(STEP) {
+            let to = (from + STEP).min(frames);
+            stretch.process(&input[fed(from) * 2..fed(to) * 2], &mut out[from * 2..to * 2]);
+        }
+        stretch.flush(&mut out[frames * 2..]);
+        out.drain(..late * 2);
+        Self { rate: self.rate, data: out }
     }
 
     /// Stretching moves the peaks a little, so the player's copy is made quieter first instead of being clipped

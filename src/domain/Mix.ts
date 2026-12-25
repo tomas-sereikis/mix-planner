@@ -1,6 +1,7 @@
-import { Clip } from '#domain/Clip'
+import { Clip, type TempoPoint } from '#domain/Clip'
 import { clamp, EPS, nearest } from '#domain/math'
 import type { SavedClip, SavedLevels, SavedMix } from '#domain/SavedMix'
+import { SpeedCurve, type SpeedPoint } from '#domain/SpeedCurve'
 import { isPlayable, type PlayableTrack, type Track } from '#domain/Track'
 import { type Gains, incoming, type LevelName, type Levels, outgoing, SILENT } from '#domain/transitions'
 
@@ -23,10 +24,26 @@ interface TransitionState {
   on32: boolean
 }
 
-/** The mix itself, without any screen or sound: positions, snapping to the 32s, and EQ */
+/** A change of tempo as it lies in the mix */
+export interface PlacedTempo {
+  readonly clip: Clip
+  readonly point: TempoPoint
+  readonly second: number
+}
+export const SLOWEST = 60
+export const FASTEST = 220
+
+/**
+ * The mix itself, without any screen or sound: positions, snapping to the 32s, tempo and EQ.
+ * Its seconds are those at the starting tempo, so a beat is equally long everywhere, also where the tempo changes;
+ * toClock() and fromClock() give real time.
+ */
 export class Mix {
   readonly clips: Clip[] = []
-  /** Master BPM; null: the first track's */
+  /** Changes of tempo that are in use, in order */
+  tempoPoints: readonly PlacedTempo[] = []
+  #speeds = new SpeedCurve([{ x: 0, speed: 1 }])
+  /** Master BPM at the start; null: the first track's */
   tempo: number | null = null
 
   get bpm(): number {
@@ -38,6 +55,21 @@ export class Mix {
   }
   get total(): number {
     return this.clips.at(-1)?.end ?? 0
+  }
+  /** Master BPM at a mix second */
+  bpmAt(second: number): number {
+    return this.bpm * this.#speeds.speedAt(second)
+  }
+  /** Real time from the start of the mix */
+  toClock(second: number): number {
+    return this.#speeds.timeOf(second)
+  }
+  fromClock(time: number): number {
+    return this.#speeds.placeAt(time)
+  }
+  /** The clip heard at a mix second; in a transition the incoming one, after the end the last one */
+  clipAt(second: number): Clip | undefined {
+    return this.clips.findLast((c) => c.start <= second + EPS) ?? this.clips.at(0)
   }
   /** Track seconds per mix second: a slower track runs faster to reach the master tempo */
   rate(track: PlayableTrack): number {
@@ -67,6 +99,7 @@ export class Mix {
       } else clip.start = 0
       clip.end = clip.start + length
     })
+    this.#placeTempo()
     return this
   }
   #earliest(j: number): number {
@@ -94,6 +127,48 @@ export class Mix {
   regrid(track: Track): void {
     for (const clip of this.clips) if (clip.track === track && !clip.trimmed) clip.useWhole()
     this.layout()
+  }
+
+  /* ---------- tempo ---------- */
+
+  #placeTempo(): void {
+    this.tempoPoints = this.clips
+      .flatMap((clip) => clip.tempo.map((point) => ({ clip, point, second: this.toMix(clip, point.at) })))
+      .filter(({ clip, second }) => second >= clip.start - EPS && second <= clip.end + EPS)
+      .sort((a, b) => a.second - b.second)
+    const changes = this.tempoPoints.map(({ second, point }) => ({ x: second, speed: point.bpm / this.bpm }))
+    this.#speeds = new SpeedCurve([{ x: 0, speed: 1 }, ...changes])
+  }
+  /** Adds a place where the tempo can be set, without changing it yet. It belongs to the track heard there */
+  addTempo(second: number): PlacedTempo | undefined {
+    const clip = this.clips.find((c) => c.covers(second))
+    if (!clip) return undefined
+    const at = clamp(nearest(clip.grid.lines(4), this.toTrack(clip, second)), clip.in, clip.out),
+      point = { at, bpm: Math.round(this.bpmAt(this.toMix(clip, at)) * 10) / 10 }
+    clip.tempo.push(point)
+    this.layout()
+    return this.tempoPoints.find((p) => p.point === point)
+  }
+  /** Moves it to the nearest 4 beats within its track */
+  setTempo({ clip, point }: PlacedTempo, { second, bpm }: { second: number; bpm: number }): void {
+    point.at = clamp(nearest(clip.grid.lines(4), this.toTrack(clip, second)), clip.in, clip.out)
+    point.bpm = clamp(bpm, SLOWEST, FASTEST)
+    this.layout()
+  }
+  removeTempo({ clip, point }: PlacedTempo): void {
+    clip.tempo = clip.tempo.filter((p) => p !== point)
+    this.layout()
+  }
+  /** How fast a clip's track is played at each of its own seconds */
+  speedOf(clip: Clip): SpeedCurve {
+    const { start, end } = clip,
+      rate = this.rate(clip.track),
+      point = (second: number, speed: number): SpeedPoint => ({ x: this.toTrack(clip, second), speed: speed * rate })
+    return new SpeedCurve([
+      point(start, this.#speeds.speedAt(start)),
+      ...this.#speeds.points.filter((p) => p.x > start && p.x < end).map((p) => point(p.x, p.speed)),
+      point(end, this.#speeds.speedAt(end)),
+    ])
   }
 
   /* ---------- transitions ---------- */
@@ -296,6 +371,7 @@ export class Mix {
         ...c.levels.volume,
         eq: { low: c.levels.low, mid: c.levels.mid, high: c.levels.high },
         trimmed: c.trimmed,
+        tempo: c.tempo.map((p) => ({ ...p })),
       })),
     }
   }
@@ -316,6 +392,7 @@ export class Mix {
       }
       const clip = new Clip(track)
       Object.assign(clip, { overlap: s.ov, swap: s.swap, trimmed: !!s.trimmed })
+      clip.tempo = (s.tempo ?? []).map((p) => ({ ...p }))
       const { inFrom, inLevel, outLevel, outTo, eq } = s
       Mix.#restore(clip.levels.volume, { inFrom, inLevel, outLevel, outTo })
       for (const band of ['low', 'mid', 'high'] as const) Mix.#restore(clip.levels[band], eq?.[band])

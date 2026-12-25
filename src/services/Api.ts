@@ -1,4 +1,5 @@
 import type { MixDocumentFile } from '#domain/SavedMix'
+import type { SpeedCurve } from '#domain/SpeedCurve'
 import type { Track } from '#domain/Track'
 
 export interface LibraryReply {
@@ -37,9 +38,13 @@ export class Api {
   analysis(track: Track): Promise<Analysis> {
     return this.#json('/analysis', { f: track.file })
   }
-  /** The whole track as a WAV at `rate` times its tempo, in its own key */
-  async audio(track: Track, rate = 1): Promise<ArrayBuffer> {
-    return (await this.#call('/audio', { f: track.file, rate })).arrayBuffer()
+  /** The whole track in 800 steps, coded as in Analysis */
+  async overview(track: Track): Promise<Analysis['wave']> {
+    return (await this.#json<Pick<Analysis, 'wave'>>('/overview', { f: track.file })).wave
+  }
+  /** The whole track as a WAV at another speed, in its own key */
+  async audio(track: Track, speed: SpeedCurve | null = null): Promise<ArrayBuffer> {
+    return (await this.#call('/audio', { f: track.file, speed: speed ? String(speed) : 1 })).arrayBuffer()
   }
   coverUrl(track: Track): string {
     return this.#url('/cover', { f: track.file })

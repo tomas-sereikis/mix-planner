@@ -4,7 +4,6 @@ import type { SoundCache } from '#audio/SoundCache'
 import type { Clip } from '#domain/Clip'
 import type { Mix } from '#domain/Mix'
 import { clamp } from '#domain/math'
-import type { PlayableTrack } from '#domain/Track'
 
 export interface SoundEvents {
   onState: () => void
@@ -62,15 +61,15 @@ export class Player {
     const heard = this.#heard(run)
     if (heard !== null) return heard
     const { total } = run.mix
-    return clamp(run.from + this.#output.now - run.startedAt, Math.min(run.from, total), Math.max(run.from, total))
+    return clamp(Player.#placeAt(run, this.#output.now), Math.min(run.from, total), Math.max(run.from, total))
   }
 
   /** Keeping the key takes seconds a track, so what is likely to be played next is made ready beforehand */
-  warm(mix: Mix, tracks: readonly PlayableTrack[]): void {
+  warm(mix: Mix, clips: readonly Clip[]): void {
     if (this.active) return
-    this.#sounds.keepOnly(mix, tracks)
+    this.#sounds.keepOnly(mix, clips)
     // An error is reported when the track is really played
-    for (const track of tracks) this.#sounds.get(mix, track).catch(() => undefined)
+    for (const clip of clips) this.#sounds.get(mix, clip).catch(() => undefined)
   }
 
   async play(mix: Mix, from: number): Promise<void> {
@@ -94,7 +93,7 @@ export class Player {
       this.#timer = setInterval(() => this.#loadAhead(run), 500)
       this.#loadAhead(run)
       // What is needed at once is loaded already and joins before anything else happens
-      await Promise.all(this.#at(mix, from).map((clip) => this.#sounds.get(mix, clip.track)))
+      await Promise.all(this.#at(mix, from).map((clip) => this.#sounds.get(mix, clip)))
     } catch (error) {
       if (attempt === this.#attempt) {
         this.stop()
@@ -133,9 +132,11 @@ export class Player {
     const run = this.#run
     if (!run) return
     const soon = this.#output.now + 0.03,
-      heard = this.position + 0.03
+      { mix } = run,
+      heard = mix.fromClock(mix.toClock(this.position) + 0.03)
     for (const [{ start, end }, channel] of run.channels)
-      if (heard < end) channel.redraw(soon + Math.max(0, start - heard), Math.max(heard, start))
+      if (heard < end)
+        channel.redraw(soon + Math.max(0, mix.toClock(start) - mix.toClock(heard)), Math.max(heard, start))
   }
 
   stop(): void {
@@ -163,6 +164,10 @@ export class Player {
       place = places.find(({ clip, second }) => clip.covers(second)) ?? places.at(0)
     return place ? clamp(place.second, place.clip.start, place.clip.end) : null
   }
+  /** Mix second at a context time */
+  static #placeAt({ mix, from, startedAt }: Run, time: number): number {
+    return mix.fromClock(mix.toClock(from) + time - startedAt)
+  }
   /** Counts on from what is heard now */
   #rebase(run: Run): void {
     const heard = this.#heard(run)
@@ -174,7 +179,7 @@ export class Player {
     return mix.clips.filter((c) => c.start <= second + 0.5 && c.end > second)
   }
   async #load(mix: Mix, second: number): Promise<void> {
-    await Promise.all(this.#at(mix, second).map((clip) => this.#sounds.get(mix, clip.track)))
+    await Promise.all(this.#at(mix, second).map((clip) => this.#sounds.get(mix, clip)))
   }
   /** Undo gives new clips: each channel goes over to the one with its track */
   #attach(run: Run, mix: Mix): void {
@@ -209,11 +214,11 @@ export class Player {
     this.#rebase(run)
     const { start, end } = clip,
       // A track that loaded late joins at the right place instead of late
-      from = Math.max(start, run.from, run.from + this.#output.now + 0.05 - run.startedAt)
+      from = Math.max(start, run.from, Player.#placeAt(run, this.#output.now + 0.05))
     if (from >= end - 0.05 || !run.mix.clips.includes(clip)) return
     const { context, input: output } = this.#output,
       channel = this.channel({ context, mix: run.mix, clip, buffer, output })
-    channel.start(run.startedAt + from - run.from, from)
+    channel.start(run.startedAt + run.mix.toClock(from) - run.mix.toClock(run.from), from)
     run.channels.set(clip, channel)
   }
   #loadAhead(run: Run): void {
@@ -226,16 +231,13 @@ export class Player {
     }
     const near = mix.clips.filter((c) => c.end >= now && c.start <= now + AHEAD)
     for (const clip of near) if (!run.channels.has(clip) && !run.requested.has(clip)) void this.#join(run, clip)
-    this.#sounds.keepOnly(
-      mix,
-      near.map((c) => c.track)
-    )
+    this.#sounds.keepOnly(mix, near)
   }
   async #join(run: Run, clip: Clip): Promise<void> {
     run.requested.add(clip)
     const attempt = this.#attempt
     try {
-      const buffer = await this.#sounds.get(run.mix, clip.track)
+      const buffer = await this.#sounds.get(run.mix, clip)
       if (run === this.#run && attempt === this.#attempt) this.#launch(run, clip, buffer)
     } catch (error) {
       if (run === this.#run) this.#events.onError(error as Error)

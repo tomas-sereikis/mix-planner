@@ -78,7 +78,7 @@ export class FakeAudio {
   }
   private answer(url: string): object {
     const query = new URL(url, 'http://test').searchParams
-    this.requests.push({ file: query.get('f') ?? '', rate: Number(query.get('rate')) })
+    this.requests.push({ file: query.get('f') ?? '', rate: Number(query.get('speed')) })
     if (this.broken) return { ok: false, status: 400, text: () => Promise.resolve('gone') }
     return { ok: true, arrayBuffer: () => Promise.resolve(new ArrayBuffer(8)) }
   }

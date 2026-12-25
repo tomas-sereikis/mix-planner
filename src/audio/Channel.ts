@@ -1,5 +1,6 @@
 import type { Clip } from '#domain/Clip'
 import type { Mix } from '#domain/Mix'
+import type { SpeedCurve } from '#domain/SpeedCurve'
 
 /** Seconds between two points of an automation curve */
 const STEP = 0.02
@@ -24,8 +25,8 @@ export class Channel {
   /** Low, mid, high, volume */
   readonly controls: readonly AudioParam[]
   readonly #volume: GainNode
-  /** Track seconds per second */
-  readonly #rate: number
+  /** Of the track in the buffer */
+  readonly #speed: SpeedCurve
   #mix: Mix
   #clip: Clip
   /** Context time of the start, and the place in the buffer it began from and will end at */
@@ -42,7 +43,7 @@ export class Channel {
     }
     this.#mix = mix
     this.#clip = clip
-    this.#rate = mix.rate(clip.track)
+    this.#speed = mix.speedOf(clip)
     this.source = context.createBufferSource()
     this.source.buffer = buffer
     this.#volume = context.createGain()
@@ -60,11 +61,10 @@ export class Channel {
   }
   /** Plays from mix second `from`, starting at context time `at` */
   start(at: number, from: number): void {
-    const { start, end } = this.#clip
     this.#startedAt = at
-    this.#from = this.#clip.in / this.#rate + from - start
-    this.#to = this.#from + end - from
-    this.source.start(at, this.#from, end - from)
+    this.#from = this.#speed.timeOf(this.#mix.toTrack(this.#clip, from))
+    this.#to = this.#speed.timeOf(this.#clip.out)
+    this.source.start(at, this.#from, this.#to - this.#from)
     this.#automate(at, from)
   }
   soundingAt(now: number): boolean {
@@ -72,7 +72,7 @@ export class Channel {
   }
   /** Mix second of what is heard, as the clip lies now: an edit moves it, the sound itself goes on */
   positionAt(now: number): number {
-    return this.#mix.toMix(this.#clip, this.#heardAt(now) * this.#rate)
+    return this.#mix.toMix(this.#clip, this.#speed.placeAt(this.#heardAt(now)))
   }
   /** The same clip in the mix as it is after an edit; undo makes new ones */
   attach(mix: Mix, clip: Clip): void {
@@ -84,9 +84,9 @@ export class Channel {
     return (
       this.soundingAt(now) &&
       position >= this.#clip.start - TOLERANCE &&
-      this.#rate === this.#mix.rate(this.#clip.track) &&
+      String(this.#speed) === String(this.#mix.speedOf(this.#clip)) &&
       Math.abs(this.positionAt(now) - position) < TOLERANCE &&
-      this.#clip.out / this.#rate <= this.#to + TOLERANCE
+      this.#speed.timeOf(this.#clip.out) <= this.#to + TOLERANCE
     )
   }
   /** The EQ or the ends changed: draws the curves anew without interrupting the sound */
@@ -110,12 +110,13 @@ export class Channel {
   #automate(at: number, from: number): void {
     const { end } = this.#clip,
       index = this.#mix.clips.indexOf(this.#clip),
-      duration = end - from
+      began = this.#mix.toClock(from),
+      duration = this.#mix.toClock(end) - began
     if (index < 0 || duration < STEP * 2) return
     const points = Math.ceil(duration / STEP) + 1,
       curves = this.controls.map(() => new Float32Array(points))
     for (let i = 0; i < points; i++) {
-      const gains = this.#mix.gains(index, Math.min(end, from + (i / (points - 1)) * duration))
+      const gains = this.#mix.gains(index, Math.min(end, this.#mix.fromClock(began + (i / (points - 1)) * duration)))
       for (let band = 0; band < 3; band++) curves[band][i] = decibels(gains[band])
       curves[3][i] = gains[3]
     }

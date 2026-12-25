@@ -160,6 +160,26 @@ test('kicks of tracks with other tempos fall on one beat, and a transition made 
   expect(Date.now() - began).toBeLessThan(700)
 })
 
+test('kicks stay together while the tempo changes', async ({ page, planner }) => {
+  await planner.arrange(...SET.slice(0, 2), 'the sound of e (extended')
+  await page.evaluate(() => {
+    const { mix } = mixPlanner
+    const { start } = mix.clips[1]
+    for (const [second, bpm] of [
+      [start - 20, 150],
+      [start + 25, 139],
+      [mix.clips[2].start + 20, 144],
+    ]) {
+      const point = mix.addTempo(second)
+      if (point) mix.setTempo(point, { second: point.second, bpm })
+    }
+    mixPlanner.changed()
+  })
+  const late = await new KickMeter(page).measure()
+  expect(Math.max(...late) - Math.min(...late), `ms: ${late}`).toBeLessThanOrEqual(12)
+  console.log('kicks, ms from the beat:', late)
+})
+
 test('a long set: quick to draw, few tracks in memory', async ({ page, planner }) => {
   await page.evaluate(() => {
     const { mix, library } = mixPlanner

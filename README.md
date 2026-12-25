@@ -7,10 +7,11 @@ It only reads the music and Traktor's collection; it never writes to them.
 
 ## Use
 
-- **Find:** the list shows what fits after the last track by key, and around the master tempo. `P` or a click on the cover listens to a track without adding it, the arrow keys flip through. `EXACT` shows only the chosen key, `MATCHING` also those that go with it.
+- **Find:** the list shows what goes after the track at the playhead (or after the last one, `GOES AFTER`): by key, and around the master tempo of that place. `P` or a click on the cover listens to a track without adding it, a click on its waveform plays from there, the arrow keys flip through. `EXACT` shows only the chosen key, `MATCHING` also those that go with it.
 - **Add:** drag a track onto the timeline, between any two others, or press `Enter`.
 - **Arrange:** drag a track to change the overlap (far to the left it cuts the end of the one before), its edges to cut its start or end, the white line to move the bass swap, the dots to set how loud a track starts, how loud it is before the drop, and how loud the other goes on after it and ends. `VOLUME`, `LOW`, `MID` and `HIGH` at the top choose which of them the dots change. All of it snaps to 4 beats, with `Shift` to the 32s.
 - **Cut:** `I` makes the track under the playhead start there, `O` makes it end there; the 32s of the transition stay together.
+- **Tempo:** `BPM` at the top shows the line of the master tempo: press it to add a point, drag the point, double click removes it. Both tracks stay on the beat while it changes.
 - **Listen:** double click anywhere on the timeline, or `Space`. `FOLLOW` (`F`) keeps the playhead in view. Tracks play at the master tempo in their own key (key lock).
 - **32 grid:** worked out from the whole track. `32?` in yellow means the analysis is unsure: `◀ ▶` moves it by a bar, with `Shift` by a beat, and the correction is kept.
 - **Save:** `SAVE` or `⌘S` asks for a name; after that the mix saves itself. `MIXES` opens the others. `⌘Z` undoes.

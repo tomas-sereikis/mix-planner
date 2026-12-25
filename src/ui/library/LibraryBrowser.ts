@@ -1,8 +1,10 @@
 import type { App } from '#app/App'
+import type { Clip } from '#domain/Clip'
 import { clamp } from '#domain/math'
 import { type Match, type SortBy, TrackSearch } from '#domain/TrackSearch'
 import { blurFocused, byId, dropBrokenImages, plural, targetOf } from '#ui/dom'
 import { LibraryFilters } from '#ui/library/LibraryFilters'
+import { RowWaves } from '#ui/library/RowWaves'
 import { TrackDrag } from '#ui/library/TrackDrag'
 import { TrackRow } from '#ui/library/TrackRow'
 
@@ -14,9 +16,12 @@ export class LibraryBrowser {
   readonly #app: App
   readonly #filters: LibraryFilters
   readonly #row: TrackRow
+  readonly #waves: RowWaves
   readonly #rows = byId('rows')
   readonly #headings = byId('cols')
   readonly #count = byId('count')
+  /** The clip whose track the list fits */
+  #after: Clip | undefined
   #found: Match[] = []
   #current = 0
   #sort: SortBy = 'match'
@@ -25,6 +30,7 @@ export class LibraryBrowser {
     this.#app = app
     this.#filters = new LibraryFilters(app, () => this.#reset())
     this.#row = new TrackRow(app.api)
+    this.#waves = new RowWaves(app, this.#rows, (row) => this.#found.at(Number(row.dataset.i))?.track)
     byId('reload').onclick = () => void app.reloadLibrary()
     this.#headings.onclick = (e) => {
       const column = targetOf(e, '[data-k]')?.dataset.k as SortBy | undefined
@@ -35,7 +41,7 @@ export class LibraryBrowser {
     }
     this.#rows.onmousedown = (e) => this.#press(e)
     this.#rows.ondblclick = (e) => {
-      if (targetOf(e, '.rw') && !targetOf(e, '.cv,.seek')) this.addCurrent()
+      if (targetOf(e, '.rw') && !targetOf(e, '.cv,.wv')) this.addCurrent()
     }
   }
 
@@ -46,10 +52,18 @@ export class LibraryBrowser {
   libraryChanged(): void {
     this.#filters.setTracks(this.#app.library.tracks)
   }
-  /** Offers what fits after the last track of the mix */
+  /** Offers what fits after the track at the playhead, or after the last one */
   followMix(): void {
-    this.#filters.match(this.#app.mix.clips.at(-1)?.track)
+    this.#after = this.#app.goesAfter
+    this.#filters.match(this.#after?.track)
     this.#current = 0
+  }
+  /** The playhead moved: a new list when it came to another track */
+  followPlayhead(): void {
+    if (this.#app.goesAfter === this.#after) return
+    this.#after = this.#app.goesAfter
+    this.#filters.match(this.#after?.track, true)
+    this.#reset()
   }
   stepKey(by: number): void {
     this.#filters.stepKey(by)
@@ -71,7 +85,7 @@ export class LibraryBrowser {
     const match = this.#found.at(this.#current)
     if (!match) return
     this.#app.audition.stop()
-    this.#app.add(match.track)
+    this.#app.addNext(match.track)
   }
   /** Starts quick listening, or stops it on the track already heard */
   listenToCurrent(): void {
@@ -88,31 +102,27 @@ export class LibraryBrowser {
     this.#rows.innerHTML =
       this.#found.map((match, i) => this.#row.html(match, i, i === this.#current)).join('') || this.#emptyNote()
     dropBrokenImages(this.#rows)
+    this.#waves.paintAll()
     this.showListening()
   }
-  /** Marks the row being listened to and shows how far it is; a click on the strip jumps there */
+  /** Marks the row being listened to and shows how far it is */
   showListening(): void {
     const { audition } = this.#app,
       { track } = audition
     for (const row of this.#rows.querySelectorAll('.lis')) {
       row.classList.remove('lis')
-      row.querySelector('.seek')?.remove()
       LibraryBrowser.#setButton(row, '▶')
     }
     const index = track ? this.#found.findIndex((m) => m.track === track) : -1
     if (index < 0) return
     const row = this.#rows.children[index],
-      bar = document.createElement('i'),
-      strip = document.createElement('div')
-    strip.className = 'seek'
-    strip.title = 'Click to jump'
-    strip.append(bar)
-    row.append(strip)
+      place = row.querySelector<HTMLElement>('.wv i')
+    if (track) this.#waves.show(track)
     row.classList.add('lis')
     LibraryBrowser.#setButton(row, audition.loading ? '…' : '■')
     const tick = (): void => {
-      if (audition.track !== track || !bar.isConnected) return
-      bar.style.width = `${(audition.position / (audition.length || 1)) * 100}%`
+      if (audition.track !== track || !place?.isConnected) return
+      place.style.left = `${(audition.position / (audition.length || 1)) * 100}%`
       requestAnimationFrame(tick)
     }
     tick()
@@ -152,9 +162,10 @@ export class LibraryBrowser {
     blurFocused()
     const index = Number(row.dataset.i),
       { track } = this.#found[index],
-      strip = targetOf(event, '.seek')
+      strip = targetOf(event, '.wv')
     if (strip) {
       const { left, width } = strip.getBoundingClientRect()
+      this.#select(index)
       this.#app.listen(track, clamp((event.clientX - left) / width, 0, 0.99))
       return
     }

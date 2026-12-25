@@ -44,14 +44,15 @@ export class TransportBar {
   showMix(): void {
     const { mix } = this.#app,
       count = mix.clips.length
-    this.#summary.textContent = count ? `${plural(count, 'track')} · ${clock(mix.total)}` : ''
+    this.#summary.textContent = count ? `${plural(count, 'track')} · ${clock(mix.toClock(mix.total))}` : ''
     if (document.activeElement !== this.#tempo) this.#tempo.value = count || mix.tempo ? mix.bpm.toFixed(1) : ''
   }
   /** The time, and for each track being heard which 32 and beat it is at */
   showPosition(): void {
     const { mix } = this.#app,
       { head } = this.#app.playback
-    this.#time.textContent = `${clock(head)}.${Math.floor((head * 10) % 10)}`
+    const time = mix.toClock(head)
+    this.#time.textContent = `${clock(time)}.${Math.floor((time * 10) % 10)}`
     const deck = (j: number): string => {
       const clip = mix.clips[j],
         { phrase, beat } = clip.grid.position(mix.toTrack(clip, head)),

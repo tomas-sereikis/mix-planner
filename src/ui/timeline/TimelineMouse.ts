@@ -1,10 +1,12 @@
 import type { App } from '#app/App'
+import type { PlacedTempo } from '#domain/Mix'
 import type { LevelName } from '#domain/transitions'
 import { blurFocused, followMouse, targetOf } from '#ui/dom'
 import type { ClipDrag } from '#ui/timeline/ClipDrag'
 import { LevelDrag } from '#ui/timeline/LevelDrag'
 import { SlideDrag } from '#ui/timeline/SlideDrag'
 import { SwapDrag } from '#ui/timeline/SwapDrag'
+import { TempoDrag } from '#ui/timeline/TempoDrag'
 import type { Timeline } from '#ui/timeline/Timeline'
 import { TrimDrag } from '#ui/timeline/TrimDrag'
 import { VolumeScale } from '#ui/timeline/VolumeScale'
@@ -54,8 +56,10 @@ export class TimelineMouse {
   }
   /** A press that becomes a drag once the mouse moves, and is a click otherwise */
   #hold(event: MouseEvent, index: number): void {
-    const drag = this.#dragFor(event, index),
-      grip = targetOf(event, '.tm,.sw,.lv')
+    const { mix } = this.#app,
+      placed = this.#tempoAt(event),
+      drag: ClipDrag | null = placed ? new TempoDrag(mix, this.#timeline.tempo, placed) : this.#dragFor(event, index),
+      grip = targetOf(event, '.tm,.sw,.lv,.tp,.hit')
     let dragging = false
     followMouse(
       (move) => {
@@ -73,17 +77,35 @@ export class TimelineMouse {
           drag?.finish?.()
           this.#app.changed()
         } else if (!grip) this.#click(up, index)
+        else if (placed && grip.matches('.tp') && this.#isDouble(up)) this.#app.removeTempo(placed)
+        else if (placed && grip.matches('.hit')) this.#app.changed()
         else if (grip.dataset.level && this.#isDouble(up)) this.#app.resetLevel(index, grip.dataset.level as LevelName)
       }
     )
   }
-  #dragFor(event: MouseEvent, index: number): ClipDrag | null {
+  /** The point pressed; a press on the line makes a new one there */
+  #tempoAt(event: MouseEvent): PlacedTempo | undefined {
     const { mix } = this.#app,
+      index = targetOf(event, '.tp')?.dataset.point
+    if (index !== undefined) return mix.tempoPoints[Number(index)]
+    if (!targetOf(event, '.hit')) return undefined
+    const placed = mix.addTempo(this.#timeline.secondAt(event.clientX))
+    this.#timeline.draw()
+    return placed
+  }
+  #dragFor(event: MouseEvent, index: number): ClipDrag | null {
+    const { mix, band } = this.#app,
       edge = targetOf(event, '.tm'),
       level = targetOf(event, '.lv')
-    if (level) {
-      const { level: name, lane } = level.dataset
-      return new LevelDrag({ app: this.#app, index, name: name as LevelName, scale: new VolumeScale(Number(lane)) })
+    if (level && band !== 'tempo') {
+      const { level: name, lane } = level.dataset,
+        { levels } = mix.clips[index]
+      return new LevelDrag({
+        app: this.#app,
+        levels: levels[band],
+        name: name as LevelName,
+        scale: new VolumeScale(Number(lane)),
+      })
     }
     if (targetOf(event, '.sw')) return new SwapDrag(this.#app, index)
     if (edge) return new TrimDrag({ mix, timeline: this.#timeline, index, edge: edge.matches('.l') ? 'start' : 'end' })
@@ -91,7 +113,7 @@ export class TimelineMouse {
   }
   #begin(drag: ClipDrag, index: number): void {
     this.#timeline.dragging = true
-    if (index) this.#app.selected = index
+    if (index > 0) this.#app.selected = index
     document.body.style.cursor = drag.cursor
   }
   #click(event: MouseEvent, index: number): void {

@@ -133,10 +133,7 @@ test('EQ curves are replaced, not piled up, when the transition changes while pl
 test('tracks made ready beforehand are not loaded again, and another tempo is loaded anew', async () => {
   const mix = mixOf(150, 146)
   const place = mix.clips[1].start + 1
-  player.warm(
-    mix,
-    mix.clips.map((c) => c.track)
-  )
+  player.warm(mix, mix.clips)
   await settle()
   assert.equal(audio.sources.length, 0)
   await player.play(mix, place)
@@ -209,6 +206,28 @@ test('removing the track being heard goes on with what is left', async () => {
   while (mix.clips.length) mix.remove(0)
   await player.update(mix)
   assert.ok(!player.playing)
+})
+test('where the tempo changes, both tracks are asked for at the same curve and meet on the beat', async () => {
+  const mix = mixOf(150, 146)
+  const [first, second] = mix.clips
+  const point = mix.addTempo(second.start - 20)
+  const later = mix.addTempo(second.start + 30)
+  assert.ok(point && later)
+  mix.setTempo(later, { second: later.second, bpm: 130 })
+  await player.play(mix, second.start - 30)
+  await settle()
+  assert.equal(audio.sources.length, 2)
+  // Real time passes slower than beats once the music slows down
+  audio.now = timeOf(second.start - 30) + 1
+  Fixtures.close(player.position, second.start - 29)
+  audio.now += 60
+  const heard = player.position
+  Fixtures.close(mix.toClock(heard) - mix.toClock(second.start - 30), 61, 1e-6)
+  for (const [j, clip] of [first, second].entries()) {
+    const { started } = audio.sources[j]
+    const place = mix.speedOf(clip).placeAt(started[1] + audio.now - started[0])
+    Fixtures.close(mix.toMix(clip, place), heard, 1e-6)
+  }
 })
 test('silence is really quiet and full is untouched', () => {
   assert.equal(decibels(1), 0)

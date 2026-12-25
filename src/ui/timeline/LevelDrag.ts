@@ -15,9 +15,9 @@ export class LevelDrag implements ClipDrag {
   readonly #scale: VolumeScale
   readonly #from: number
 
-  constructor({ app, index, name, scale }: { app: App; index: number; name: LevelName; scale: VolumeScale }) {
+  constructor({ app, levels, name, scale }: { app: App; levels: Levels; name: LevelName; scale: VolumeScale }) {
     this.#app = app
-    this.#levels = app.mix.clips[index].levels[app.band]
+    this.#levels = levels
     this.#name = name
     this.#scale = scale
     this.#from = this.#levels[name]

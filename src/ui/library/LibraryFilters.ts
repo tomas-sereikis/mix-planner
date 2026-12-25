@@ -2,6 +2,7 @@ import type { App } from '#app/App'
 import { type KeyMode, KeyRelation, parseKey, relate } from '#domain/keys'
 import type { Track } from '#domain/Track'
 import type { TrackCriteria } from '#domain/TrackSearch'
+import type { OfferAfter } from '#services/Preferences'
 import { Dropdown } from '#ui/Dropdown'
 import { byId, targetOf } from '#ui/dom'
 
@@ -26,6 +27,7 @@ export class LibraryFilters {
   readonly #exactKey = byId('keyexact')
   readonly #tempoRange = byId('bpmv')
   readonly #tolerances = byId('tol')
+  readonly #after = new Dropdown(byId<HTMLSelectElement>('after'))
   readonly #year = this.#dropdown('yr')
   readonly #added = this.#dropdown('ad')
   readonly #folder = this.#dropdown('st')
@@ -42,6 +44,14 @@ export class LibraryFilters {
     this.#matchingKeys.onclick = exact(false)
     this.#exactKey.onclick = exact(true)
     this.#search.oninput = onChange
+    const after = byId<HTMLSelectElement>('after')
+    after.value = app.preferences.offerAfter
+    this.#after.refresh()
+    after.onchange = () => {
+      app.preferences.offerAfter = this.#after.value as OfferAfter
+      app.browser.followMix()
+      onChange()
+    }
     this.#anyKey.onclick = () => this.#set(() => (this.#all = !this.#all), this.#all)
     this.#keys.onclick = (e) => {
       const key = targetOf(e, '[data-k]')?.dataset.k
@@ -58,8 +68,7 @@ export class LibraryFilters {
     return {
       key: this.#all ? null : this.#key,
       exactKey: this.#app.preferences.exactKey,
-      // Everything is played at the master tempo, whatever the last track's own is
-      bpm: this.#app.mix.bpm,
+      bpm: this.#bpm,
       tolerance: this.#all ? null : this.#tolerance,
       text: this.#search.value,
       year: Number(this.#year.value),
@@ -68,9 +77,9 @@ export class LibraryFilters {
       used: new Set(this.#app.mix.clips.map((c) => c.track)),
     }
   }
-  /** Points at what fits after the last track of the mix */
-  match(track: Track | undefined): void {
-    this.#all = !track
+  /** Points at what fits after a track. `keepAll`: only if the user is not looking at everything */
+  match(track: Track | undefined, keepAll = false): void {
+    if (!keepAll) this.#all = !track
     if (track?.key) [this.#keyNumber, this.#keyMode] = parseKey(track.key)
   }
   stepKey(by: number): void {
@@ -98,7 +107,7 @@ export class LibraryFilters {
   }
 
   render(): void {
-    const around = (percent: number): number => Math.round(this.#app.mix.bpm * (1 + percent / 100))
+    const around = (percent: number): number => Math.round(this.#bpm * (1 + percent / 100))
     const { exactKey } = this.#app.preferences
     this.#anyKey.classList.toggle('on', this.#all)
     this.#matchingKeys.classList.toggle('on', !this.#all && !exactKey)
@@ -114,6 +123,11 @@ export class LibraryFilters {
     }).join('')
   }
 
+  /** Everything is played at the master tempo of its place, whatever its own is */
+  get #bpm(): number {
+    const { mix, playback, preferences } = this.#app
+    return mix.bpmAt(preferences.offerAfter === 'last' ? mix.total : playback.head)
+  }
   get #key(): string {
     return `${this.#keyNumber}${this.#keyMode}`
   }

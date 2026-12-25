@@ -3,6 +3,7 @@ import type { Clip } from '#domain/Clip'
 import { clamp } from '#domain/math'
 import type { LevelName } from '#domain/transitions'
 import { byId, clock, dropBrokenImages, followMouse } from '#ui/dom'
+import { TempoLane } from '#ui/timeline/TempoLane'
 import { TimelineMouse } from '#ui/timeline/TimelineMouse'
 import { TimelineTemplate } from '#ui/timeline/TimelineTemplate'
 import { WaveformPainter } from '#ui/timeline/WaveformPainter'
@@ -32,6 +33,7 @@ export class Timeline {
   dragging = false
   readonly #content = byId('tlIn')
   readonly #app: App
+  readonly tempo: TempoLane
   readonly #template: TimelineTemplate
   readonly #painter: WaveformPainter
   /** Pixels a second */
@@ -45,7 +47,8 @@ export class Timeline {
 
   constructor(app: App) {
     this.#app = app
-    this.#template = new TimelineTemplate(app)
+    this.tempo = new TempoLane(app)
+    this.#template = new TimelineTemplate(app, this.tempo)
     this.#painter = new WaveformPainter(app)
     new ZoomGestures(this)
     new TimelineMouse(app, this, this.#content)
@@ -136,6 +139,8 @@ export class Timeline {
     this.#content.style.width = `${Math.max(this.element.clientWidth, this.xOf(mix.total) + 200)}px`
     if (!mix.clips.length) return
     this.#placeRuler()
+    const tempo = this.#content.querySelector<HTMLElement>('#tempo')
+    if (tempo) this.tempo.place(tempo, (second) => this.xOf(second), this.dragging)
     this.#each('.clip', (element, clip) => this.#put(element, clip.start, clip.end - clip.start))
     this.#each('.ov', (element, clip, j) => {
       this.#put(element, clip.start, mix.overlapSeconds(clip))
@@ -159,7 +164,11 @@ export class Timeline {
     const { follow, playback, player } = this.#app,
       x = this.xOf(playback.head),
       line = this.#content.querySelector<HTMLElement>('#ph')
-    if (line) line.style.left = `${x}px`
+    if (line) {
+      const { mix } = this.#app
+      line.style.left = `${x}px`
+      line.dataset.bpm = mix.tempoPoints.length ? mix.bpmAt(playback.head).toFixed(1) : ''
+    }
     if (!playing || !follow || !player.playing || this.dragging) return
     const inView = x - this.element.scrollLeft
     if (inView < 0 || inView > this.element.clientWidth - 80) this.scrollTo(x - 80)
@@ -203,10 +212,13 @@ export class Timeline {
     return this.#drop ? `<div class="drop" style="left:${this.#drop.x}px"></div>` : ''
   }
   #placeRuler(): void {
-    const { total } = this.#app.mix,
+    const { mix } = this.#app,
+      // Real time: where the tempo changes the marks stand closer or wider
+      total = mix.toClock(mix.total),
       step = RULER_STEPS.find((s) => s * this.#scale >= 70) ?? 600
     let marks = ''
-    for (let s = 0; s <= total + step; s += step) marks += `<span style="left:${this.xOf(s)}px">${clock(s)}</span>`
+    for (let s = 0; s <= total + step; s += step)
+      marks += `<span style="left:${this.xOf(mix.fromClock(s))}px">${clock(s)}</span>`
     byId('ruler').innerHTML = marks
   }
   #put(element: HTMLElement, start: number, length?: number): void {

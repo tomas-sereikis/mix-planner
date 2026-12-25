@@ -12,7 +12,7 @@ test('search, quick listening and Enter', async ({ page, planner }) => {
   expect(await page.evaluate(() => mixPlanner.audition.position)).toBeGreaterThan(10)
   expect((await planner.state()).clips).toHaveLength(0)
 
-  const strip = await planner.box('.seek')
+  const strip = await planner.box('.lis .wv')
   await page.mouse.click(strip.x + strip.width * 0.7, strip.y + 5)
   await page.waitForTimeout(500)
   const place = await page.evaluate(() => mixPlanner.audition.position / mixPlanner.audition.length)
@@ -24,6 +24,32 @@ test('search, quick listening and Enter', async ({ page, planner }) => {
   await page.keyboard.press('Enter')
   await planner.analysed()
   expect((await planner.state()).clips).toHaveLength(1)
+})
+
+test('the waveform in the list shows on hover, and plays from where it is pressed', async ({ page, planner }) => {
+  await planner.search('insomnia (daxson')
+  const wave = await planner.box('#rows .wv')
+  expect(wave.height, 'easy to hit').toBeGreaterThan(40)
+  expect(wave.width).toBeGreaterThan(300)
+  await page.mouse.move(wave.x + 30, wave.y + 20)
+  const painted = () =>
+    page
+      .locator('#rows .wv canvas')
+      .first()
+      .evaluate((canvas: HTMLCanvasElement) => {
+        const { data } = canvas.getContext('2d')?.getImageData(0, 0, canvas.width, canvas.height) ?? { data: [] }
+        return data.some((v) => v > 0)
+      })
+  await expect.poll(painted, { timeout: 15_000 }).toBe(true)
+  await page.mouse.click(wave.x + wave.width * 0.5, wave.y + 5)
+  await planner.listening()
+  const place = await page.evaluate(() => mixPlanner.audition.position / mixPlanner.audition.length)
+  expect(place).toBeGreaterThan(0.48)
+  expect(place).toBeLessThan(0.53)
+  await planner.search('insomnia')
+  await page.mouse.move(wave.x + 30, wave.y + 70)
+  await page.waitForTimeout(1500)
+  await page.screenshot({ path: 'test-results/waves.png' })
 })
 
 test('filter lists', async ({ page, planner }) => {
@@ -49,7 +75,7 @@ test('one exact key, or also those that go with it', async ({ page, planner }) =
   await page.keyboard.press('ArrowRight')
   expect(await keys()).toEqual(new Set(['9m']))
   await page.screenshot({ path: 'test-results/exact.png' })
-  const tempos = async () => (await page.locator('#rows .rw > .r:nth-child(4)').allTextContents()).map(Number)
+  const tempos = async () => (await page.locator('#rows .rw > .r:nth-child(5)').allTextContents()).map(Number)
   const spread = async () =>
     Math.max(...(await tempos()).filter(Boolean)) - Math.min(...(await tempos()).filter(Boolean))
   expect(await spread()).toBeLessThan(17)
@@ -68,10 +94,29 @@ test('tempos are offered around the master, not the last track', async ({ page, 
   await expect(page.locator('#bpmv')).toHaveText('141–159')
   await planner.setTempo('130')
   await expect(page.locator('#bpmv')).toHaveText('122–138')
-  const tempos = (await page.locator('#rows .rw > .r:nth-child(4)').allTextContents()).map(Number)
+  const tempos = (await page.locator('#rows .rw > .r:nth-child(5)').allTextContents()).map(Number)
   expect(tempos.length).toBeGreaterThan(0)
   expect(Math.min(...tempos)).toBeGreaterThanOrEqual(122)
   expect(Math.max(...tempos)).toBeLessThanOrEqual(138)
+})
+
+test('the list looks at the track under the playhead, and adds after it', async ({ page, planner }) => {
+  await planner.arrange('rave angel', 'nifra - madness', 'i feel u feel')
+  const { titles, clips } = await planner.state()
+  const offered = () => page.locator('.kb.c').textContent()
+  expect(await offered()).toBe('11m')
+  await page.evaluate(() => mixPlanner.playback.seek(20))
+  expect(await offered()).toBe('12m')
+  await page.keyboard.press('Enter')
+  const now = await planner.state()
+  expect(now.titles).toHaveLength(4)
+  expect([now.titles[0], now.titles[2], now.titles[3]]).toEqual(titles)
+  expect(now.head, 'moved on to the new track').toBeCloseTo(now.clips[1].start, 6)
+  await page.click('[data-for="after"].dd')
+  await page.locator('.pop .it', { hasText: 'Last' }).click()
+  await page.evaluate(() => mixPlanner.playback.seek(20))
+  expect(await offered()).toBe('11m')
+  expect(clips).toHaveLength(3)
 })
 
 test('dragging from the list, undo and redo', async ({ page, planner }) => {

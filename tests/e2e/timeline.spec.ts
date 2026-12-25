@@ -155,6 +155,38 @@ test('MIX IN and MIX OUT stand on both sides of a transition', async ({ page, pl
   await page.screenshot({ path: 'test-results/transition.png' })
 })
 
+test('the tempo changes along the mix: points are added, dragged and removed', async ({ page, planner }) => {
+  await page.click('[data-band="tempo"]')
+  const { clips } = await planner.state()
+  const tempos = () =>
+    page.evaluate(() => mixPlanner.mix.tempoPoints.map(({ second, point }) => ({ second, bpm: point.bpm })))
+  const line = await planner.box('#tempo')
+  const press = async (share: number) => {
+    const y = await page.locator('.tp').last().boundingBox()
+    await page.mouse.click(line.x + share, (y?.y ?? 0) + 8)
+  }
+  await press(300)
+  await press(700)
+  expect((await tempos()).map((t) => t.bpm)).toEqual([150, 150])
+  const second = page.locator('.tp[data-point="1"]')
+  await planner.drag(await planner.middle(second), { by: 0, down: 40 })
+  const [first, dragged] = await tempos()
+  expect(first.bpm).toBe(150)
+  expect(dragged.bpm).toBeLessThan(145)
+  await expect(second).toHaveText(dragged.bpm.toFixed(1))
+  // Nothing moved in beats, but it takes longer
+  expect((await planner.state()).clips).toEqual(clips)
+  expect(
+    await page.evaluate(() => mixPlanner.mix.toClock(mixPlanner.mix.total) - mixPlanner.mix.total)
+  ).toBeGreaterThan(5)
+  await page.evaluate((s) => mixPlanner.playback.seek(s), dragged.second)
+  await page.screenshot({ path: 'test-results/tempo.png' })
+  await second.dblclick()
+  expect(await tempos()).toHaveLength(1)
+  for (let i = 0; i < 4; i++) await page.keyboard.press('Meta+z')
+  expect(await tempos()).toHaveLength(0)
+})
+
 test('buttons on a clip', async ({ planner }) => {
   const { titles, clips, bar } = await planner.state()
   await planner.pressOnClip(1, '[data-n="1"]')
@@ -208,7 +240,7 @@ for (const kind of ['gesture', 'wheel'] as const)
 test('the top bar fits with two tracks playing', async ({ page, planner }) => {
   await planner.headInto(1, 0.1)
   await expect(page.locator('.pp')).toHaveCount(2)
-  for (const width of [1850, 1830, 1700, 1680, 1560, 1540, 1512, 1340, 1320, 1180]) {
+  for (const width of [1900, 1880, 1750, 1730, 1610, 1590, 1512, 1400, 1380, 1180]) {
     await page.setViewportSize({ width, height: 900 })
     const over = await page.locator('#bar').evaluate((bar) => bar.scrollWidth - bar.clientWidth)
     expect.soft(over, `${width} px`).toBeLessThanOrEqual(0)

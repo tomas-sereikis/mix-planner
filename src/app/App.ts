@@ -6,10 +6,11 @@ import { AudioOutput } from '#audio/AudioOutput'
 import { Audition } from '#audio/Audition'
 import { Player } from '#audio/Player'
 import { SoundCache } from '#audio/SoundCache'
-import type { Edge, Mix } from '#domain/Mix'
+import type { Clip } from '#domain/Clip'
+import { type Edge, FASTEST, type Mix, type PlacedTempo, SLOWEST } from '#domain/Mix'
 import { clamp } from '#domain/math'
 import { isPlayable, type Track } from '#domain/Track'
-import { type Band, type LevelName, USUAL_LEVELS } from '#domain/transitions'
+import { type LevelName, USUAL_LEVELS } from '#domain/transitions'
 import { Api } from '#services/Api'
 import { Preferences } from '#services/Preferences'
 import { LibraryBrowser } from '#ui/library/LibraryBrowser'
@@ -18,10 +19,8 @@ import { MixTitle } from '#ui/MixTitle'
 import { StatusLine } from '#ui/StatusLine'
 import { TransitionBar } from '#ui/TransitionBar'
 import { TransportBar } from '#ui/TransportBar'
+import type { ShownBand } from '#ui/timeline/bandStyles'
 import { Timeline } from '#ui/timeline/Timeline'
-
-const SLOWEST = 60,
-  FASTEST = 220
 
 /** Owns every part and holds the commands; the views call these and are redrawn by them */
 export class App {
@@ -64,7 +63,7 @@ export class App {
   /** Index of the clip whose transition is selected */
   selected = 1
   /** Which band the lines over the transitions show */
-  band: Band = 'volume'
+  band: ShownBand = 'volume'
   #follow = true
 
   get mix(): Mix {
@@ -149,8 +148,19 @@ export class App {
     if (!this.requirePlayable(track)) return
     const clip = this.mix.add(track, at)
     void this.analyse(track)
+    if (!this.player.active) this.playback.head = clip.start
     this.#edited(at)
     this.timeline.reveal(clip.start)
+  }
+  /** The clip that what the list offers would follow */
+  get goesAfter(): Clip | undefined {
+    const { mix, playback, preferences } = this
+    return preferences.offerAfter === 'last' ? mix.clips.at(-1) : mix.clipAt(playback.head)
+  }
+  /** Adds a track where the list looks at, and moves on to it so the next one is offered after it */
+  addNext(track: Track): void {
+    const after = this.goesAfter
+    this.add(track, after ? this.mix.clips.indexOf(after) + 1 : 0)
   }
   /** Says why, when a track cannot be laid on the timeline */
   requirePlayable(track: Track): track is Track & { bpm: number } {
@@ -190,17 +200,23 @@ export class App {
     this.changed()
   }
   /** Chooses what the lines over the transitions show and change */
-  showBand(band: Band): void {
+  showBand(band: ShownBand): void {
     this.band = band
     this.timeline.draw()
   }
   /** Sets a level of a transition back to the usual one */
   resetLevel(j: number, name: LevelName): void {
-    this.mix.clips[j].levels[this.band][name] = USUAL_LEVELS[this.band][name]
+    const { band } = this
+    if (band === 'tempo') return
+    this.mix.clips[j].levels[band][name] = USUAL_LEVELS[band][name]
     this.player.redraw()
     this.changed()
   }
-  /** Anything out of range returns to the tempo of the first track */
+  removeTempo(point: PlacedTempo): void {
+    this.mix.removeTempo(point)
+    this.changed()
+  }
+  /** The tempo at the start. Anything out of range returns to the tempo of the first track */
   setTempo(bpm: number): void {
     const { mix } = this,
       before = mix.bpm
@@ -238,6 +254,7 @@ export class App {
   showPlayhead(playing = false): void {
     this.timeline.showPlayhead(playing)
     this.transport.showPosition()
+    this.browser.followPlayhead()
   }
 
   /* ---------- mixes ---------- */

@@ -152,6 +152,22 @@ fn analysis_is_right_cached_and_correctable() {
 }
 
 #[test]
+fn an_overview_needs_no_bpm_and_shows_where_the_bass_is() {
+    let h = Home::new();
+    let tone = |t: f64| (std::f64::consts::TAU * if t < 20.0 { 5000.0 } else { 60.0 } * t).sin() * 0.5;
+    let data = (0..44100 * 40).flat_map(|i| [tone(f64::from(i) / 44100.0) as f32; 2]).collect();
+    let f = h.file("x.wav");
+    std::fs::write(&f, mix_planner::audio::Pcm { rate: 44100, data }.wav()).unwrap();
+    let api = h.api();
+    value(&api.handle("/library", "", b""));
+    let v = value(&api.handle("/overview", &q(&f), b""));
+    let low = base64::Engine::decode(&base64::engine::general_purpose::STANDARD, v["wave"][0].as_str().unwrap()).unwrap();
+    assert_eq!(low.len(), 800);
+    assert!(low[..390].iter().all(|v| *v < 5) && low[410..].iter().all(|v| *v > 80));
+    assert_eq!(value(&api.handle("/overview", &q(&f), b"")), v);
+}
+
+#[test]
 fn audio_keeps_its_length_and_rate() {
     let h = Home::new();
     let f = h.track("x.wav", 48000);
@@ -175,7 +191,7 @@ fn another_tempo_keeps_the_key_and_the_place_of_every_kick() {
     let api = h.api();
     value(&api.handle("/library", "", b""));
     for r in [0.95, 1.03] {
-        let body = api.handle("/audio", &format!("{}&rate={r}", q(&f)), b"").body;
+        let body = api.handle("/audio", &format!("{}&speed={r}", q(&f)), b"").body;
         let x: Vec<f64> = body[44..].as_chunks::<4>().0.iter().map(|b| f64::from(i16::from_le_bytes([b[0], b[1]])) / 32768.0).collect();
         assert!((x.len() as f64 / f64::from(rate) - 20.0 / r).abs() < 0.001);
         let sum = |hz: f64, a: usize, b: usize| {
@@ -194,8 +210,42 @@ fn another_tempo_keeps_the_key_and_the_place_of_every_kick() {
         }
     }
     for bad in ["0", "x", "NaN", "1e9"] {
-        assert_eq!(api.handle("/audio", &format!("{}&rate={bad}", q(&f)), b"").status, 400, "{bad}");
+        assert_eq!(api.handle("/audio", &format!("{}&speed={bad}", q(&f)), b"").status, 400, "{bad}");
     }
+}
+
+#[test]
+fn a_changing_tempo_keeps_the_key_and_puts_every_kick_where_the_curve_says() {
+    let h = Home::new();
+    let (rate, beat, w) = (44100u32, 60.0 / 140.0, std::f64::consts::TAU);
+    let tone = |t: f64| 0.3 * (w * 55.0 * t).sin() + if t % beat < 0.004 { 0.6 * (w * 3000.0 * t).sin() } else { 0.0 };
+    let data = (0..rate * 60).flat_map(|i| [tone(f64::from(i) / f64::from(rate)) as f32; 2]).collect();
+    let f = h.file("x.wav");
+    std::fs::write(&f, mix_planner::audio::Pcm { rate, data }.wav()).unwrap();
+    let api = h.api();
+    value(&api.handle("/library", "", b""));
+    let text = "10:0.95,40:1.08,40:1,50:1";
+    let speed: mix_planner::speed::SpeedCurve = text.parse().unwrap();
+    let body = api.handle("/audio", &format!("{}&speed={text}", q(&f)), b"").body;
+    let x: Vec<f64> = body[44..].as_chunks::<4>().0.iter().map(|b| f64::from(i16::from_le_bytes([b[0], b[1]])) / 32768.0).collect();
+    let sr = f64::from(rate);
+    assert!((x.len() as f64 / sr - speed.duration(60.0)).abs() < 0.001);
+    let sum = |hz: f64, a: usize, b: usize| {
+        let (s, c) = (a..b).fold((0.0, 0.0), |(s, c), i| {
+            let p = w * hz * i as f64 / sr;
+            (s + x[i] * p.sin(), c + x[i] * p.cos())
+        });
+        s.hypot(c) / (b - a) as f64
+    };
+    let mut worst = 0;
+    for k in 5..135 {
+        let at = (speed.duration(f64::from(k) * beat) * sr) as usize;
+        let loudest = (at - 4000..at + 4000).step_by(44).max_by(|&i, &j| sum(3000.0, i, i + 176).total_cmp(&sum(3000.0, j, j + 176))).unwrap();
+        worst = worst.max(loudest.abs_diff(at));
+    }
+    assert!(worst < 265, "a kick is {worst} samples off");
+    let (a, b) = ((speed.duration(12.0) * sr) as usize, (speed.duration(14.0) * sr) as usize);
+    assert!(sum(55.0, a, b) > 5.0 * sum(55.0 * 0.96, a, b), "the bass moved");
 }
 
 #[test]
@@ -207,7 +257,7 @@ fn files_outside_the_library_cannot_be_read() {
     let api = h.api();
     value(&api.handle("/library", "", b""));
     let sneaky = h.file("../../../../secret.wav");
-    for path in ["/audio", "/analysis", "/cover"] {
+    for path in ["/audio", "/analysis", "/overview", "/cover"] {
         for f in [secret.as_path(), sneaky.as_path(), Path::new("/etc/hosts"), Path::new("")] {
             assert_eq!(api.handle(path, &q(f), b"").status, 400, "{path} {}", f.display());
         }

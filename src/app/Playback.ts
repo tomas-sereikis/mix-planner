@@ -76,10 +76,7 @@ export class Playback {
         near = mix.clips.filter(
           (c, j) => (c.start <= this.#head + 0.5 && c.end > this.#head) || j === selected - 1 || j === selected
         )
-      this.#player.warm(
-        mix,
-        near.map((c) => c.track)
-      )
+      this.#player.warm(mix, near)
     }, 400)
   }
   /** The player started, stopped or began loading */
