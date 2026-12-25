@@ -35,6 +35,7 @@ for (let seed = 1; seed <= 12; seed++) {
         () => n && mix.move(j, rnd() < 0.5 ? -1 : 1),
         () => j && mix.slide(j, mix.clips[j].s + (rnd() - 0.5) * 60, big),
         () => n && mix.trim(j, rnd() < 0.5, rnd() * mix.clips[j].t.len, big),
+        () => n && mix.cut(rnd() < 0.5, rnd() * mix.total),
         () => j && mix.setSwap(j, rnd() * mix.len(mix.clips[j]), big),
         () => j && mix.setOverlap(j, [4, 8, 16, 32, 64][pick(5)]),
         () => {
@@ -59,6 +60,7 @@ for (let seed = 1; seed <= 12; seed++) {
         assert.ok(c.inP >= 0 && c.outP <= c.t.len + 0.03 && c.outP > c.inP, `${at}: ${c.inP}..${c.outP} of ${c.t.len}`);
         assert.ok(c.ov >= 0 && Number.isInteger(c.ov) && c.swap >= 0 && c.swap <= 1, at);
         if (p) assert.ok(c.s >= p.s - 1e-6 && c.s <= p.e + 1e-6 && Math.abs(p.e - c.s - c.ov * mix.bar) < 1e-6, at);
+        if (k > 1) assert.ok(c.s >= mix.clips[k - 2].e - 1e-6, `${at}: three tracks at once`);
         const P = phrases(c.t),
           M = marks(c.t);
         assert.ok(P.every((x, q) => !q || x > P[q - 1]) && M.every((x, q) => !q || x > M[q - 1]), at);

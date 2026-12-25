@@ -32,7 +32,8 @@ export function marks(t, step = 4) {
   for (let x = P[0] - d; x >= -EPS; x -= d) o.unshift(Math.max(0, x));
   P.forEach((l, i) => {
     const e = P[i + 1] ?? t.len + EPS;
-    for (let x = l; x < e - 0.05; x += d) o.push(x);
+    o.push(l); // also when it falls on the very end of the file
+    for (let x = l + d; x < e - 0.05; x += d) o.push(x);
   });
   return o;
 }
@@ -87,12 +88,13 @@ export class Mix {
     return this.bpm / t.bpm;
   }
 
+  // Never more than two tracks at once: a track starts after the one before the last has ended
   layout() {
     this.clips.forEach((m, i) => {
       const d = (m.outP - m.inP) / this.rate(m.t),
         p = this.clips[i - 1];
       if (p) {
-        m.ov = Math.max(0, Math.min(m.ov, Math.floor(Math.min(d, p.e - p.s) / this.bar + 1e-6)));
+        m.ov = Math.max(0, Math.min(m.ov, Math.floor(Math.min(d, p.e - Math.max(p.s, this.clips[i - 2]?.e ?? 0)) / this.bar + 1e-6)));
         m.s = p.e - m.ov * this.bar;
       } else m.s = 0;
       m.e = m.s + d;
@@ -153,13 +155,14 @@ export class Mix {
       p = this.clips[j - 1],
       swap = m.swap * this.len(m);
     let s = want;
+    const from = Math.max(p.s, this.clips[j - 2]?.e ?? 0);
     {
       const step = big ? 32 : 4,
         own = marks(m.t, step).find(l => l >= m.inP - EPS) ?? m.inP,
         q = (own - m.inP) / this.rate(m.t);
       const c = marks(p.t, step)
         .map(l => p.s + (l - p.inP) / this.rate(p.t) - q)
-        .filter(v => v >= p.s - 0.01 && v <= p.e + 0.01);
+        .filter(v => v >= from - 0.01 && v <= p.e + 0.01);
       if (c.length) s = near(c, want);
     }
     m.ov = Math.max(0, Math.round((p.e - s) / this.bar));
@@ -182,6 +185,53 @@ export class Mix {
     this.layout();
     if (j) this.setSwap(j, s0);
     if (n) this.setSwap(j + 1, s1);
+  }
+  // Cut the track that plays at mix second x so that it starts (`left`) or ends there. In a transition the start is
+  // the incoming track's, the end the outgoing one's. Returns the clip's index, or -1 when too little would be left.
+  cut(left, x) {
+    const on = this.clips.map((_, i) => i).filter(i => this.clips[i].s <= x + EPS && this.clips[i].e > x + EPS),
+      j = (left ? on.at(-1) : on[0]) ?? -1,
+      m = this.clips[j];
+    if (!m) return -1;
+    const at = near(marks(m.t, 4), m.inP + (x - m.s) * this.rate(m.t));
+    if ((left ? m.outP - at : at - m.inP) < 8 * barT(m.t) - EPS) return -1;
+    const before = this.around(j);
+    this.trim(j, left, at);
+    this.settle(j, before);
+    return j;
+  }
+  // The transitions into and out of clip j, to be put right by settle() after its ends were cut
+  around(j) {
+    return [j, j + 1].map(k => {
+      const c = k ? this.clips[k] : null;
+      return { ov: c?.ov ?? 0, swap: c?.swap, on32: !!c?.ov && !this.off32(k) };
+    });
+  }
+  // Both transitions keep their length if the track is still long enough for them, otherwise they share it.
+  // A cut may fall between two 32 lines: the overlap then changes a little, so the tracks stay on the 32.
+  settle(j, [a, b]) {
+    const m = this.clips[j],
+      bars = Math.floor((m.outP - m.inP) / barT(m.t) + 1e-6),
+      first = Math.min(a.ov, Math.max(Math.floor(bars / 2), bars - b.ov));
+    if (a.ov) m.ov = first;
+    if (b.ov) this.clips[j + 1].ov = Math.min(b.ov, bars - first);
+    this.layout();
+    if (a.ov) this.align(j, a);
+    if (b.ov) this.align(j + 1, b);
+  }
+  // The nearest length that puts the 32s together where the bass is swapped
+  align(j, { swap, on32 }) {
+    const m = this.clips[j],
+      ov = m.ov;
+    const fits = bars => {
+      m.ov = bars;
+      this.layout();
+      this.setSwap(j, swap * this.len(m));
+      return m.ov === bars && !this.off32(j);
+    };
+    if (fits(ov) || !on32) return;
+    for (let d = 1; d <= 16; d++) for (const v of [ov + d, ov - d]) if (v >= Math.min(ov, 4) && fits(v)) return;
+    fits(ov);
   }
   // Beats by which clip j's 32 lines miss those of the clip before it, measured at the swap line. 0 = on the 32
   off32(j) {

@@ -71,6 +71,21 @@ app.preview = j => {
   tl.show(x);
   player.play(app.mix, x);
 };
+// Cut at the playhead, by ear: playing goes on from the cut
+function cut(left) {
+  const { mix } = app,
+    on = player.active;
+  if (!mix.clips.length) return;
+  const j = mix.cut(left, app.head);
+  if (j < 0) return say('A track keeps at least 32 beats: move the playhead further');
+  player.stop();
+  if (left) app.head = mix.clips[j].s;
+  app.changed();
+  tl.show(app.head);
+  if (on) player.play(mix, app.head);
+}
+$('cutl').onclick = () => cut(true);
+$('cutr').onclick = () => cut(false);
 $('play').onclick = toggle;
 const setFollow = on => {
   app.follow = on;
@@ -173,6 +188,10 @@ addEventListener('keydown', e => {
           '+': () => tl.zoom(1.8),
           '=': () => tl.zoom(1.8),
           '-': () => tl.zoom(1 / 1.8),
+          i: () => cut(true),
+          I: () => cut(true),
+          o: () => cut(false),
+          O: () => cut(false),
           f: () => setFollow(!app.follow),
           F: () => setFollow(!app.follow),
           ArrowRight: () => br.key(1),

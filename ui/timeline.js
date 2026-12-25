@@ -7,6 +7,8 @@ const LEFT = 16,
   RULER = 24,
   GAP = 20,
   FONT = 'Helvetica Neue,sans-serif';
+// How much of the track is left out at an edge
+const cutTag = s => (s >= 1 ? `<span class="num">−${fmt(s)}</span>` : '');
 const listen = (move, up) => {
   const end = e => {
     removeEventListener('mousemove', move);
@@ -22,6 +24,7 @@ export class Timeline {
   auto = 0;
   lastClick = -1e9;
   drop = null;
+  shift = 0; // px the picture is held back by while a start is being cut
   #raf = 0;
   constructor(app) {
     this.app = app;
@@ -149,7 +152,7 @@ export class Timeline {
           '</div><div class="ctl"><span title="Move the 32 grid by one bar (Shift: one beat)">32</span><u data-n="-1" title="32 grid one bar earlier (Shift: one beat)">◀</u><u data-n="1" title="32 grid one bar later (Shift: one beat)">▶</u>' +
           (j ? '<u data-mv="-1" title="Play earlier in the mix">⇤</u>' : '') +
           (j < C.length - 1 ? '<u data-mv="1" title="Play later in the mix">⇥</u>' : '') +
-          '<u class="x" title="Remove">×</u></div><div class="tm l" title="Start: drag to trim"></div><div class="tm r" title="End: drag to trim"></div><canvas></canvas></div>';
+          `<u class="x" title="Remove">×</u></div><div class="tm l" title="Drag to cut the start">${m.trimmed ? cutTag(m.inP) : ''}</div><div class="tm r" title="Drag to cut the end">${m.trimmed ? cutTag(t.len - m.outP) : ''}</div><canvas></canvas></div>`;
       });
       if (this.drop != null) h += `<div class="drop" style="left:${this.drop.x}px"></div>`;
       this.in.innerHTML = h + '<div id="ph"></div>';
@@ -171,8 +174,8 @@ export class Timeline {
       cv = el.querySelector('canvas'),
       L = this.X(m.s),
       PX = this.px;
-    const v0 = Math.max(0, this.el.scrollLeft - L),
-      v1 = Math.min((m.e - m.s) * PX, this.el.scrollLeft + this.el.clientWidth - L);
+    const v0 = Math.max(0, this.el.scrollLeft - this.shift - L),
+      v1 = Math.min((m.e - m.s) * PX, this.el.scrollLeft - this.shift + this.el.clientWidth - L);
     el.querySelector('.hd').style.left = Math.max(0, v0) + 'px';
     el.querySelector('.ctl').style.right = Math.max(0, (m.e - m.s) * PX - v1) + 'px';
     if (v1 <= v0) {
@@ -336,7 +339,8 @@ export class Timeline {
       tm = T('.tm'),
       sw = T('.sw');
     let moved = false,
-      move = null;
+      move = null,
+      done = null;
     if (sw) {
       const s0 = m.swap * mix.len(m);
       move = (d, big) => {
@@ -346,8 +350,21 @@ export class Timeline {
     } else if (tm) {
       const left = tm.matches('.l'),
         v0 = left ? m.inP : m.outP,
-        r = mix.rate(m.t);
-      move = (d, big) => mix.trim(j, left, v0 + d * r, big);
+        r = mix.rate(m.t),
+        s0 = m.s,
+        before = mix.around(j);
+      move = (d, big) => {
+        mix.trim(j, left, v0 + d * r, big);
+        // The sound stays where it is on the screen and the edge follows the pointer
+        if (left) this.#hold(((m.inP - v0) / r + s0 - m.s) * this.px);
+      };
+      done = () => {
+        mix.settle(j, before);
+        const x = this.shift;
+        this.#hold(0);
+        this.draw();
+        this.scroll(this.el.scrollLeft - x);
+      };
     } else if (clip && j) {
       const s0 = m.s;
       move = (d, big) => mix.slide(j, s0 + d, big);
@@ -367,7 +384,10 @@ export class Timeline {
       },
       v => {
         document.body.style.cursor = '';
-        if (moved) return app.changed();
+        if (moved) {
+          done?.();
+          return app.changed();
+        }
         if (tm || sw) return;
         if (j >= 0) app.sel = Math.max(1, Math.min(j, mix.clips.length - 1));
         const dbl = this.#double(v),
@@ -376,6 +396,10 @@ export class Timeline {
         app.seek(x, dbl);
       },
     );
+  }
+  #hold(px) {
+    this.shift = px;
+    this.in.style.transform = px ? `translateX(${px}px)` : '';
   }
   #double(e) {
     const d = e.timeStamp - this.lastClick < 350;

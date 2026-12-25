@@ -12,6 +12,10 @@
       <button id="mixbtn" title="Your mixes">Mix ▾</button>
       <button class="pl" id="play" title="Play / stop (Space)">▶</button><span id="time" class="num">0:00.0</span>
       <button id="follow" title="Keep the playhead in view while playing (F). Scrolling away turns it off">FOLLOW</button>
+      <span class="seg"
+        ><button id="cutl" title="The track starts at the playhead, what is before it is cut (I)">[ CUT</button
+        ><button id="cutr" title="The track ends at the playhead, what is after it is cut (O)">CUT ]</button></span
+      >
       <span class="dm" id="mixinfo"></span>
       <span id="pos"></span><span id="trx"></span><span id="msg"></span>
       <span class="sp"></span>
@@ -74,7 +78,8 @@
           ><button id="reload" title="Read the music folder and Traktor again">↻</button><span class="sp"></span
           ><span class="hint"
             ><kbd>↑</kbd><kbd>↓</kbd> <kbd>P</kbd> listen &nbsp; <kbd>ENTER</kbd> or drag: add &nbsp; <kbd>SPACE</kbd> play &nbsp;
-            <kbd>⌘Z</kbd> undo &nbsp; <kbd>⌘</kbd> + scroll zoom &nbsp; <kbd>SHIFT</kbd> + drag: 32s</span
+            <kbd>I</kbd> <kbd>O</kbd> cut start / end &nbsp; <kbd>⌘Z</kbd> undo &nbsp; <kbd>⌘</kbd> + scroll zoom &nbsp; <kbd>SHIFT</kbd> +
+            drag: 32s</span
           >
         </div>
         <div class="rw" id="cols"></div>

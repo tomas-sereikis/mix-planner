@@ -132,8 +132,42 @@ kbd {
   background: #0c0c0c;
   border-bottom: 1px solid #000;
 }
-#bar .sp {
+/* Nothing may push the master tempo out of the window: only messages give way */
+#bar > * {
+  flex: none;
+}
+#bar > .sp {
   flex: 1;
+}
+#bar > #msg {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+@media (max-width: 1640px) {
+  .pp .tr,
+  #bar .rd .lbl,
+  #bar .rd .dm {
+    display: none;
+  }
+}
+@media (max-width: 1460px) {
+  #bar {
+    gap: 6px;
+    padding: 0 8px;
+  }
+  #bar button {
+    padding-left: 6px;
+    padding-right: 6px;
+  }
+  #mixinfo,
+  #trx .lbl {
+    display: none;
+  }
+  #mixbtn {
+    max-width: 110px;
+  }
 }
 #time {
   font:

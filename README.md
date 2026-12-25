@@ -9,7 +9,8 @@ It only reads the music and Traktor's collection; it never writes to them.
 
 - **Find:** the list shows what fits after the last track. `P` or a click on the cover listens to a track without adding it, the arrow keys flip through.
 - **Add:** drag a track onto the timeline, between any two others, or press `Enter`.
-- **Arrange:** drag a track to change the overlap, its edges to trim, the white line to move the bass swap. All of it snaps to 4 beats, with `Shift` to the 32s.
+- **Arrange:** drag a track to change the overlap, its edges to cut its start or end, the white line to move the bass swap. All of it snaps to 4 beats, with `Shift` to the 32s.
+- **Cut:** `I` makes the track under the playhead start there, `O` makes it end there; the 32s of the transition stay together.
 - **Listen:** double click anywhere on the timeline, or `Space`. `FOLLOW` (`F`) keeps the playhead in view. Tracks play at the master tempo in their own key (key lock).
 - **32 grid:** worked out from the whole track. `32?` in yellow means the analysis is unsure: `◀ ▶` moves it by a bar, with `Shift` by a beat, and the correction is kept.
 - Mixes save themselves. `⌘Z` undoes.

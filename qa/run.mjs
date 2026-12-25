@@ -187,6 +187,54 @@ try {
     ((t.clips[1].in - s.clips[1].in) / bar).toFixed(2),
   );
   await page.keyboard.press('Meta+z');
+  // The edge follows the pointer and the sound under it stays where it was
+  const l0 = await box('.clip[data-j="1"] .tm.l');
+  await page.mouse.move(l0.x + 4, l0.y + 40);
+  await page.mouse.down();
+  await page.mouse.move(l0.x + 4 + 16 * bar * px, l0.y + 40, { steps: 5 });
+  const l1 = await box('.clip[data-j="1"] .tm.l');
+  await page.screenshot({ path: join(shots, '5-cut.png') });
+  await page.mouse.up();
+  check('the cut edge follows the pointer', Math.abs(l1.x - l0.x - 16 * bar * px) < 3, (l1.x - l0.x - 16 * bar * px).toFixed(1));
+  const l2 = await box('.clip[data-j="1"] .tm.l');
+  check('and stays there', Math.abs(l2.x - l1.x) < 3, (l2.x - l1.x).toFixed(1));
+  await page.keyboard.press('Meta+z');
+  const cutAt = f =>
+    ev(f => ((mixPlanner.head = mixPlanner.mix.clips[1].s + f * (mixPlanner.mix.clips[1].e - mixPlanner.mix.clips[1].s)), 0), f);
+  await cutAt(0.4);
+  await page.keyboard.press('i');
+  t = await S();
+  check(
+    'I cuts the start',
+    t.clips[1].in > s.clips[1].in + 30 && t.clips[1].off === 0 && Math.abs(t.head - t.clips[1].s) < 0.01,
+    t.clips[1],
+  );
+  await cutAt(0.7);
+  await page.click('#cutr');
+  t = await S();
+  check(
+    'CUT ] cuts the end',
+    t.clips[1].out < s.clips[1].out - 20 && t.clips.every(c => c.off === 0),
+    t.clips.map(c => c.off),
+  );
+  check('never three tracks at once', t.clips[2].s >= t.clips[0].e - 1e-6 && t.clips[2].ov > 0, [t.clips[0].e, t.clips[2].s]);
+  await cutAt(0.1);
+  await ev(() => mixPlanner.tl.playhead());
+  for (const width of [1660, 1512, 1465, 1400, 1180]) {
+    await page.setViewportSize({ width, height: 900 });
+    await wait(150);
+    const over = await ev(() => {
+      const el = document.getElementById('bar');
+      return [document.querySelectorAll('.pp').length, el.scrollWidth - el.clientWidth];
+    });
+    check(`the bar fits ${width} px with two tracks playing`, over[0] === 2 && over[1] <= 0, over);
+    await page.screenshot({ path: join(shots, `6-cut-${width}.png`) });
+  }
+  await page.setViewportSize({ width: 1512, height: 900 });
+  await page.keyboard.press('Meta+z');
+  await page.keyboard.press('Meta+z');
+  t = await S();
+  check('cuts can be undone', Math.abs(t.clips[1].in - s.clips[1].in) < 1e-6 && Math.abs(t.clips[1].out - s.clips[1].out) < 1e-6);
   const sw = await box('.sw[data-j="1"] i');
   await drag(mid(sw), bar * px);
   t = await S();

@@ -93,13 +93,40 @@
   position: absolute;
   top: 0;
   bottom: 0;
-  width: 9px;
+  width: 12px;
   cursor: ew-resize;
-  z-index: 3;
+  z-index: 5;
+}
+/* Grip */
+.clip .tm::before {
+  content: '';
+  position: absolute;
+  top: calc(50% - 3px);
+  left: 2px;
+  width: 2px;
+  height: 26px;
+  border: 1px solid #ddd;
+  border-width: 0 1px;
+}
+.clip .tm span {
+  position: absolute;
+  bottom: 3px;
+  padding: 1px 5px;
+  background: #000c;
+  color: #ccc;
+  font-size: 11px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.clip .tm.l span {
+  left: 6px;
+}
+.clip .tm.r span {
+  right: 6px;
 }
 .clip .tm:hover,
 .clip .tm.on {
-  background: rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.3);
 }
 .clip .tm.l {
   left: 0;
@@ -217,7 +244,7 @@
   color: var(--c);
 }
 .pp .tr {
-  width: 44px;
+  width: 28px;
   height: 8px;
   background: #222;
   position: relative;

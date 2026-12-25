@@ -78,6 +78,63 @@ test('trimming snaps to 4 beats, keeps 32 beats at least and never passes the en
   assert.ok(c.outP <= c.t.len + 0.021);
   assert.ok(c.trimmed);
 });
+test('cutting at the playhead takes the right track, stays within 2 beats and keeps the 32s together', () => {
+  for (let k = 0; k < 40; k++) {
+    const m = mixOf(150, 146, 154),
+      x = m.clips[1].s + m.len(m.clips[1]) + 3 + k * 0.4, // the second track alone
+      there = m.clips[1].inP + (x - m.clips[1].s) * m.rate(m.clips[1].t);
+    const left = k % 2 === 0;
+    assert.equal(m.cut(left, x), 1);
+    assert.ok(Math.abs((left ? m.clips[1].inP : m.clips[1].outP) - there) <= 2.01 * (60 / 146));
+    for (const j of [1, 2]) assert.ok(m.clips[j].ov > 0 && m.off32(j) === 0, `cut ${k}, transition ${j}: off ${m.off32(j)}`);
+  }
+});
+test('in a transition the start is cut from the incoming track and the end from the outgoing one', () => {
+  const x = m => m.clips[1].s + m.len(m.clips[1]) / 2;
+  let m = mixOf(150, 150);
+  assert.equal(m.cut(true, x(m)), 1);
+  m = mixOf(150, 150);
+  assert.equal(m.cut(false, x(m)), 0);
+});
+test('a track cut short shares its length between both transitions, on the 32', () => {
+  for (let k = 0; k < 24; k++) {
+    const m = mixOf(150, 146, 154),
+      c = m.clips[1];
+    m.cut(true, c.s + m.len(c) + 3 + k * 0.4);
+    m.cut(false, c.s + (56 + k / 2) * m.bar);
+    assert.ok(m.clips[2].s >= m.clips[0].e - 1e-6);
+    for (const j of [1, 2]) assert.ok(m.clips[j].ov >= 16 && m.off32(j) === 0, `${k}: ${m.clips[j].ov} bars, off ${m.off32(j)}`);
+  }
+});
+test('cuts keep the 32s together also in a track with a short phrase', () => {
+  for (let k = 0; k < 60; k++) {
+    const m = mixOf(150, 150, 150),
+      c = m.clips[1],
+      b = 0.4;
+    c.t.phrases = c.t.phrases.map((x, i) => (i > 7 ? x - 24 * b : x));
+    m.regrid(c.t);
+    m.settle(1, m.around(1));
+    const were = [1, 2].map(j => m.off32(j) === 0);
+    const j = m.cut(k % 2 === 0, c.s + (c.e - c.s) * (0.3 + (k % 20) * 0.02));
+    assert.ok(j >= 0); // 0: an end cut inside the first transition
+    [1, 2].forEach((q, i) => were[i] && assert.equal(m.off32(q), 0, `cut ${k}, transition ${q}`));
+  }
+});
+test('a cut that would leave less than 32 beats changes nothing', () => {
+  const m = mixOf(150),
+    was = JSON.stringify(m);
+  assert.equal(m.cut(false, 4), -1);
+  assert.equal(m.cut(true, m.total - 4), -1);
+  assert.equal(new Mix().cut(true, 0), -1);
+  assert.equal(JSON.stringify(m), was);
+});
+test('a transition moved off the 32 on purpose is left as it is by a cut', () => {
+  const m = mixOf(150, 150);
+  m.slide(1, m.clips[1].s + 1.6);
+  const ov = m.clips[1].ov;
+  m.cut(true, m.clips[1].e - 30);
+  assert.equal(m.clips[1].ov, Math.min(ov, Math.floor((m.clips[1].e - m.clips[1].s) / m.bar + 1e-6)));
+});
 test('changing the tempo keeps every transition in bars', () => {
   const m = mixOf(150, 146, 154),
     before = m.clips.map(c => c.s / m.bar);
