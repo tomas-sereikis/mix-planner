@@ -1,4 +1,5 @@
 //! Decoding. Analysis and playback use the same decoder, so a grid always lines up with what is heard.
+use signalsmith_stretch::Stretch;
 use std::fs::File;
 use std::path::Path;
 use symphonia::core::audio::SampleBuffer;
@@ -82,6 +83,27 @@ impl Pcm {
                 x[a] * (1.0 - f) + x.get(a + 1).copied().unwrap_or(0.0) * f
             })
             .collect()
+    }
+
+    /// Faster or slower with the pitch kept (key lock). What was at `t` seconds is then at `t / rate`.
+    pub fn at_tempo(self, rate: f64) -> Self {
+        if (rate - 1.0).abs() < 1e-6 {
+            return self;
+        }
+        // Chosen with `cargo run --example keylock`: the library's own preset puts bass notes up to half a semitone off
+        let ms = |n: usize| self.rate as usize * n / 1000;
+        let mut data = vec![0.0; (self.data.len() as f64 / 2.0 / rate).round() as usize * 2];
+        if Stretch::new(2, ms(200), ms(40)).exact(&self.data, &mut data) {
+            return Self { rate: self.rate, data };
+        }
+        // Too short to stretch
+        self
+    }
+
+    /// Stretching moves the peaks a little, so the player's copy is made quieter first instead of being clipped
+    pub fn quieter(mut self, gain: f32) -> Self {
+        self.data.iter_mut().for_each(|s| *s *= gain);
+        self
     }
 
     /// 16-bit WAV for the player

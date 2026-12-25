@@ -10,6 +10,8 @@ use std::sync::{Condvar, Mutex, RwLock};
 
 /// Raise when the analysis changes, so old cached results are not used
 const ANALYSIS: u32 = 1;
+/// Room for two tracks at once and for peaks that stretching raises
+const HEADROOM: f32 = 0.7;
 const WAVE_HOP: usize = 110; // 200 frames a second
 
 pub struct Reply {
@@ -75,10 +77,7 @@ impl Api {
         let result = match path {
             "/library" => self.library(),
             "/analysis" => self.track(get("f")).and_then(|t| self.analysis(&t)).map(|v| ok(&v)),
-            "/audio" => self.track(get("f")).and_then(|t| {
-                let _slot = self.heavy.take();
-                Ok(Reply { status: 200, mime: "audio/wav", body: audio::decode(Path::new(&t.file))?.wav(), cache: false })
-            }),
+            "/audio" => self.track(get("f")).and_then(|t| self.audio(&t, get("rate"))).map(|body| Reply { status: 200, mime: "audio/wav", body, cache: false }),
             "/cover" => self.track(get("f")).map(|t| self.cover(&t.file)),
             "/grid" => parsed().and_then(|v| self.set_grid(&v)).map(|v| ok(&v)),
             "/mixes" => Ok(ok(&Value::Array(self.mixes.list()))),
@@ -116,6 +115,13 @@ impl Api {
         let modified = Path::new(file).metadata().and_then(|m| m.modified()).ok();
         (file, modified, extra).hash(&mut h);
         self.cache.join(kind).join(format!("{:016x}", h.finish()))
+    }
+
+    /// The track at `rate` times its own tempo, in its own key
+    fn audio(&self, t: &library::Track, rate: &str) -> Result<Vec<u8>, String> {
+        let rate = if rate.is_empty() { 1.0 } else { rate.parse().ok().filter(|r| (0.2..=5.0).contains(r)).ok_or("Bad tempo")? };
+        let _slot = self.heavy.take();
+        Ok(audio::decode(Path::new(&t.file))?.quieter(HEADROOM).at_tempo(rate).wav())
     }
 
     fn cover(&self, file: &str) -> Reply {

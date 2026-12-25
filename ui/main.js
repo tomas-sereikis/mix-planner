@@ -24,8 +24,25 @@ const tl = (app.tl = new Timeline(app)),
   br = (app.br = new Browser(app));
 
 /* ---------- playback ---------- */
+let retune = 0,
+  warming = 0;
+// The tracks at the playhead and at the selected transition
+app.warm = () => {
+  clearTimeout(warming);
+  warming = setTimeout(() => {
+    const near = app.mix.clips.filter((m, j) => (m.s <= app.head + 0.5 && m.e > app.head) || j === app.sel - 1 || j === app.sel);
+    player.warm(
+      app.mix,
+      near.map(m => m.t),
+    );
+  }, 400);
+};
 function state() {
-  if (player.active) app.br?.listen.stop();
+  if (player.active) {
+    app.br?.listen.stop();
+    clearTimeout(retune);
+    retune = 0;
+  } else app.warm();
   $('play').textContent = player.loading ? '…' : player.playing ? '■' : '▶';
   $('play').classList.toggle('go', player.playing);
   if (player.playing) requestAnimationFrame(tick);
@@ -46,6 +63,7 @@ function seek(x, start) {
   app.head = Math.max(0, Math.min(app.mix.total, x));
   tl.playhead();
   if (player.active || start) player.play(app.mix, app.head);
+  else app.warm();
 }
 app.preview = j => {
   const x = Math.max(0, app.mix.clips[j].s - 4 * app.mix.bar);
@@ -96,13 +114,15 @@ const docs = documents(app);
 /* ---------- master tempo ---------- */
 function setMaster(v) {
   const was = app.mix.bpm,
-    re = player.active;
+    re = player.active || retune;
   player.stop();
   app.mix.tempo = v >= 60 && v <= 220 ? Math.round(v * 100) / 100 : null;
   app.mix.layout();
   app.head *= was / app.mix.bpm;
   app.changed();
-  if (re) player.play(app.mix, app.head);
+  // Several quick steps make one new start
+  clearTimeout(retune);
+  retune = re ? setTimeout(() => player.play(app.mix, app.head), 350) : 0;
 }
 $('mbpm').onchange = e => {
   const v = parseFloat(e.target.value.replace(',', '.'));

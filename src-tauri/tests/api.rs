@@ -145,6 +145,41 @@ fn audio_keeps_its_length_and_rate() {
 }
 
 #[test]
+fn another_tempo_keeps_the_key_and_the_place_of_every_kick() {
+    let h = Home::new();
+    // Bass at 55 Hz with a click on every beat of 140 BPM
+    let (rate, beat, w) = (44100u32, 60.0 / 140.0, std::f64::consts::TAU);
+    let tone = |t: f64| 0.3 * (w * 55.0 * t).sin() + if t % beat < 0.004 { 0.6 * (w * 3000.0 * t).sin() } else { 0.0 };
+    let data = (0..rate * 20).flat_map(|i| [tone(f64::from(i) / f64::from(rate)) as f32; 2]).collect();
+    let f = h.file("x.wav");
+    std::fs::write(&f, mix_planner::audio::Pcm { rate, data }.wav()).unwrap();
+    let api = h.api();
+    value(&api.handle("/library", "", b""));
+    for r in [0.95, 1.03] {
+        let body = api.handle("/audio", &format!("{}&rate={r}", q(&f)), b"").body;
+        let x: Vec<f64> = body[44..].as_chunks::<4>().0.iter().map(|b| f64::from(i16::from_le_bytes([b[0], b[1]])) / 32768.0).collect();
+        assert!((x.len() as f64 / f64::from(rate) - 20.0 / r).abs() < 0.001);
+        let sum = |hz: f64, a: usize, b: usize| {
+            let (s, c) = (a..b).fold((0.0, 0.0), |(s, c), i| {
+                let p = w * hz * i as f64 / f64::from(rate);
+                (s + x[i] * p.sin(), c + x[i] * p.cos())
+            });
+            s.hypot(c) / (b - a) as f64
+        };
+        let (a, b) = (4 * rate as usize, 14 * rate as usize);
+        assert!(sum(55.0, a, b) > 10.0 * sum(55.0 * r, a, b), "the bass moved at {r}");
+        for k in 10..30 {
+            let at = (f64::from(k) * beat / r * f64::from(rate)) as usize;
+            let loudest = (at - 4000..at + 4000).step_by(44).max_by(|&i, &j| sum(3000.0, i, i + 176).total_cmp(&sum(3000.0, j, j + 176))).unwrap();
+            assert!(loudest.abs_diff(at) < 220, "kick {k} at {r}: {} samples off", loudest as i64 - at as i64);
+        }
+    }
+    for bad in ["0", "x", "NaN", "1e9"] {
+        assert_eq!(api.handle("/audio", &format!("{}&rate={bad}", q(&f)), b"").status, 400, "{bad}");
+    }
+}
+
+#[test]
 fn files_outside_the_library_cannot_be_read() {
     let h = Home::new();
     h.track("x.wav", 44100);

@@ -10,7 +10,7 @@ It only reads the music and Traktor's collection; it never writes to them.
 - **Find:** the list shows what fits after the last track. `P` or a click on the cover listens to a track without adding it, the arrow keys flip through.
 - **Add:** drag a track onto the timeline, between any two others, or press `Enter`.
 - **Arrange:** drag a track to change the overlap, its edges to trim, the white line to move the bass swap. All of it snaps to 4 beats, with `Shift` to the 32s.
-- **Listen:** double click anywhere on the timeline, or `Space`. `FOLLOW` (`F`) keeps the playhead in view.
+- **Listen:** double click anywhere on the timeline, or `Space`. `FOLLOW` (`F`) keeps the playhead in view. Tracks play at the master tempo in their own key (key lock).
 - **32 grid:** worked out from the whole track. `32?` in yellow means the analysis is unsure: `◀ ▶` moves it by a bar, with `Shift` by a beat, and the correction is kept.
 - Mixes save themselves. `⌘Z` undoes.
 
@@ -35,6 +35,6 @@ pnpm qa           # drives the real UI in WebKit against ~/Music/MusicLibrary
 | `ui/player.js`                    | playback                                                    |
 | `ui/timeline.js`, `ui/browser.js` | the two halves of the window                                |
 
-`cargo run --example downbeat` (in `src-tauri`) measures the analysis against Traktor's own grids. No source file may pass 600 lines.
+`cargo run --example downbeat` (in `src-tauri`) measures the analysis against Traktor's own grids. No source file may pass 600 lines. `cargo run --release --example keylock` measures the key lock.
 
 Mixes are in `~/Library/Application Support/com.tomassereikis.mixplanner`. Another music folder: `{"music": "/path"}` in `settings.json` there.

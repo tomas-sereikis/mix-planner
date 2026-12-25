@@ -26,6 +26,7 @@ export function documents(app) {
     app.head = Math.min(app.head, app.mix.total);
     tl.draw();
     br.render();
+    app.warm();
     $('mixbtn').textContent = app.name + ' ▾';
   };
   function save() {

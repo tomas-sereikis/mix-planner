@@ -38,7 +38,7 @@ class Node {
     this.stopped = true;
   }
 }
-let ctx, sources, fetched;
+let ctx, sources, fetched, rates;
 class Context {
   currentTime = 0;
   destination = new Node();
@@ -70,7 +70,9 @@ globalThis.AudioContext = Context;
 globalThis.location = { protocol: 'mp:', port: '' };
 let broken = false;
 globalThis.fetch = url => {
-  fetched.push(decodeURIComponent(url.split('f=')[1]));
+  const q = new URL(url).searchParams;
+  fetched.push(q.get('f'));
+  rates.push(+q.get('rate'));
   return Promise.resolve(
     broken
       ? { ok: false, status: 400, text: () => Promise.resolve('gone') }
@@ -104,6 +106,7 @@ beforeEach(() => {
   mock.timers.enable({ apis: ['setInterval'] });
   sources = [];
   fetched = [];
+  rates = [];
   errors = [];
   broken = false;
   player = new Player({ onState() {}, onError: e => errors.push(e.message) });
@@ -135,7 +138,11 @@ test('the next track is loaded ahead and starts exactly on its place', async () 
   await advance(start - 30);
   assert.equal(sources.length, 2);
   assert.ok(Math.abs(sources[1].started[0] - (player.run.t0 + start)) < 1e-9);
-  assert.ok(Math.abs(sources[1].playbackRate.value - 150 / 146) < 1e-12);
+  const m = mix.clips[1];
+  assert.ok(Math.abs(rates[1] - 150 / 146) < 1e-12, 'asked for at the master tempo');
+  assert.equal(sources[1].playbackRate.value, 1, 'speeding up here would change the key');
+  assert.ok(Math.abs(sources[1].started[1] - (m.inP * 146) / 150) < 1e-9);
+  assert.ok(Math.abs(sources[1].started[2] - (m.e - m.s)) < 1e-9);
   assert.deepEqual(fetched, ['t0', 't1'], 'the third track is not loaded yet');
 });
 test('finished tracks leave the memory', async () => {
@@ -187,6 +194,22 @@ test('EQ curves are replaced, not piled up, when the transition changes while pl
       g = mix.gains(j, x + at - player.run.t0);
     assert.ok(Math.abs(values[0] - g[3]) < 1e-6);
   }
+});
+test('tracks made ready beforehand are not loaded again, and another tempo is loaded anew', async () => {
+  const mix = mixOf(150, 146);
+  player.warm(
+    mix,
+    mix.clips.map(m => m.t),
+  );
+  await settle();
+  assert.equal(sources.length, 0);
+  await player.play(mix, mix.clips[1].s + 1);
+  assert.equal(fetched.length, 2);
+  assert.equal(sources.length, 2);
+  mix.tempo = 148;
+  mix.layout();
+  await player.play(mix, mix.clips[1].s + 1);
+  assert.deepEqual(rates.slice(2), [148 / 150, 148 / 146]);
 });
 test('silence is really quiet and full is untouched', () => {
   assert.equal(dB(1), 0);

@@ -1,15 +1,15 @@
 // Sound: both tracks of a transition at the master tempo, EQ drawn as automation curves ahead of time,
 // so it stays right when the window is hidden. Only tracks near the playhead are held in memory.
+// The backend sends each track already at the master tempo with its key kept, so here everything plays at speed 1.
 import { bytes } from './api.js';
 
 const AHEAD = 45,
   STEP = 0.02;
 export const dB = v => (v >= 0.99 ? 0 : Math.max(-40, 40 * (v - 1)));
 
-export function chain(ctx, buffer, rate, out) {
+export function chain(ctx, buffer, out) {
   const src = ctx.createBufferSource();
   src.buffer = buffer;
-  src.playbackRate.value = rate;
   const f = (type, hz) => {
     const b = ctx.createBiquadFilter();
     b.type = type;
@@ -42,20 +42,20 @@ export function automate(mix, j, c, at, from) {
 }
 export function start(ctx, mix, j, { buffer, out, at, from }) {
   const m = mix.clips[j],
-    r = mix.rate(m.t),
-    c = chain(ctx, buffer, r, out);
-  c.src.start(at, m.inP + (from - m.s) * r, (m.e - from) * r);
+    c = chain(ctx, buffer, out);
+  c.src.start(at, m.inP / mix.rate(m.t) + from - m.s, m.e - from);
   automate(mix, j, c, at, from);
   return c;
 }
 export function master(ctx) {
-  const g = ctx.createGain(),
-    l = ctx.createDynamicsCompressor();
-  g.gain.value = 0.7;
+  const l = ctx.createDynamicsCompressor();
   Object.entries({ threshold: -2, knee: 0, ratio: 20, attack: 0.002, release: 0.1 }).forEach(([k, v]) => (l[k].value = v));
-  g.connect(l).connect(ctx.destination);
-  return g;
+  l.connect(ctx.destination);
+  return l;
 }
+
+// The same track at another tempo is another sound
+const key = (mix, t) => t.file + '@' + mix.rate(t);
 
 export class Player {
   ctx = null;
@@ -82,20 +82,33 @@ export class Player {
     return this.#bufs.size;
   }
 
-  buffer(t) {
-    if (!this.#bufs.has(t.file)) {
-      const p = bytes('/audio', { f: t.file }).then(b => this.ctx.decodeAudioData(b));
-      p.catch(() => this.#bufs.delete(t.file));
-      this.#bufs.set(t.file, p);
+  buffer(mix, t) {
+    const k = key(mix, t);
+    if (!this.#bufs.has(k)) {
+      const p = bytes('/audio', { f: t.file, rate: mix.rate(t) }).then(b => this.ctx.decodeAudioData(b));
+      p.catch(() => this.#bufs.delete(k));
+      this.#bufs.set(k, p);
     }
-    return this.#bufs.get(t.file);
+    return this.#bufs.get(k);
+  }
+  #open() {
+    if (this.ctx) return;
+    this.ctx = new AudioContext({ latencyHint: 'playback' });
+    this.out = master(this.ctx);
   }
   async wake() {
-    if (!this.ctx) {
-      this.ctx = new AudioContext({ latencyHint: 'playback' });
-      this.out = master(this.ctx);
-    }
+    this.#open();
     await this.ctx.resume();
+  }
+  // Keeping the key takes seconds a track, so what is likely to be played next is made ready beforehand
+  warm(mix, tracks) {
+    if (this.active) return;
+    this.#open();
+    this.#keep(new Set(tracks.map(t => key(mix, t))));
+    tracks.forEach(t => this.buffer(mix, t).catch(() => {})); // reported when it is really played
+  }
+  #keep(wanted) {
+    for (const k of this.#bufs.keys()) if (!wanted.has(k)) this.#bufs.delete(k);
   }
   async play(mix, from) {
     this.stop();
@@ -105,7 +118,7 @@ export class Player {
     try {
       await this.wake();
       const now = mix.clips.map((m, j) => j).filter(j => mix.clips[j].s <= from + 0.5 && mix.clips[j].e > from);
-      const bufs = await Promise.all(now.map(j => this.buffer(mix.clips[j].t)));
+      const bufs = await Promise.all(now.map(j => this.buffer(mix, mix.clips[j].t)));
       if (id !== this.#id) return;
       this.loading = false;
       this.run = { mix, from, t0: this.ctx.currentTime + 0.08, ch: new Map(), wait: new Set() };
@@ -138,10 +151,10 @@ export class Player {
     const wanted = new Set();
     r.mix.clips.forEach((m, j) => {
       if (m.e < x || m.s > x + AHEAD) return;
-      wanted.add(m.t.file);
+      wanted.add(key(r.mix, m.t));
       if (r.ch.has(j) || r.wait.has(j)) return;
       r.wait.add(j);
-      this.buffer(m.t)
+      this.buffer(r.mix, m.t)
         .then(b => {
           if (this.run === r) this.#launch(j, b);
         })
@@ -149,7 +162,7 @@ export class Player {
           if (this.run === r) this.onError(e);
         });
     });
-    for (const f of this.#bufs.keys()) if (!wanted.has(f)) this.#bufs.delete(f);
+    this.#keep(wanted);
   }
   // EQ or swap changed while playing: redraw the curves without interrupting the sound
   recurve() {

@@ -311,7 +311,7 @@ try {
       const m = mix.clips[j],
         dur = m.e - m.s,
         o = new OfflineAudioContext(1, Math.ceil(dur * sr), sr);
-      const buf = await o.decodeAudioData(await bytes('/audio', { f: m.t.file })),
+      const buf = await o.decodeAudioData(await bytes('/audio', { f: m.t.file, rate: mix.rate(m.t) })),
         from = m.s;
       const flat = Object.create(mix);
       flat.gains = () => [1, 1, 1, 1];
@@ -350,6 +350,18 @@ try {
     }
     return out;
   });
+  await ev(() => mixPlanner.seek(mixPlanner.mix.clips[1].s + 1));
+  await wait(6000);
+  const began = Date.now();
+  await ev(() => mixPlanner.toggle());
+  await playing();
+  check('a transition made ready starts at once (ms)', Date.now() - began < 700, String(Date.now() - began));
+  for (let i = 0; i < 3; i++) await page.click('#bp');
+  await playing();
+  check('tempo steps while playing go on playing', (await S()).bpm === 151.5 && (await S()).playing);
+  await page.keyboard.press(' ');
+  await page.fill('#mbpm', '');
+  await page.keyboard.press('Enter');
   check('kicks of every track on one beat (ms)', Math.max(...sync) - Math.min(...sync) <= 15, sync);
 
   // Grid correction survives, on the track
