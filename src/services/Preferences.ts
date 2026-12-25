@@ -1,0 +1,44 @@
+interface Values {
+  /** The mix that was open */
+  mix: string
+  follow: boolean
+  timelineHeight: number
+}
+const KEYS: Record<keyof Values, string> = { mix: 'mix', follow: 'follow', timelineHeight: 'th' }
+
+/** What the window remembers. Where storage is forbidden it just forgets */
+export class Preferences {
+  get mix(): string | null {
+    return this.#read('mix')
+  }
+  set mix(id: string) {
+    this.#write('mix', id)
+  }
+  get follow(): boolean {
+    return this.#read('follow') !== '0'
+  }
+  set follow(on: boolean) {
+    this.#write('follow', on ? '1' : '0')
+  }
+  get timelineHeight(): number {
+    return Number(this.#read('timelineHeight')) || 250
+  }
+  set timelineHeight(px: number) {
+    this.#write('timelineHeight', String(px))
+  }
+
+  #read(name: keyof Values): string | null {
+    try {
+      return localStorage.getItem(KEYS[name])
+    } catch {
+      return null
+    }
+  }
+  #write(name: keyof Values, value: string): void {
+    try {
+      localStorage.setItem(KEYS[name], value)
+    } catch {
+      /* private mode */
+    }
+  }
+}

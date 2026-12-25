@@ -1,0 +1,138 @@
+import type { PlayableTrack } from '#domain/Track'
+import { KickMeter } from '#e2e/KickMeter'
+import { expect, SET, test } from '#e2e/test'
+
+test('playing from anywhere, the preview and FOLLOW', async ({ page, planner }) => {
+  await planner.arrange(...SET.slice(0, 3))
+  await page.click('#zf')
+  const ruler = await planner.box('#ruler')
+  await page.mouse.click(ruler.x + 400, ruler.y + 10)
+  expect(await planner.state()).toMatchObject({ playing: false })
+  await page.waitForTimeout(400)
+  await page.mouse.dblclick(ruler.x + 500, ruler.y + 10)
+  await planner.playing()
+  const from = (await planner.state()).head
+  await page.waitForTimeout(1000)
+  const later = (await planner.state()).head
+  expect(later - from).toBeGreaterThan(0.8)
+  expect(later - from).toBeLessThan(1.3)
+
+  const { x, y } = await planner.box(planner.clip(0))
+  await page.mouse.click(x + 100, y + 60)
+  await planner.playing()
+  expect((await planner.state()).head).toBeLessThan(from)
+  await page.keyboard.press(' ')
+  expect((await planner.state()).playing).toBe(false)
+
+  await page.click('#hear')
+  await planner.playing()
+  const inView = () =>
+    page.evaluate(() => {
+      const { timeline, playback } = mixPlanner
+      const at = timeline.xOf(playback.head) - timeline.element.scrollLeft
+      return at >= 0 && at <= timeline.element.clientWidth
+    })
+  const scrolled = () => page.evaluate(() => mixPlanner.timeline.element.scrollLeft)
+  await page.evaluate(() => mixPlanner.timeline.zoom(12))
+  await page.waitForTimeout(1000)
+  expect(await inView()).toBe(true)
+  await page.mouse.move(700, 150)
+  await page.mouse.wheel(1800, 0)
+  await page.waitForTimeout(300)
+  const away = await scrolled()
+  await page.waitForTimeout(1000)
+  expect(await scrolled(), 'not pulled back').toBe(away)
+  expect(await planner.state()).toMatchObject({ follow: false, playing: true })
+  await page.click('#follow')
+  await page.waitForTimeout(200)
+  expect(await inView()).toBe(true)
+  await page.click('[data-m="Cut"]')
+  expect((await planner.state()).playing, 'changing the mode keeps playing').toBe(true)
+})
+
+test('quick listening takes over from the mix and gives it back', async ({ page, planner }) => {
+  await planner.arrange(...SET.slice(0, 2))
+  await page.keyboard.press(' ')
+  await planner.playing()
+  await page.locator('#rows .cv').nth(1).click()
+  await planner.listening()
+  expect((await planner.state()).playing).toBe(false)
+  await page.keyboard.press('ArrowDown')
+  await page.waitForFunction(() => mixPlanner.browser.current === 2 && mixPlanner.audition.playing)
+  await page.keyboard.press(' ')
+  await planner.playing()
+  expect((await planner.state()).listening).toBe(false)
+})
+
+test('master tempo', async ({ page, planner }) => {
+  await planner.arrange(...SET.slice(0, 2))
+  await planner.setTempo('145')
+  expect(await planner.state()).toMatchObject({ bpm: 145, clips: [{}, { overlap: 32 }] })
+  await page.click('#bp')
+  expect((await planner.state()).bpm).toBe(145.5)
+  await planner.setTempo('')
+  expect((await planner.state()).bpm).toBeCloseTo(150, 2)
+
+  await page.keyboard.press(' ')
+  await planner.playing()
+  for (let i = 0; i < 3; i++) await page.click('#bp')
+  await planner.playing()
+  expect((await planner.state()).bpm).toBeCloseTo(151.5, 2)
+})
+
+test('kicks of tracks with other tempos fall on one beat, and a transition made ready starts at once', async ({
+  page,
+  planner,
+}) => {
+  await planner.arrange(...SET)
+  await page.evaluate(() => {
+    const good =
+      (bpm: number) => (t: { bpm: number | null; grid: number | null; folder: string; file: string; len: number }) =>
+        Math.round(t.bpm ?? 0) === bpm &&
+        (t.grid ?? 0) > 0.02 &&
+        t.folder !== 'OldLibrary' &&
+        t.file.endsWith('.flac') &&
+        t.len > 150
+    for (const bpm of [146, 154]) {
+      const track = mixPlanner.library.tracks.find(good(bpm))
+      if (track) mixPlanner.add(track)
+    }
+  })
+  await planner.analysed()
+  const { clips } = await planner.state()
+  expect(clips).toHaveLength(6)
+  const late = await new KickMeter(page).measure()
+  expect(Math.max(...late) - Math.min(...late), `ms: ${late}`).toBeLessThanOrEqual(15)
+
+  await page.evaluate(() => mixPlanner.playback.seek(mixPlanner.mix.clips[1].start + 1))
+  await page.waitForTimeout(8000)
+  const began = Date.now()
+  await page.keyboard.press(' ')
+  await planner.playing()
+  expect(Date.now() - began).toBeLessThan(700)
+})
+
+test('a long set: quick to draw, few tracks in memory', async ({ page, planner }) => {
+  await page.evaluate(() => {
+    const { mix, library } = mixPlanner
+    const fits = (t: { bpm: number | null; key: string; folder: string }) =>
+      !!t.bpm && t.bpm > 135 && t.bpm < 150 && !!t.key && t.folder !== 'OldLibrary'
+    for (const track of library.tracks.filter(fits).slice(0, 20)) {
+      mix.add(track as PlayableTrack)
+      void mixPlanner.analyse(track)
+    }
+    mixPlanner.changed()
+    mixPlanner.timeline.fit()
+  })
+  await planner.analysed()
+  const cost = await page.evaluate(() => {
+    const began = performance.now()
+    for (let i = 0; i < 10; i++) mixPlanner.timeline.draw()
+    return (performance.now() - began) / 10
+  })
+  expect(cost).toBeLessThan(40)
+  await page.evaluate(() => mixPlanner.playback.seek(mixPlanner.mix.clips[9].start + 5, true))
+  await planner.playing()
+  await page.waitForTimeout(1500)
+  expect(await page.evaluate(() => mixPlanner.sounds.size)).toBeLessThanOrEqual(4)
+})

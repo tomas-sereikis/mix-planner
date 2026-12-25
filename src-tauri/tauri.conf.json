@@ -3,13 +3,19 @@
   "productName": "Mix Planner",
   "version": "0.1.0",
   "identifier": "com.tomassereikis.mixplanner",
-  "build": { "frontendDist": "../ui" },
+  "build": {
+    "beforeDevCommand": "pnpm vite",
+    "devUrl": "http://localhost:1420",
+    "beforeBuildCommand": "pnpm run build:ui",
+    "frontendDist": "../dist"
+  },
   "app": {
     "windows": [
       { "title": "Mix Planner", "width": 1512, "height": 920, "minWidth": 1180, "minHeight": 620, "backgroundColor": "#131313", "theme": "Dark" }
     ],
     "security": {
       "csp": "default-src 'self'; connect-src 'self' mp: ipc: http://ipc.localhost; img-src 'self' mp:; style-src 'self' 'unsafe-inline'",
+      "devCsp": null,
       "dangerousDisableAssetCspModification": ["style-src"]
     }
   },

@@ -1,0 +1,59 @@
+import { KeyRelation } from '#domain/keys'
+import type { Match, SortBy } from '#domain/TrackSearch'
+import type { Api } from '#services/Api'
+import { escapeHtml } from '#ui/dom'
+
+interface Column {
+  label: string
+  sort?: SortBy
+  right?: boolean
+}
+const COLUMNS: readonly Column[] = [
+  { label: '#' },
+  { label: '' },
+  { label: 'Title', sort: 'title' },
+  { label: 'BPM', sort: 'bpm', right: true },
+  { label: 'Key', sort: 'key' },
+  { label: 'Rating', sort: 'stars' },
+  { label: 'Plays', sort: 'plays', right: true },
+  { label: 'Year', sort: 'year', right: true },
+  { label: 'Added', sort: 'added' },
+  { label: 'Folder', sort: 'folder' },
+]
+const NOT_ANALYSED =
+  ' title="No BPM yet: analyse this track in Traktor, then press ↻. Until then you can only listen to it"'
+const NEW_FOR = 30 * 86_400
+
+const date = (seconds: number): string => (seconds ? new Date(seconds * 1000).toISOString().slice(0, 10) : '')
+
+/** One track of the list, and the headings above */
+export class TrackRow {
+  readonly #api: Api
+
+  constructor(api: Api) {
+    this.#api = api
+  }
+
+  html({ track, relation }: Match, index: number, current: boolean): string {
+    const { bpm, key, stars, plays, year, added, folder, title, artist } = track,
+      isNew = added > Date.now() / 1000 - NEW_FOR,
+      keyClass = relation <= KeyRelation.Neighbour ? 'g' : relation === KeyRelation.Boost ? 'y' : ''
+    return (
+      `<div class="rw ${current ? 'cur' : ''} ${bpm ? '' : 'off'}" data-i="${index}"${bpm ? '' : NOT_ANALYSED}><div class="dm num">${index + 1}</div>` +
+      `<div class="cv" title="Listen (P)"><img loading="lazy" decoding="async" draggable="false" alt="" src="${escapeHtml(this.#api.coverUrl(track))}"><i class="pb">▶</i></div>` +
+      `<div class="ta"><div class="t1">${escapeHtml(title)}${isNew ? '<span class="new">NEW</span>' : ''}</div><div class="t2">${escapeHtml(artist)}</div></div>` +
+      `<div class="r num">${bpm ? bpm.toFixed(1) : 'NO BPM'}</div><div class="kc ${keyClass}">${escapeHtml(key || '—')}</div>` +
+      `<div class="st">${'★'.repeat(stars)}<i>${'★'.repeat(5 - stars)}</i></div><div class="r num dm">${plays || ''}</div>` +
+      `<div class="r num dm">${year ?? ''}</div><div class="num dm">${date(added)}</div><div class="dm">${escapeHtml(folder)}</div></div>`
+    )
+  }
+  static headings(sorted: SortBy): string {
+    const link = (label: string, sort: SortBy): string =>
+      `<span class="${sorted === sort ? 's' : ''}" data-k="${sort}">${label}${sorted === sort ? ' ▾' : ''}</span>`
+    return COLUMNS.map(({ label, sort, right }) => {
+      if (sort === 'title')
+        return `<div style="margin-left:12px">${link('Title', 'title')} &nbsp;/&nbsp; ${link('Artist', 'artist')}</div>`
+      return `<div class="${right ? 'r' : ''}">${sort ? link(label, sort) : label}</div>`
+    }).join('')
+  }
+}

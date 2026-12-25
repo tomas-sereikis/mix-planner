@@ -1,0 +1,127 @@
+import type { App } from '#app/App'
+import { type KeyMode, KeyRelation, parseKey, relate } from '#domain/keys'
+import type { Track } from '#domain/Track'
+import type { TrackCriteria } from '#domain/TrackSearch'
+import { Dropdown } from '#ui/Dropdown'
+import { byId, targetOf } from '#ui/dom'
+
+const DAY = 86_400
+const TOLERANCES = [3, 6, 10]
+const KEY_CLASS: Record<KeyRelation, string> = {
+  [KeyRelation.Same]: 'c',
+  [KeyRelation.Neighbour]: 'n',
+  [KeyRelation.Boost]: 'e',
+  [KeyRelation.Clash]: '',
+}
+
+/** The panel beside the list: key, tempo, year, date added, folder; and the search box above it */
+export class LibraryFilters {
+  readonly #app: App
+  readonly #onChange: () => void
+  readonly #search = byId<HTMLInputElement>('q')
+  readonly #anyKey = byId('allk')
+  readonly #keys = byId('keys')
+  readonly #tempoRange = byId('bpmv')
+  readonly #tolerances = byId('tol')
+  readonly #year = this.#dropdown('yr')
+  readonly #added = this.#dropdown('ad')
+  readonly #folder = this.#dropdown('st')
+  /** Every key and tempo */
+  #all = true
+  #keyNumber = 1
+  #keyMode: KeyMode = 'm'
+  /** Tempo to match; stays when the mix is emptied */
+  #bpm = 128
+  /** ± % */
+  #tolerance = 6
+
+  constructor(app: App, onChange: () => void) {
+    this.#app = app
+    this.#onChange = onChange
+    this.#search.oninput = onChange
+    this.#anyKey.onclick = () => this.#set(() => (this.#all = !this.#all), this.#all)
+    this.#keys.onclick = (e) => {
+      const key = targetOf(e, '[data-k]')?.dataset.k
+      if (key) this.#set(() => ([this.#keyNumber, this.#keyMode] = parseKey(key)))
+    }
+    this.#tolerances.onclick = (e) => {
+      const percent = targetOf(e, '[data-t]')?.dataset.t
+      if (percent) this.#set(() => (this.#tolerance = Number(percent)))
+    }
+  }
+
+  get criteria(): TrackCriteria {
+    const days = Number(this.#added.value)
+    return {
+      key: this.#all ? null : this.#key,
+      bpm: this.#bpm,
+      tolerance: this.#all ? null : this.#tolerance,
+      text: this.#search.value,
+      year: Number(this.#year.value),
+      since: days ? Date.now() / 1000 - days * DAY : 0,
+      folder: this.#folder.value,
+      used: new Set(this.#app.mix.clips.map((c) => c.track)),
+    }
+  }
+  /** Points at what fits after the last track of the mix */
+  match(track: Track | undefined): void {
+    this.#all = !track
+    if (track?.key) [this.#keyNumber, this.#keyMode] = parseKey(track.key)
+    if (track?.bpm) this.#bpm = track.bpm
+  }
+  stepKey(by: number): void {
+    this.#set(() => (this.#keyNumber = ((this.#keyNumber + by + 11) % 12) + 1))
+  }
+  toggleKeyMode(): void {
+    this.#set(() => (this.#keyMode = this.#keyMode === 'm' ? 'd' : 'm'))
+  }
+  clearSearch(): void {
+    this.#search.value = ''
+    this.#onChange()
+  }
+  /** The library was read: offers its folders, and years counted from this one */
+  setTracks(tracks: readonly Track[]): void {
+    const now = new Date().getFullYear(),
+      folders = [...new Set(tracks.map((t) => t.folder))].filter(Boolean).sort()
+    this.#year.setOptions([
+      { value: '0', label: 'All' },
+      { value: `${now}`, label: `${now}` },
+      { value: `${now - 1}`, label: `${now - 1} and newer` },
+      { value: `${now - 5}`, label: `${now - 5} and newer` },
+      { value: '-2010', label: 'Classics, up to 2010' },
+    ])
+    this.#folder.setOptions([{ value: '', label: 'All' }, ...folders.map((f) => ({ value: f, label: f }))])
+  }
+
+  render(): void {
+    const around = (percent: number): number => Math.round(this.#bpm * (1 + percent / 100))
+    this.#anyKey.classList.toggle('on', this.#all)
+    this.#keys.innerHTML = ['m', 'd']
+      .flatMap((mode) => Array.from({ length: 12 }, (_, i) => this.#keyCell(`${i + 1}${mode}`)))
+      .join('')
+    this.#tempoRange.textContent = this.#all ? 'any' : `${around(-this.#tolerance)}–${around(this.#tolerance)}`
+    this.#tolerances.innerHTML = TOLERANCES.map(
+      (percent) =>
+        `<button style="flex:1" class="${!this.#all && percent === this.#tolerance ? 'on' : ''}" data-t="${percent}">±${percent}%</button>`
+    ).join('')
+  }
+
+  get #key(): string {
+    return `${this.#keyNumber}${this.#keyMode}`
+  }
+  #keyCell(key: string): string {
+    const relation = this.#all ? KeyRelation.Clash : relate(this.#key, key)
+    return `<div class="kb ${KEY_CLASS[relation]}" data-k="${key}">${key}</div>`
+  }
+  /** Choosing a key or tempo turns ALL off */
+  #set(change: () => void, all = false): void {
+    this.#all = all
+    change()
+    this.#onChange()
+  }
+  #dropdown(id: string): Dropdown {
+    const select = byId<HTMLSelectElement>(id)
+    select.onchange = () => this.#onChange()
+    return new Dropdown(select)
+  }
+}

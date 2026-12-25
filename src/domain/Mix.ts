@@ -1,0 +1,288 @@
+import { Clip } from '#domain/Clip'
+import { clamp, EPS, nearest } from '#domain/math'
+import type { SavedClip, SavedMix } from '#domain/SavedMix'
+import { isPlayable, type PlayableTrack, type Track } from '#domain/Track'
+import { blend, type Gains, isMode, SILENT } from '#domain/transitions'
+
+export type Edge = 'start' | 'end'
+interface Trim {
+  edge: Edge
+  /** Track second */
+  to: number
+  /** Snap to the nearest 32 instead of 4 beats */
+  coarse?: boolean
+}
+/** The shortest a track may be cut to, in bars */
+const SHORTEST = 8
+const DEFAULT_BPM = 128
+
+/** A transition as it was before an edit */
+interface TransitionState {
+  overlap: number
+  swap: number
+  on32: boolean
+}
+
+/** The mix itself, without any screen or sound: positions, snapping to the 32s, and EQ */
+export class Mix {
+  readonly clips: Clip[] = []
+  /** Master BPM; null: the first track's */
+  tempo: number | null = null
+
+  get bpm(): number {
+    return this.tempo ?? this.clips.at(0)?.track.bpm ?? DEFAULT_BPM
+  }
+  /** Seconds of a bar at the master tempo */
+  get bar(): number {
+    return 240 / this.bpm
+  }
+  get total(): number {
+    return this.clips.at(-1)?.end ?? 0
+  }
+  /** Track seconds per mix second: a slower track runs faster to reach the master tempo */
+  rate(track: PlayableTrack): number {
+    return this.bpm / track.bpm
+  }
+  overlapSeconds(clip: Clip): number {
+    return clip.overlap * this.bar
+  }
+  toTrack(clip: Clip, second: number): number {
+    return clip.in + (second - clip.start) * this.rate(clip.track)
+  }
+  toMix(clip: Clip, trackSecond: number): number {
+    return clip.start + (trackSecond - clip.in) / this.rate(clip.track)
+  }
+
+  /* ---------- order and positions ---------- */
+
+  /** Never more than two tracks at once: a track starts after the one before the last has ended */
+  layout(): this {
+    this.clips.forEach((clip, j) => {
+      const length = (clip.out - clip.in) / this.rate(clip.track)
+      if (j) {
+        const before = this.clips[j - 1],
+          room = Math.min(length, before.end - this.#earliest(j))
+        clip.overlap = clamp(clip.overlap, 0, Math.max(0, Math.floor(room / this.bar + 1e-6)))
+        clip.start = before.end - this.overlapSeconds(clip)
+      } else clip.start = 0
+      clip.end = clip.start + length
+    })
+    return this
+  }
+  #earliest(j: number): number {
+    return Math.max(this.clips[j - 1].start, j > 1 ? this.clips[j - 2].end : 0)
+  }
+  add(track: PlayableTrack, at = this.clips.length): Clip {
+    const clip = new Clip(track)
+    this.clips.splice(at, 0, clip)
+    this.layout()
+    return clip
+  }
+  remove(j: number): void {
+    this.clips.splice(j, 1)
+    this.layout()
+  }
+  /** Returns the clip's new index */
+  move(j: number, by: number): number {
+    const to = j + by
+    if (to < 0 || to >= this.clips.length) return j
+    this.clips.splice(to, 0, ...this.clips.splice(j, 1))
+    this.layout()
+    return to
+  }
+  /** A track's analysis arrived or its grid was moved: clips that were not cut by hand follow it */
+  regrid(track: Track): void {
+    for (const clip of this.clips) if (clip.track === track && !clip.trimmed) clip.useWhole()
+    this.layout()
+  }
+
+  /* ---------- transitions ---------- */
+
+  /** Puts the bass swap `x` seconds into the overlap, on the incoming track's nearest 4 beats, or 32 with `coarse` */
+  setSwap(j: number, x: number, coarse = false): void {
+    const clip = this.clips[j],
+      length = this.overlapSeconds(clip)
+    const inside = (step: number): number[] =>
+      clip.grid
+        .lines(step)
+        .map((line) => (line - clip.in) / this.rate(clip.track))
+        .filter((v) => v >= -0.01 && v <= length + 0.01)
+    let places = length ? inside(coarse ? 32 : 4) : []
+    if (length && !places.length) places = inside(4)
+    clip.swap = places.length ? clamp(nearest(places, x) / length, 0, 1) : 0.5
+  }
+  setOverlap(j: number, bars: number): void {
+    const clip = this.clips[j]
+    clip.overlap = bars
+    this.layout()
+    this.setSwap(j, this.overlapSeconds(clip) / 2)
+  }
+  /**
+   * Moves clip j to start at mix second `want`, on a bar of the clip before it; `coarse`: their 32s together.
+   * If it would then end first, the end of the clip before it is cut.
+   */
+  slide(j: number, want: number, coarse = false): void {
+    const clip = this.clips[j],
+      before = this.clips[j - 1],
+      swap = clip.swap * this.overlapSeconds(clip),
+      step = coarse ? 32 : 4,
+      own = clip.grid.lines(step).find((line) => line >= clip.in - EPS) ?? clip.in,
+      lead = (own - clip.in) / this.rate(clip.track),
+      earliest = this.#earliest(j)
+    const places = before.grid
+      .lines(step)
+      .map((line) => this.toMix(before, line) - lead)
+      .filter((v) => v >= earliest - 0.01 && v <= before.end + 0.01)
+    const start = places.length ? nearest(places, want) : Math.max(earliest, want)
+    this.#makeRoom(clip, before, start)
+    clip.overlap = Math.max(0, Math.round((before.end - start) / this.bar))
+    this.layout()
+    this.setSwap(j, Math.min(swap, this.overlapSeconds(clip)))
+  }
+  #makeRoom(clip: Clip, before: Clip, start: number): void {
+    const longest = Math.floor((clip.out - clip.in) / this.rate(clip.track) / this.bar + 1e-6) * this.bar,
+      excess = before.end - (start + longest)
+    if (excess <= EPS) return
+    before.out -= excess * this.rate(before.track)
+    before.end -= excess
+    before.trimmed = true
+  }
+  /** Beats by which clip j's 32 lines miss those of the clip before it, measured where the bass changes over. 0 = on the 32 */
+  offBy(j: number): number {
+    const clip = this.clips[j],
+      before = this.clips[j - 1],
+      swapAt = clip.start + clip.swap * this.overlapSeconds(clip),
+      line = nearest(clip.grid.phrases, this.toTrack(clip, swapAt))
+    return before.grid.position(this.toTrack(before, this.toMix(clip, line))).beat
+  }
+
+  /* ---------- cutting ---------- */
+
+  /** Moves one end of clip j */
+  trim(j: number, { edge, to, coarse = false }: Trim): void {
+    const clip = this.clips[j],
+      next = this.clips.at(j + 1),
+      shortest = SHORTEST * clip.grid.bar,
+      swap = clip.swap * this.overlapSeconds(clip),
+      nextSwap = next ? next.swap * this.overlapSeconds(next) : 0,
+      line = nearest(clip.grid.lines(coarse ? 32 : 4), to)
+    if (edge === 'start') clip.in = clamp(line, 0, Math.max(0, clip.out - shortest))
+    else {
+      clip.out = Math.max(clip.in + shortest, line)
+      while (clip.out > clip.track.len + EPS) clip.out -= clip.grid.bar
+    }
+    clip.trimmed = true
+    this.layout()
+    if (j) this.setSwap(j, swap)
+    if (next) this.setSwap(j + 1, nextSwap)
+  }
+  /**
+   * Cuts the track that plays at `second` so that it starts or ends there. In a transition the start is the incoming
+   * track's and the end the outgoing one's. Returns the clip's index, or -1 when too little of it would be left.
+   */
+  cut(edge: Edge, second: number): number {
+    const playing = this.clips.filter((c) => c.start <= second + EPS && c.end > second + EPS),
+      clip = edge === 'start' ? playing.at(-1) : playing.at(0)
+    if (!clip) return -1
+    const at = nearest(clip.grid.lines(4), this.toTrack(clip, second)),
+      left = edge === 'start' ? clip.out - at : at - clip.in
+    if (left < SHORTEST * clip.grid.bar - EPS) return -1
+    const j = this.clips.indexOf(clip),
+      before = this.transitionsOf(j)
+    this.trim(j, { edge, to: at })
+    this.settle(j, before)
+    return j
+  }
+  /** The transitions into and out of clip j, to be put right by settle() after its ends were cut */
+  transitionsOf(j: number): [TransitionState, TransitionState] {
+    const state = (k: number): TransitionState => {
+      const clip = k ? this.clips.at(k) : undefined
+      return { overlap: clip?.overlap ?? 0, swap: clip?.swap ?? 0.5, on32: !!clip?.overlap && this.offBy(k) === 0 }
+    }
+    return [state(j), state(j + 1)]
+  }
+  /**
+   * Both transitions keep their length if the track is still long enough for them, otherwise they share it.
+   * A cut may fall between two 32 lines: the overlap then changes a little, so the tracks stay on the 32.
+   */
+  settle(j: number, [into, outOf]: [TransitionState, TransitionState]): void {
+    const clip = this.clips[j],
+      bars = clip.bars,
+      first = Math.min(into.overlap, Math.max(Math.floor(bars / 2), bars - outOf.overlap))
+    if (into.overlap) clip.overlap = first
+    if (outOf.overlap) this.clips[j + 1].overlap = Math.min(outOf.overlap, bars - first)
+    this.layout()
+    if (into.overlap) this.#align(j, into)
+    if (outOf.overlap) this.#align(j + 1, outOf)
+  }
+  /** Finds the nearest length that puts the 32s together where the bass changes over */
+  #align(j: number, { swap, on32 }: TransitionState): void {
+    const clip = this.clips[j],
+      wanted = clip.overlap
+    const fits = (bars: number): boolean => {
+      clip.overlap = bars
+      this.layout()
+      this.setSwap(j, swap * this.overlapSeconds(clip))
+      return clip.overlap === bars && this.offBy(j) === 0
+    }
+    if (fits(wanted) || !on32) return
+    for (let d = 1; d <= 16; d++)
+      for (const bars of [wanted + d, wanted - d]) if (bars >= Math.min(wanted, 4) && fits(bars)) return
+    fits(wanted)
+  }
+
+  /* ---------- sound ---------- */
+
+  /** EQ and volume of clip j at a mix second */
+  gains(j: number, second: number): Gains {
+    const clip = this.clips[j],
+      next = this.clips.at(j + 1)
+    if (!clip.covers(second)) return SILENT
+    let gains: Gains = [1, 1, 1, 1]
+    if (j && clip.overlap && second < clip.start + this.overlapSeconds(clip))
+      gains = blend(clip.mode, (second - clip.start) / this.overlapSeconds(clip), clip.swap).incoming
+    if (next?.overlap && second > next.start) {
+      const out = blend(next.mode, Math.min(1, (second - next.start) / this.overlapSeconds(next)), next.swap).leaving
+      gains = [gains[0] * out[0], gains[1] * out[1], gains[2] * out[2], gains[3] * out[3]]
+    }
+    return gains
+  }
+
+  /* ---------- files ---------- */
+
+  toJSON(): SavedMix {
+    return {
+      tempo: this.tempo,
+      clips: this.clips.map((c) => ({
+        file: c.track.file,
+        title: c.track.title,
+        artist: c.track.artist,
+        inP: c.in,
+        outP: c.out,
+        ov: c.overlap,
+        mode: c.mode,
+        swap: c.swap,
+        trimmed: c.trimmed,
+      })),
+    }
+  }
+  /** Clips whose file is gone are left out and returned */
+  static load(saved: SavedMix, find: (file: string) => Track | undefined): { mix: Mix; missing: SavedClip[] } {
+    const mix = new Mix(),
+      missing: SavedClip[] = []
+    mix.tempo = saved.tempo ?? null
+    for (const s of saved.clips) {
+      const track = find(s.file)
+      if (!isPlayable(track)) {
+        missing.push(s)
+        continue
+      }
+      const clip = new Clip(track)
+      Object.assign(clip, { overlap: s.ov, mode: isMode(s.mode) ? s.mode : 'Bass', swap: s.swap, trimmed: !!s.trimmed })
+      if (clip.trimmed) Object.assign(clip, { in: s.inP, out: s.outP })
+      mix.clips.push(clip)
+    }
+    mix.layout()
+    return { mix, missing }
+  }
+}

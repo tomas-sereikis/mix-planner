@@ -1,0 +1,341 @@
+/* timeline */
+#tl {
+  position: relative;
+  background: #0b0b0b;
+  overflow-x: auto;
+  overflow-y: hidden;
+  border-bottom: 1px solid #000;
+}
+#tlIn {
+  position: relative;
+  height: 100%;
+}
+#ruler {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 24px;
+  background: #161616;
+  border-bottom: 1px solid #000;
+  cursor: text;
+}
+#ruler span {
+  pointer-events: none;
+  position: absolute;
+  top: 5px;
+  font:
+    11px ui-monospace,
+    monospace;
+  color: #8a8a8a;
+  padding-left: 4px;
+  border-left: 1px solid #444;
+  height: 19px;
+}
+.lane {
+  position: absolute;
+  left: 0;
+  right: 0;
+  border-bottom: 1px solid #191919;
+}
+.lane b {
+  position: sticky;
+  left: 0;
+  display: inline-block;
+  margin: 4px;
+  font-size: 10px;
+  color: #555;
+  letter-spacing: 1px;
+}
+.clip {
+  position: absolute;
+  background: #121212;
+  border: 1px solid #3a3a3a;
+  border-radius: 3px;
+  overflow: hidden;
+  cursor: grab;
+}
+.clip.sel {
+  border-color: #888;
+}
+.clip.mv {
+  cursor: grabbing;
+  border-color: #fff;
+}
+.clip .hd {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 20px;
+  padding: 0 8px;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  z-index: 2;
+}
+.clip .hd b {
+  font-weight: 600;
+  color: #fff;
+}
+.clip .hd span {
+  color: #999;
+}
+.clip canvas {
+  position: absolute;
+  left: 0;
+  top: 20px;
+  height: calc(100% - 20px);
+}
+.clip .tm {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 12px;
+  cursor: ew-resize;
+  z-index: 5;
+}
+/* Grip */
+.clip .tm::before {
+  content: "";
+  position: absolute;
+  top: calc(50% - 3px);
+  left: 2px;
+  width: 2px;
+  height: 26px;
+  border: 1px solid #ddd;
+  border-width: 0 1px;
+}
+.clip .tm span {
+  position: absolute;
+  bottom: 3px;
+  padding: 1px 5px;
+  background: #000c;
+  color: #ccc;
+  font-size: 11px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.clip .tm.l span {
+  left: 6px;
+}
+.clip .tm.r span {
+  right: 6px;
+}
+.clip .tm:hover,
+.clip .tm.on {
+  background: rgba(255, 255, 255, 0.3);
+}
+.clip .tm.l {
+  left: 0;
+  border-left: 3px solid var(--c);
+}
+.clip .tm.r {
+  right: 0;
+  border-right: 3px solid var(--c);
+}
+.ov {
+  position: absolute;
+  background: rgba(255, 255, 255, 0.035);
+  border-left: 1px dashed #666;
+  border-right: 1px dashed #666;
+  cursor: pointer;
+}
+.ov.sel {
+  background: rgba(255, 154, 31, 0.08);
+  border-color: var(--B);
+}
+.ov .tag {
+  position: absolute;
+  left: 4px;
+  background: #0b0b0b;
+  border: 1px solid #444;
+  border-radius: 2px;
+  padding: 1px 6px;
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.ov.sel .tag {
+  border-color: var(--B);
+}
+/* On both sides of the transition; the bass swap is the ◆ inside it */
+.ov .tm-in,
+.ov .tm-out {
+  position: absolute;
+  padding: 1px 0;
+  font-size: 11px;
+  color: #999;
+  white-space: nowrap;
+}
+.ov .tm-in {
+  right: calc(100% + 7px);
+}
+.ov .tm-out {
+  left: calc(100% + 7px);
+}
+.ov .tm-in b,
+.ov .tm-out b {
+  color: #fff;
+}
+.ov.no-in .tm-in,
+.ov.no-out .tm-out {
+  display: none;
+}
+.sw {
+  position: absolute;
+  width: 0;
+  border-left: 2px solid #fff;
+  cursor: ew-resize;
+  z-index: 6;
+}
+.sw::before {
+  content: "";
+  position: absolute;
+  left: -8px;
+  width: 14px;
+  top: 0;
+  bottom: 0;
+}
+.sw i {
+  position: absolute;
+  top: 0;
+  left: -1px;
+  background: #fff;
+  color: #000;
+  font-weight: 700;
+  font-size: 9.5px;
+  line-height: 15px;
+  font-family: inherit;
+  padding: 0 5px;
+  white-space: nowrap;
+  font-style: normal;
+  letter-spacing: 0.5px;
+}
+#ph {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: #ff3b30;
+  z-index: 8;
+  pointer-events: none;
+}
+#ph::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: -5px;
+  border: 5px solid transparent;
+  border-top: 7px solid #ff3b30;
+}
+
+#split {
+  background: #0c0c0c;
+  border-top: 1px solid #000;
+  border-bottom: 1px solid #000;
+  cursor: ns-resize;
+  position: relative;
+}
+#split::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 1px;
+  width: 44px;
+  margin-left: -22px;
+  height: 3px;
+  border-radius: 2px;
+  background: #4a4a4a;
+}
+#split:hover::after {
+  background: #999;
+}
+#pos {
+  display: flex;
+  gap: 12px;
+}
+.pp {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+}
+.pp b {
+  color: var(--c);
+}
+.pp .tr {
+  width: 28px;
+  height: 8px;
+  background: #222;
+  position: relative;
+}
+.pp .tr i {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  background: var(--c);
+}
+.pp .n {
+  min-width: 38px;
+  color: #fff;
+  font-weight: 600;
+}
+
+/* Names shorten first; tempo and key stay */
+.clip .hd > * {
+  flex: none;
+}
+.clip .hd > b,
+.clip .hd > .by {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.clip .hd > .by {
+  flex-shrink: 4;
+}
+.clip .hd .weak {
+  color: var(--en);
+}
+/* Buttons appear under the pointer, above the swap line, at the visible end of the clip */
+.clip .ctl {
+  position: absolute;
+  top: 0;
+  right: 0;
+  height: 20px;
+  display: flex;
+  gap: 3px;
+  align-items: center;
+  padding: 0 12px 0 8px;
+  background: #2b2b2b;
+  color: #999;
+  font-size: 11px;
+  z-index: 7;
+  visibility: hidden;
+}
+.clip:hover .ctl {
+  visibility: visible;
+}
+.clip .ctl u {
+  text-decoration: none;
+  cursor: pointer;
+  color: #ddd;
+  min-width: 20px;
+  text-align: center;
+  line-height: 16px;
+  border-radius: 2px;
+  background: #3a3a3a;
+}
+.clip .ctl u:hover {
+  background: #555;
+  color: #fff;
+}
+.clip .ctl u.x:hover {
+  background: var(--no);
+}

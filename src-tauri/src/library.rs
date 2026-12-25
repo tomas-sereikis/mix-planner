@@ -6,6 +6,7 @@ use serde::Serialize;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
+use unicode_normalization::UnicodeNormalization;
 
 #[derive(Serialize, Clone, Debug, Default, PartialEq)]
 pub struct Track {
@@ -167,12 +168,42 @@ fn from_tags(path: &Path) -> Track {
     t
 }
 
+/// The same name however its accents and capitals are written
+fn file_name(path: &str) -> String {
+    path.rsplit('/').next().unwrap_or(path).nfc().collect::<String>().to_lowercase()
+}
+
+/// A file moved to another folder, where Traktor still knows it at the old place: the same name and length
+fn moved<'a>(names: &HashMap<String, Vec<&'a Track>>, file: &Track) -> Option<&'a Track> {
+    let same = names.get(&file_name(&file.file))?.iter().filter(|k| (k.len - file.len).abs() < 1.5);
+    same.copied().max_by_key(|k| (k.plays, k.stars, k.added))
+}
+
+/// What Traktor knows comes first, the file's own tags fill the gaps
+fn merge(known: &Track, tags: Track) -> Track {
+    let or = |a: &str, b: String| if a.trim().is_empty() { b } else { a.trim().to_string() };
+    Track {
+        title: or(&known.title, tags.title),
+        artist: or(&known.artist, tags.artist),
+        key: or(&known.key, tags.key),
+        bpm: known.bpm.or(tags.bpm),
+        year: known.year.or(tags.year),
+        len: if known.len > 0.0 { known.len } else { tags.len },
+        added: if known.added > 0 { known.added } else { tags.added },
+        ..known.clone()
+    }
+}
+
 pub fn scan(folder: &Path, collection: Option<&Path>) -> Result<Vec<Track>, String> {
     std::fs::read_dir(folder).map_err(|e| format!("Cannot read {}: {e}", folder.display()))?;
     let traktor = match collection {
         Some(p) => std::fs::read_to_string(p).map_err(|e| format!("Cannot read Traktor's collection: {e}")).and_then(|x| parse_collection(&x))?,
         None => HashMap::new(),
     };
+    let mut names: HashMap<String, Vec<&Track>> = HashMap::new();
+    for t in traktor.values().filter(|t| t.bpm.is_some()) {
+        names.entry(file_name(&t.file)).or_default().push(t);
+    }
     let files: Vec<PathBuf> = walkdir::WalkDir::new(folder)
         .into_iter()
         .filter_map(Result::ok)
@@ -184,22 +215,16 @@ pub fn scan(folder: &Path, collection: Option<&Path>) -> Result<Vec<Track>, Stri
         .map(|p| {
             let mut t = match traktor.get(p) {
                 Some(k) if k.bpm.is_some() && !k.key.is_empty() && !k.title.is_empty() && k.len > 0.0 => k.clone(),
-                Some(k) => {
+                Some(k) => merge(k, from_tags(p)),
+                None => {
                     let f = from_tags(p);
-                    let or = |a: &str, b: String| if a.is_empty() { b } else { a.to_string() };
-                    Track {
-                        title: or(&k.title, f.title),
-                        artist: or(&k.artist, f.artist),
-                        key: or(&k.key, f.key),
-                        bpm: k.bpm.or(f.bpm),
-                        year: k.year.or(f.year),
-                        len: if k.len > 0.0 { k.len } else { f.len },
-                        added: if k.added > 0 { k.added } else { f.added },
-                        ..k.clone()
+                    match moved(&names, &f) {
+                        Some(k) => merge(k, f),
+                        None => f,
                     }
                 }
-                None => from_tags(p),
             };
+            t.file = p.to_string_lossy().into();
             let rel = p.strip_prefix(folder).unwrap_or(p);
             t.folder = if rel.components().count() > 1 { rel.components().next().unwrap().as_os_str().to_string_lossy().into() } else { String::new() };
             t

@@ -81,6 +81,25 @@ fn library_joins_traktor_and_plain_files() {
 }
 
 #[test]
+fn a_track_moved_to_another_folder_is_still_known() {
+    let h = Home::new();
+    let old = h.track("Tiësto - Moved.wav", 44100);
+    h.traktor(&old, GRID);
+    // Moved, and its accents written the other way
+    let new = h.0.join("Music/MusicLibrary/Tie\u{308}sto - Moved.wav");
+    std::fs::rename(&old, &new).unwrap();
+    // The same name but other music
+    let other = h.file("Tiësto - Moved.wav");
+    std::fs::write(&other, mix_planner::audio::Pcm { rate: 44100, data: vec![0.1; 44100 * 20] }.wav()).unwrap();
+    let api = h.api();
+    let v = value(&api.handle("/library", "", b""));
+    let find = |p: &Path| v["tracks"].as_array().unwrap().iter().find(|t| t["file"] == *p.to_string_lossy()).unwrap().clone();
+    let t = find(&new);
+    assert_eq!((t["bpm"].as_f64(), t["stars"].as_u64(), t["grid"].as_f64()), (Some(140.0), Some(5), Some(0.2)));
+    assert_eq!(api.handle("/audio", &q(&new), b"").status, 200);
+}
+
+#[test]
 fn a_damaged_or_missing_collection_still_shows_the_music() {
     let h = Home::new();
     let f = h.track("A - B.wav", 44100);

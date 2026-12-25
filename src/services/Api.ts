@@ -1,0 +1,83 @@
+import type { MixDocumentFile } from '#domain/SavedMix'
+import type { Track } from '#domain/Track'
+
+export interface LibraryReply {
+  tracks: Track[]
+  /** What is wrong with Traktor's collection, if anything */
+  note: string | null
+  folder: string
+  selftest: boolean
+}
+export interface Analysis {
+  bpm: number
+  grid: number
+  phrases: number[]
+  confidence: number
+  len: number
+  /** Frames a second of the waveform */
+  fps: number
+  /** Low, mid and high, base64, a byte 0..99 per frame */
+  wave: [string, string, string]
+}
+export interface MixSummary {
+  id: string
+  name: string
+  tracks: number
+}
+type Query = Record<string, string | number>
+
+/** Everything asked from the Rust side */
+export class Api {
+  /** The app answers on its own mp:// scheme; the QA server answers the same paths under /api */
+  readonly #base = '__TAURI_INTERNALS__' in globalThis ? 'mp://localhost' : '/api'
+
+  library(): Promise<LibraryReply> {
+    return this.#json('/library')
+  }
+  analysis(track: Track): Promise<Analysis> {
+    return this.#json('/analysis', { f: track.file })
+  }
+  /** The whole track as a WAV at `rate` times its tempo, in its own key */
+  async audio(track: Track, rate = 1): Promise<ArrayBuffer> {
+    return (await this.#call('/audio', { f: track.file, rate })).arrayBuffer()
+  }
+  coverUrl(track: Track): string {
+    return this.#url('/cover', { f: track.file })
+  }
+  async saveGrid({ file, grid, phrases }: Track): Promise<void> {
+    await this.#call('/grid', {}, { file, grid, phrases })
+  }
+  mixes(): Promise<MixSummary[]> {
+    return this.#json('/mixes')
+  }
+  mix(id: string): Promise<MixDocumentFile> {
+    return this.#json('/mix', { id })
+  }
+  async saveMix(mix: MixDocumentFile): Promise<void> {
+    await this.#call('/mix/save', {}, mix)
+  }
+  async deleteMix(id: string): Promise<void> {
+    await this.#call('/mix/delete', { id }, null)
+  }
+  async reportSelfTest(report: object): Promise<void> {
+    await this.#call('/selftest', {}, report)
+  }
+
+  #url(path: string, query: Query): string {
+    // encodeURIComponent leaves ' as it is, which would end an attribute in the page
+    const encode = (v: string | number): string => encodeURIComponent(v).replace(/'/g, '%27')
+    const pairs = Object.entries(query).map(([k, v]) => `${k}=${encode(v)}`)
+    return `${this.#base}${path}?${pairs.join('&')}`
+  }
+  async #call(path: string, query: Query = {}, body?: object | null): Promise<Response> {
+    const reply = await fetch(
+      this.#url(path, query),
+      body === undefined ? {} : { method: 'POST', body: JSON.stringify(body) }
+    )
+    if (!reply.ok) throw new Error((await reply.text()) || `Error ${reply.status}`)
+    return reply
+  }
+  async #json<T>(path: string, query?: Query): Promise<T> {
+    return (await (await this.#call(path, query)).json()) as T
+  }
+}

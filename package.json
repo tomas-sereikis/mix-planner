@@ -5,23 +5,33 @@
   "scripts": {
     "app": "tauri dev",
     "build": "tauri build --bundles app",
-    "lint": "eslint . && prettier --check . && node scripts/check-size.mjs",
+    "build:ui": "vite build",
+    "typecheck": "tsc",
+    "lint": "biome check . && node tooling/check-size.ts",
     "lint:rust": "cd src-tauri && cargo fmt --check && cargo clippy --all-targets --features dev-server -- -D warnings",
-    "format": "prettier --write . && eslint --fix . && cd src-tauri && cargo fmt",
-    "test:ui": "node --test tests/*.test.js",
+    "format": "biome check --write . && cd src-tauri && cargo fmt",
+    "test:ui": "node --test \"tests/unit/*.test.ts\"",
     "test:rust": "cargo test --manifest-path src-tauri/Cargo.toml",
     "test": "pnpm run test:ui && pnpm run test:rust",
-    "check": "pnpm run lint && pnpm run lint:rust && pnpm run test",
-    "qa": "cargo build --manifest-path src-tauri/Cargo.toml --features dev-server --bin dev-server && node qa/run.mjs",
+    "check": "pnpm run typecheck && pnpm run lint && pnpm run build:ui && pnpm run lint:rust && pnpm run test",
+    "e2e": "vite build && cargo build --manifest-path src-tauri/Cargo.toml --features dev-server --bin dev-server && playwright test",
     "prepare": "git config core.hooksPath .githooks"
   },
   "devDependencies": {
-    "@eslint/js": "^10.0.1",
+    "@biomejs/biome": "2.6.12",
+    "@playwright/test": "^1.66.1",
     "@tauri-apps/cli": "^2.13.1",
-    "eslint": "^10.17.0",
-    "eslint-config-prettier": "^10.2.0",
-    "globals": "^17.15.1",
-    "playwright": "^1.66.1",
-    "prettier": "^3.10.3"
+    "@types/node": "^24.19.5",
+    "typescript": "6.0.3",
+    "vite": "8.4.6"
+  },
+  "imports": {
+    "#app/*": "./src/app/*.ts",
+    "#audio/*": "./src/audio/*.ts",
+    "#domain/*": "./src/domain/*.ts",
+    "#services/*": "./src/services/*.ts",
+    "#ui/*": "./src/ui/*.ts",
+    "#e2e/*": "./tests/e2e/support/*.ts",
+    "#unit/*": "./tests/unit/support/*.ts"
   }
 }

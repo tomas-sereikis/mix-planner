@@ -1,0 +1,173 @@
+import { expect, SET, test } from '#e2e/test'
+
+test.beforeEach(async ({ page, planner }) => {
+  await planner.arrange(...SET)
+  await page.click('#zf')
+})
+
+test('sliding, the bass swap and the transition buttons', async ({ page, planner }) => {
+  await page.evaluate(() => {
+    mixPlanner.timeline.zoom(2)
+    mixPlanner.timeline.reveal(mixPlanner.mix.clips[1].start)
+  })
+  const { clips, bar } = await planner.state()
+  const scale = await planner.scale()
+  const { x, y } = await planner.box(planner.clip(1))
+  const grip = { x: x + 200, y: y + 60 }
+  await planner.drag(grip, { by: bar * scale + 2 })
+  let now = await planner.state()
+  expect(now.clips[1].start - clips[1].start).toBeCloseTo(bar, 6)
+  expect(now.clips[1].off).toBe(4)
+  await planner.drag(grip, { by: 6 * bar * scale, keys: 'Shift' })
+  now = await planner.state()
+  expect(now.clips[1].start - clips[1].start).toBeCloseTo(8 * bar, 6)
+  expect(now.clips[1].off).toBe(0)
+  await page.keyboard.press('Meta+z')
+  await page.keyboard.press('Meta+z')
+  expect((await planner.state()).clips).toEqual(clips)
+
+  await planner.drag(await planner.middle('.sw[data-j="1"] i'), { by: bar * scale })
+  now = await planner.state()
+  expect((now.clips[1].swap - clips[1].swap) * clips[1].overlap).toBeCloseTo(1, 6)
+
+  await page.evaluate(() => {
+    mixPlanner.select(1)
+    mixPlanner.timeline.draw()
+  })
+  await page.click('[data-b="16"]')
+  await page.click('[data-m="Blend"]')
+  now = await planner.state()
+  expect([now.clips[1].overlap, now.clips[1].mode]).toEqual([16, 'Blend'])
+})
+
+test('cutting at the edges and at the playhead', async ({ page, planner }) => {
+  await page.evaluate(() => {
+    mixPlanner.timeline.zoom(2)
+    mixPlanner.timeline.reveal(mixPlanner.mix.clips[1].start)
+  })
+  const { clips, bar } = await planner.state()
+  const by = 16 * bar * (await planner.scale())
+  const edge = planner.clip(1).locator('.tm.l')
+  const taken = await planner.box(edge)
+  await page.mouse.move(taken.x + 4, taken.y + 40)
+  await page.mouse.down()
+  await page.mouse.move(taken.x + 4 + by, taken.y + 40, { steps: 5 })
+  const held = await planner.box(edge)
+  expect(Math.abs(held.x - taken.x - by), 'the edge follows the pointer').toBeLessThan(3)
+  await page.mouse.up()
+  expect(Math.abs((await planner.box(edge)).x - held.x), 'and stays there').toBeLessThan(3)
+  await page.keyboard.press('Meta+z')
+  expect((await planner.state()).clips).toEqual(clips)
+
+  await planner.headInto(1, 0.4)
+  await page.keyboard.press('i')
+  let now = await planner.state()
+  expect(now.clips[1].in).toBeGreaterThan(clips[1].in + 30)
+  expect(now.head).toBeCloseTo(now.clips[1].start, 2)
+  await planner.headInto(1, 0.7)
+  await page.click('#cutr')
+  now = await planner.state()
+  expect(now.clips[1].out).toBeLessThan(clips[1].out - 20)
+  expect(now.clips.map((c) => c.off)).toEqual([0, 0, 0, 0])
+  expect(now.clips[2].start, 'never three tracks at once').toBeGreaterThanOrEqual(now.clips[0].end - 1e-6)
+  expect(now.clips[2].overlap).toBeGreaterThan(0)
+  await page.keyboard.press('Meta+z')
+  await page.keyboard.press('Meta+z')
+  expect((await planner.state()).clips).toEqual(clips)
+})
+
+test('a track cut at its start can be moved far over the one before it', async ({ page, planner }) => {
+  await planner.headInto(1, 0.6)
+  await page.keyboard.press('i')
+  await page.click('#zf')
+  const { clips } = await planner.state()
+  const scale = await planner.scale()
+  await page.evaluate(() => mixPlanner.timeline.scrollTo(0))
+  const { x, y, width } = await planner.box(planner.clip(1))
+  const away = clips[1].start - 20
+  await planner.drag({ x: x + width / 2, y: y + 60 }, { by: -away * scale })
+  const now = await planner.state()
+  expect(Math.abs(now.clips[1].start - 20)).toBeLessThan(2)
+  expect(now.clips[0].out, 'the first track makes room').toBeLessThan(clips[0].out)
+  expect(now.clips[0].end).toBeLessThanOrEqual(now.clips[1].end + 1e-6)
+  await page.keyboard.press('Meta+z')
+  expect((await planner.state()).clips).toEqual(clips)
+})
+
+test('MIX IN and MIX OUT stand on both sides of a transition', async ({ page, planner }) => {
+  await page.evaluate(() => mixPlanner.timeline.zoom(2))
+  const { clips } = await planner.state()
+  const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`
+  const transition = page.locator('.ov[data-j="1"]')
+  await expect(transition.locator('.tm-in')).toHaveText(`MIX IN ${clock(clips[1].start)}`)
+  await expect(transition.locator('.tm-out')).toHaveText(`MIX OUT ${clock(clips[0].end)}`)
+  const [box, into, out] = [
+    await planner.box(transition),
+    await planner.box(transition.locator('.tm-in')),
+    await planner.box(transition.locator('.tm-out')),
+  ]
+  expect(into.x + into.width).toBeLessThanOrEqual(box.x)
+  expect(out.x).toBeGreaterThanOrEqual(box.x + box.width)
+  await page.screenshot({ path: 'test-results/transition.png' })
+})
+
+test('buttons on a clip', async ({ planner }) => {
+  const { titles, clips, bar } = await planner.state()
+  await planner.pressOnClip(1, '[data-n="1"]')
+  const moved = (await planner.state()).clips[1].in - clips[1].in
+  expect(Math.abs(((moved / bar) % 8) - 1)).toBeLessThan(0.05)
+  await planner.pressOnClip(1, '[data-mv="1"]')
+  expect((await planner.state()).titles[2]).toBe(titles[1])
+  await planner.pressOnClip(2, '.x')
+  expect((await planner.state()).titles).not.toContain(titles[1])
+})
+
+for (const kind of ['gesture', 'wheel'] as const)
+  test(`${kind} zoom is smooth and stays in place`, async ({ page }) => {
+    const zoom = await page.evaluate(async (how) => {
+      const { timeline } = mixPlanner
+      const clip = document.querySelector('.clip[data-j="2"]') as HTMLElement
+      const clientX = clip.getBoundingClientRect().left + 60
+      const frame = () => new Promise((done) => requestAnimationFrame(done))
+      const fire = (type: string, more: object): boolean => {
+        const event = Object.assign(new Event(type, { bubbles: true, cancelable: true }), { clientX, ...more })
+        clip.dispatchEvent(event)
+        return event.defaultPrevented
+      }
+      const [second, scale] = [timeline.secondAt(clientX), timeline.scale]
+      const result = { grew: 0, off: 0, slowest: 0, handled: true, kept: true }
+      if (how === 'gesture') result.handled = fire('gesturestart', { scale: 1 })
+      for (let i = 1; i <= 40; i++) {
+        const handled =
+          how === 'gesture'
+            ? fire('gesturechange', { scale: 1 + i / 10 })
+            : fire('wheel', { ctrlKey: true, deltaY: -6 })
+        result.handled &&= handled
+        await frame()
+        result.off = Math.max(result.off, Math.abs(timeline.secondAt(clientX) - second) * timeline.scale)
+        const began = performance.now()
+        timeline.place()
+        timeline.repaint()
+        result.slowest = Math.max(result.slowest, performance.now() - began)
+      }
+      if (how === 'gesture') fire('gestureend', { scale: 5 })
+      await frame()
+      // The engine loses a gesture whose element is replaced
+      return { ...result, grew: timeline.scale / scale, kept: clip.isConnected }
+    }, kind)
+    expect(zoom).toMatchObject({ handled: true, kept: true })
+    expect(zoom.grew).toBeGreaterThan(5)
+    expect(zoom.off).toBeLessThan(1.5)
+    expect(zoom.slowest).toBeLessThan(16)
+  })
+
+test('the top bar fits with two tracks playing', async ({ page, planner }) => {
+  await planner.headInto(1, 0.1)
+  await expect(page.locator('.pp')).toHaveCount(2)
+  for (const width of [1840, 1700, 1650, 1512, 1505, 1465, 1400, 1310, 1180]) {
+    await page.setViewportSize({ width, height: 900 })
+    const over = await page.locator('#bar').evaluate((bar) => bar.scrollWidth - bar.clientWidth)
+    expect.soft(over, `${width} px`).toBeLessThanOrEqual(0)
+    await page.screenshot({ path: `test-results/bar-${width}.png` })
+  }
+})

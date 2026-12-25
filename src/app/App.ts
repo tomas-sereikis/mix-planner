@@ -1,0 +1,296 @@
+import { Keyboard } from '#app/Keyboard'
+import { MixDocument } from '#app/MixDocument'
+import { Playback } from '#app/Playback'
+import { TrackLibrary } from '#app/TrackLibrary'
+import { AudioOutput } from '#audio/AudioOutput'
+import { Audition } from '#audio/Audition'
+import { Player } from '#audio/Player'
+import { SoundCache } from '#audio/SoundCache'
+import type { Edge, Mix } from '#domain/Mix'
+import { clamp } from '#domain/math'
+import { isPlayable, type Track } from '#domain/Track'
+import type { ModeName } from '#domain/transitions'
+import { Api } from '#services/Api'
+import { Preferences } from '#services/Preferences'
+import { LibraryBrowser } from '#ui/library/LibraryBrowser'
+import { MixMenu } from '#ui/MixMenu'
+import { MixTitle } from '#ui/MixTitle'
+import { StatusLine } from '#ui/StatusLine'
+import { TransitionBar } from '#ui/TransitionBar'
+import { TransportBar } from '#ui/TransportBar'
+import { Timeline } from '#ui/timeline/Timeline'
+
+const SLOWEST = 60,
+  FASTEST = 220
+
+/** Owns every part and holds the commands; the views call these and are redrawn by them */
+export class App {
+  readonly api = new Api()
+  readonly preferences = new Preferences()
+  readonly status = new StatusLine()
+  readonly library = new TrackLibrary(this.api)
+  readonly document = new MixDocument({
+    api: this.api,
+    library: this.library,
+    preferences: this.preferences,
+    onError: (e) => this.status.error(e, true),
+  })
+
+  readonly #output = new AudioOutput()
+  readonly sounds = new SoundCache(this.api, this.#output)
+  readonly player = new Player(this.#output, this.sounds, {
+    onState: () => this.#playerChanged(),
+    onError: (e) => this.status.error(e),
+  })
+  readonly audition = new Audition(this.api, this.#output, {
+    onState: () => this.browser.showListening(),
+    onError: (e) => this.status.error(e),
+  })
+  readonly playback = new Playback({
+    player: this.player,
+    mix: () => this.mix,
+    selected: () => this.selected,
+    onMove: (playing) => this.showPlayhead(playing),
+  })
+
+  readonly transport = new TransportBar(this)
+  readonly transition = new TransitionBar(this)
+  readonly timeline = new Timeline(this)
+  readonly browser = new LibraryBrowser(this)
+  readonly title = new MixTitle(this)
+  readonly menu = new MixMenu(this)
+  readonly keyboard = new Keyboard(this)
+
+  /** Index of the clip whose transition is selected */
+  selected = 1
+  #follow = true
+
+  get mix(): Mix {
+    return this.document.mix
+  }
+  /** Whether the view goes along with the playhead */
+  get follow(): boolean {
+    return this.#follow
+  }
+  set follow(on: boolean) {
+    this.#follow = on
+    this.preferences.follow = on
+    this.transport.showFollow(on)
+    if (on) this.timeline.showPlayhead(true)
+  }
+
+  async start(): Promise<void> {
+    this.follow = this.preferences.follow
+    this.timeline.setHeight(this.preferences.timelineHeight)
+    try {
+      const { selftest } = await this.#readLibrary(),
+        mixes = await this.api.mixes(),
+        last = mixes.find((m) => m.id === this.preferences.mix) ?? mixes.at(0)
+      if (last) await this.openMix(last.id)
+      else this.#opened()
+      if (selftest) void import('#app/SelfTest').then(({ SelfTest }) => new SelfTest(this).run())
+    } catch (error) {
+      this.status.error(error as Error, true)
+      this.#opened()
+    }
+  }
+
+  /* ---------- library ---------- */
+
+  async reloadLibrary(): Promise<void> {
+    try {
+      await this.#readLibrary()
+      this.refresh()
+    } catch (error) {
+      this.status.error(error as Error, true)
+    }
+  }
+  async #readLibrary(): Promise<{ selftest: boolean }> {
+    this.status.say('Reading the library…', true)
+    const reply = await this.library.load()
+    this.status.say(reply.note ?? '', !!reply.note)
+    this.browser.libraryChanged()
+    return reply
+  }
+  async analyse(track: Track): Promise<void> {
+    try {
+      if (!(await this.library.analyse(track))) return
+      this.mix.regrid(track)
+      // Lengths may have changed under a playing mix
+      const { run } = this.player
+      if (run && this.mix.clips.some((c, j) => c.track === track && !run.channels.has(j))) this.player.redraw()
+    } catch (error) {
+      this.status.say(`${track.title}: ${(error as Error).message}`)
+    }
+    this.timeline.draw()
+  }
+
+  /* ---------- editing ---------- */
+
+  /** Call after every finished edit */
+  changed(): void {
+    this.document.commit()
+    this.refresh()
+  }
+  refresh(): void {
+    this.select(this.selected)
+    this.playback.head = Math.min(this.playback.head, this.mix.total)
+    this.timeline.draw()
+    this.browser.render()
+    this.title.show()
+    this.playback.warm()
+  }
+  select(j: number): void {
+    this.selected = clamp(j, 1, Math.max(1, this.mix.clips.length - 1))
+  }
+  add(track: Track, at = this.mix.clips.length): void {
+    if (!this.requirePlayable(track)) return
+    this.player.stop()
+    const clip = this.mix.add(track, at)
+    void this.analyse(track)
+    this.#edited(at)
+    this.timeline.reveal(clip.start)
+  }
+  /** Says why, when a track cannot be laid on the timeline */
+  requirePlayable(track: Track): track is Track & { bpm: number } {
+    if (isPlayable(track)) return true
+    this.status.say(`${track.title} has no BPM yet. Analyse it in Traktor first`)
+    return false
+  }
+  remove(j: number): void {
+    this.player.stop()
+    this.mix.remove(j)
+    this.#edited(this.selected)
+  }
+  move(j: number, by: number): void {
+    this.player.stop()
+    this.#edited(this.mix.move(j, by))
+  }
+  /** Moves the 32 grid of clip j's track */
+  shiftGrid(j: number, beats: number): void {
+    const { track, grid } = this.mix.clips[j]
+    this.player.stop()
+    grid.shift(beats)
+    this.mix.regrid(track)
+    this.api.saveGrid(track).catch((e: unknown) => this.status.error(e as Error))
+    this.changed()
+  }
+  /** Cuts at the playhead, by ear: playing goes on from the cut */
+  cut(edge: Edge): void {
+    const wasPlaying = this.player.active
+    if (!this.mix.clips.length) return
+    const j = this.mix.cut(edge, this.playback.head)
+    if (j < 0) {
+      this.status.say('A track keeps at least 32 beats: move the playhead further')
+      return
+    }
+    this.player.stop()
+    if (edge === 'start') this.playback.head = this.mix.clips[j].start
+    this.changed()
+    this.timeline.reveal(this.playback.head)
+    if (wasPlaying) this.playback.start()
+  }
+  setOverlap(bars: number): void {
+    this.player.stop()
+    this.mix.setOverlap(this.selected, bars)
+    this.changed()
+  }
+  setMode(mode: ModeName): void {
+    this.mix.clips[this.selected].mode = mode
+    this.player.redraw()
+    this.changed()
+  }
+  /** Anything out of range returns to the tempo of the first track */
+  setTempo(bpm: number): void {
+    const { mix, playback } = this,
+      before = mix.bpm,
+      { head, wanted } = playback
+    this.player.stop()
+    mix.tempo = bpm >= SLOWEST && bpm <= FASTEST ? Math.round(bpm * 100) / 100 : null
+    mix.layout()
+    playback.head = (head * before) / mix.bpm
+    this.changed()
+    if (wanted) playback.startSoon()
+  }
+  undo(): void {
+    if (this.document.undo()) this.#restored()
+  }
+  redo(): void {
+    if (this.document.redo()) this.#restored()
+  }
+
+  /* ---------- playing ---------- */
+
+  previewTransition(): void {
+    const start = Math.max(0, this.mix.clips[this.selected].start - 4 * this.mix.bar)
+    this.playback.head = start
+    this.timeline.reveal(start)
+    this.playback.start()
+  }
+  /** Quick listening takes over from the mix */
+  listen(track: Track, place?: number): void {
+    this.player.stop()
+    void this.audition.play(track, place)
+  }
+  showPlayhead(playing = false): void {
+    this.timeline.showPlayhead(playing)
+    this.transport.showPosition()
+  }
+
+  /* ---------- mixes ---------- */
+
+  async openMix(id: string): Promise<void> {
+    await this.document.open(id)
+    this.#restoredTracks()
+    this.#opened()
+    this.timeline.fit()
+  }
+  async newMix(): Promise<void> {
+    this.player.stop()
+    await this.document.createNew()
+    this.#opened()
+  }
+  async duplicateMix(): Promise<void> {
+    await this.document.duplicate()
+    this.refresh()
+  }
+  async deleteMix(): Promise<void> {
+    this.player.stop()
+    await this.document.delete()
+    this.#opened()
+  }
+
+  #opened(): void {
+    this.playback.head = 0
+    this.#show(1)
+  }
+  #restored(): void {
+    this.#restoredTracks()
+    this.#show(this.selected)
+  }
+  #restoredTracks(): void {
+    this.player.stop()
+    for (const clip of this.mix.clips) void this.analyse(clip.track)
+    const { missing } = this.document
+    if (missing.length)
+      this.status.say(
+        `${missing.length} track${missing.length > 1 ? 's are' : ' is'} not in the library: ${missing.map((m) => m.title).join(', ')}`,
+        true
+      )
+  }
+  #edited(select: number): void {
+    this.selected = select
+    this.browser.followMix()
+    this.changed()
+  }
+  #show(select: number): void {
+    this.selected = select
+    this.browser.followMix()
+    this.refresh()
+  }
+  #playerChanged(): void {
+    if (this.player.active) this.audition.stop()
+    this.playback.playerChanged()
+    this.transport.showState()
+  }
+}

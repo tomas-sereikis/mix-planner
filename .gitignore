@@ -3,5 +3,5 @@ node_modules/
 target/
 dist/
 .DS_Store
-qa/shots/
+test-results/
 src-tauri/gen/

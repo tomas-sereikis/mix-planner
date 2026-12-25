@@ -1,0 +1,52 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import type { Track } from '#domain/Track'
+import { type TrackCriteria, TrackSearch } from '#domain/TrackSearch'
+import { Fixtures } from '#unit/Fixtures'
+
+const make = (title: string, over: Partial<Track> = {}): Track => ({
+  ...Fixtures.track(150, { title, file: `/music/${title}.flac`, artist: 'Tiësto', folder: 'Trance', added: 1000 }),
+  ...over,
+})
+const lib = [
+  make('Same', { stars: 2 }),
+  make('Near tempo', { bpm: 148 }),
+  make('Neighbour', { key: '9m', year: 2005, stars: 5 }),
+  make('Other mode', { bpm: 151, key: '8d', folder: 'House' }),
+  make('Boost', { key: '10m', added: 9000 }),
+  make('Clash', { key: '3m' }),
+  make('Too slow', { bpm: 128 }),
+  make('No tempo', { bpm: null }),
+  make('No key', { key: '' }),
+]
+const names = (criteria: Partial<TrackCriteria> = {}): string[] =>
+  new TrackSearch({ key: '8m', bpm: 150, tolerance: 6, ...criteria }).in(lib).map((m) => m.track.title)
+
+test('offers matching keys and tempos, best first', () =>
+  assert.deepEqual(names(), ['Same', 'Near tempo', 'Neighbour', 'Other mode', 'Boost']))
+test('a narrower tempo range offers fewer tracks', () =>
+  assert.deepEqual(names({ tolerance: 1 }), ['Same', 'Neighbour', 'Other mode', 'Boost']))
+test('without a key everything shows in library order', () =>
+  assert.deepEqual(
+    names({ key: null, tolerance: null }),
+    lib.map((t) => t.title)
+  ))
+test('search ignores key, tempo, accents and word order', () => {
+  assert.deepEqual(names({ text: 'clash TIESTO' }), ['Clash'])
+  assert.deepEqual(names({ text: '  slow  too ' }), ['Too slow'])
+  assert.deepEqual(names({ text: 'nothing here' }), [])
+})
+test('filters by year, date added, folder and tracks already used', () => {
+  assert.deepEqual(names({ year: -2010 }), ['Neighbour'])
+  assert.ok(!names({ year: 2020 }).includes('Neighbour'))
+  assert.deepEqual(names({ since: 5000 }), ['Boost'])
+  assert.deepEqual(names({ folder: 'House' }), ['Other mode'])
+  assert.ok(!names({ used: new Set([lib[0]]) }).includes('Same'))
+})
+test('sorting by column', () => {
+  assert.equal(names({ sort: 'stars' })[0], 'Neighbour')
+  assert.equal(names({ sort: 'added' })[0], 'Boost')
+  assert.deepEqual(names({ sort: 'title' }), ['Boost', 'Near tempo', 'Neighbour', 'Other mode', 'Same'])
+  assert.deepEqual(names({ sort: 'key' }).slice(0, 3), ['Same', 'Near tempo', 'Other mode'])
+  assert.equal(names({ key: null, tolerance: null, sort: 'key' }).at(-1), 'No key')
+})

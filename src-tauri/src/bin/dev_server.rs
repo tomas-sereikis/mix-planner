@@ -9,7 +9,7 @@ fn main() {
     let home = PathBuf::from(std::env::var_os("HOME").expect("HOME"));
     let data = PathBuf::from(std::env::var_os("MIXPLANNER_DATA").expect("MIXPLANNER_DATA"));
     let api = Arc::new(Api::new(home, data.clone(), data.join("cache")).expect("start"));
-    let ui = Path::new(env!("CARGO_MANIFEST_DIR")).join("../ui").canonicalize().unwrap();
+    let ui = Path::new(env!("CARGO_MANIFEST_DIR")).join("../dist").canonicalize().expect("run pnpm build:ui first");
     let server = Server::http(format!("127.0.0.1:{port}")).expect("port");
     println!("ready http://127.0.0.1:{port}");
     for mut request in server.incoming_requests() {

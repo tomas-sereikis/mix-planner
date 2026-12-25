@@ -9,11 +9,11 @@ It only reads the music and Traktor's collection; it never writes to them.
 
 - **Find:** the list shows what fits after the last track. `P` or a click on the cover listens to a track without adding it, the arrow keys flip through.
 - **Add:** drag a track onto the timeline, between any two others, or press `Enter`.
-- **Arrange:** drag a track to change the overlap, its edges to cut its start or end, the white line to move the bass swap. All of it snaps to 4 beats, with `Shift` to the 32s.
+- **Arrange:** drag a track to change the overlap (far to the left it cuts the end of the one before), its edges to cut its start or end, the white line to move the bass swap. All of it snaps to 4 beats, with `Shift` to the 32s.
 - **Cut:** `I` makes the track under the playhead start there, `O` makes it end there; the 32s of the transition stay together.
 - **Listen:** double click anywhere on the timeline, or `Space`. `FOLLOW` (`F`) keeps the playhead in view. Tracks play at the master tempo in their own key (key lock).
 - **32 grid:** worked out from the whole track. `32?` in yellow means the analysis is unsure: `◀ ▶` moves it by a bar, with `Shift` by a beat, and the correction is kept.
-- Mixes save themselves. `⌘Z` undoes.
+- **Save:** `SAVE` or `⌘S` asks for a name; after that the mix saves itself. `MIXES` opens the others. `⌘Z` undoes.
 
 ## Develop
 
@@ -23,19 +23,24 @@ Needs Rust, Node 22+ and pnpm.
 pnpm install
 pnpm app          # run with live code
 pnpm build        # src-tauri/target/release/bundle/macos/Mix Planner.app
-pnpm check        # linters and tests; also runs before every commit
-pnpm qa           # drives the real UI in WebKit against ~/Music/MusicLibrary
+pnpm check        # types, Biome, Clippy and all unit tests; also runs before every commit
+pnpm e2e          # drives the real UI in WebKit against ~/Music/MusicLibrary
 ```
 
-| Where                             | What                                                        |
-| --------------------------------- | ----------------------------------------------------------- |
-| `src-tauri/src/beatgrid.rs`       | tempo, beat, downbeat and 32-beat phrases from the audio    |
-| `src-tauri/src/library.rs`        | Traktor's collection and file tags                          |
-| `src-tauri/src/api.rs`            | every request the UI makes                                  |
-| `ui/model.js`                     | the mix itself: positions, snapping, EQ; no screen or sound |
-| `ui/player.js`                    | playback                                                    |
-| `ui/timeline.js`, `ui/browser.js` | the two halves of the window                                |
+The UI is TypeScript, one class per file, built by Vite. Imports go by layer: `#domain/Mix`, `#ui/timeline/Timeline`.
 
-`cargo run --example downbeat` (in `src-tauri`) measures the analysis against Traktor's own grids. No source file may pass 600 lines. `cargo run --release --example keylock` measures the key lock.
+| Where                       | What                                                                           |
+| --------------------------- | ------------------------------------------------------------------------------ |
+| `src/domain/`               | the mix itself: positions, snapping to the 32s, EQ, search; no screen or sound |
+| `src/audio/`                | playback through Web Audio                                                     |
+| `src/app/`                  | `App` owns every part and holds the commands; the open file, undo, keys        |
+| `src/ui/`                   | what is on the screen: `timeline/`, `library/` and the top bar                 |
+| `src/services/`             | requests to Rust, window preferences                                           |
+| `src-tauri/src/beatgrid.rs` | tempo, beat, downbeat and 32-beat phrases from the audio                       |
+| `src-tauri/src/library.rs`  | Traktor's collection and file tags                                             |
+| `src-tauri/src/api.rs`      | every request the UI makes                                                     |
+| `tests/unit`, `tests/e2e`   | Node's test runner; Playwright                                                 |
+
+`cargo run --example downbeat` (in `src-tauri`) measures the analysis against Traktor's own grids. `cargo run --release --example keylock` measures the key lock. No source file may pass 600 lines.
 
 Mixes are in `~/Library/Application Support/com.tomassereikis.mixplanner`. Another music folder: `{"music": "/path"}` in `settings.json` there.
