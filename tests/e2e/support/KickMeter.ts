@@ -1,7 +1,6 @@
 import type { Page } from '@playwright/test'
-import type { Mix } from '#domain/Mix'
 
-/** Renders every clip with the app's own scheduling, and measures how far its kicks are from the master beat */
+/** Has Rust render every clip, and measures how far its kicks are from the master beat */
 export class KickMeter {
   readonly #page: Page
 
@@ -23,17 +22,27 @@ export class KickMeter {
   /** How much louder the mids get at every step of the clip, played flat */
   #rises(index: number) {
     return this.#page.evaluate(async (j) => {
-      const { mix, sounds } = mixPlanner
+      const { mix, player } = mixPlanner
       const { start, end } = mix.clips[j]
       const [rate, hop] = [22_050, 64]
+      const part = { ...player.partsOf(mix)[j], at: 0, fades: [] }
+      const reply = await fetch('/api/sound/render', {
+        method: 'POST',
+        body: JSON.stringify({ turn: 0, parts: [part] }),
+      })
+      const rendered = new Float32Array(await reply.arrayBuffer())
       const context = new OfflineAudioContext(1, Math.ceil((mix.toClock(end) - mix.toClock(start)) * rate), rate)
-      const mids = new BiquadFilterNode(context, { type: 'bandpass', frequency: 500, Q: 0.5 })
-      mids.connect(context.destination)
-      const flat = Object.assign(new (mix.constructor as typeof Mix)(), { tempo: mix.tempo, gains: () => [1, 1, 1, 1] })
-      flat.clips.push(...mix.clips)
-      flat.layout()
-      const buffer = await sounds.get(mix, mix.clips[j])
-      mixPlanner.player.channel({ context, mix: flat, clip: mix.clips[j], buffer, output: mids }).start(0, start)
+      const buffer = context.createBuffer(2, rendered.length / 2, 44_100)
+      for (const channel of [0, 1])
+        buffer.copyToChannel(
+          rendered.filter((_, i) => i % 2 === channel),
+          channel
+        )
+      const source = new AudioBufferSourceNode(context, { buffer })
+      source
+        .connect(new BiquadFilterNode(context, { type: 'bandpass', frequency: 500, Q: 0.5 }))
+        .connect(context.destination)
+      source.start()
       const sound = (await context.startRendering()).getChannelData(0)
       const levels = Array.from({ length: Math.floor(sound.length / hop) }, (_, i) => {
         let power = 0

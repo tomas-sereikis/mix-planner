@@ -1,4 +1,5 @@
 //! One request handler behind both the app's `mp://` scheme and the QA server.
+use crate::play::{self, Player};
 use crate::sounds::Sounds;
 use crate::unknown::{self, Unknown};
 use crate::{audio, beatgrid, library, store};
@@ -16,8 +17,6 @@ const ANALYSIS: u32 = 1;
 const SOUND: u32 = 1;
 /// The same for a tempo and key that nobody knew
 const UNKNOWN: u32 = 1;
-/// Room for two tracks at once and for peaks that stretching raises
-const HEADROOM: f32 = 0.7;
 /// Steps of a whole track in the list
 const OVERVIEW: usize = 800;
 const WAVE_HOP: usize = 110; // 200 frames a second
@@ -41,6 +40,7 @@ pub struct Api {
     marks: Mutex<Value>,
     sounds: Arc<Sounds>,
     unknown: Arc<Unknown>,
+    player: Player,
     heavy: Slots,
 }
 
@@ -67,7 +67,7 @@ fn ok(v: &Value) -> Reply {
 
 impl Api {
     /// `data`: mixes and grid corrections; `cache`: anything that can be rebuilt
-    pub fn new(home: PathBuf, data: PathBuf, cache: PathBuf) -> Result<Self, String> {
+    pub fn new(home: PathBuf, data: PathBuf, cache: PathBuf, output: play::Kind) -> Result<Self, String> {
         for d in [cache.join("covers"), cache.join("waves"), cache.join("overviews"), cache.join("sounds"), cache.join("unknown")] {
             std::fs::create_dir_all(&d).map_err(|e| format!("Cannot create {}: {e}", d.display()))?;
         }
@@ -87,6 +87,7 @@ impl Api {
             marks,
             sounds: Default::default(),
             unknown: Default::default(),
+            player: Player::new(output),
             heavy: Slots(Mutex::new(3), Condvar::new()),
         })
     }
@@ -103,9 +104,6 @@ impl Api {
             "/library" => self.library(),
             "/analysis" => self.track(get("f")).and_then(|t| self.analysis(&t)).map(|v| ok(&v)),
             "/overview" => self.track(get("f")).and_then(|t| self.overview(&t, !get("ready").is_empty())).map(|v| ok(&v)),
-            "/audio" => {
-                self.track(get("f")).and_then(|t| self.audio(&t, get("speed"))).map(|body| Reply { status: 200, mime: "audio/wav", body, cache: false })
-            }
             "/cover" => self.track(get("f")).map(|t| self.cover(&t.file)),
             "/grid" => parsed().and_then(|v| self.set_grid(&v)).map(|v| ok(&v)),
             "/measured" => Ok(ok(&self.measured())),
@@ -117,6 +115,7 @@ impl Api {
             "/mix/history" => self.mixes.history(get("id")).map(|v| ok(&v)),
             "/mix/history/save" => parsed().and_then(|v| self.mixes.save_history(get("id"), &v)).map(|v| ok(&v)),
             "/mix/delete" => self.mixes.delete(get("id")).map(|v| ok(&v)),
+            _ if path.starts_with("/sound/") => parsed().and_then(|v| self.sound(&path[7..], v)),
             "/selftest" if std::env::var_os("MIXPLANNER_SELFTEST").is_some() => {
                 store::write_atomic(&self.data.join("selftest.json"), body).map(|_| ok(&json!({})))
             }
@@ -178,11 +177,35 @@ impl Api {
         self.cache.join(kind).join(format!("{:016x}", h.finish()))
     }
 
-    /// The track at another speed, in its own key
-    fn audio(&self, t: &library::Track, speed: &str) -> Result<Vec<u8>, String> {
-        let speed = speed.parse()?;
-        let _slot = self.heavy.take();
-        Ok(audio::decode(Path::new(&t.file))?.quieter(HEADROOM).at_speed(&speed).wav())
+    /// What is heard: everything about it is told as a score
+    fn sound(&self, what: &str, v: Value) -> Result<Reply, String> {
+        let bad = |e: serde_json::Error| format!("Bad score: {e}");
+        let start = v["start"].clone();
+        let request: play::Request = serde_json::from_value(v).map_err(bad)?;
+        for part in &request.parts {
+            self.track(&part.file)?;
+        }
+        let status = match what {
+            "play" => self.player.play(request, serde_json::from_value(start).map_err(bad)?)?,
+            "change" => self.player.change(request)?,
+            "stop" => {
+                self.player.stop(request.turn);
+                self.player.status()
+            }
+            "warm" => {
+                self.player.warm(request.parts);
+                self.player.status()
+            }
+            "state" => self.player.status(),
+            #[cfg(feature = "dev-server")]
+            "render" => {
+                let sound = Player::render(request.parts)?;
+                let body = sound.iter().flat_map(|s| s.to_le_bytes()).collect();
+                return Ok(Reply { status: 200, mime: "application/octet-stream", body, cache: false });
+            }
+            _ => return Err("Not found".into()),
+        };
+        Ok(ok(&json!(status)))
     }
 
     fn cover(&self, file: &str) -> Reply {

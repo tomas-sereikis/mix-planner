@@ -24,7 +24,6 @@ export class SelfTest {
     addEventListener('error', (e) => this.#errors.push(e.message))
     addEventListener('unhandledrejection', (e) => this.#errors.push(String(e.reason)))
     addEventListener('securitypolicyviolation', (e) => this.#errors.push(`CSP ${e.violatedDirective} ${e.blockedURI}`))
-    this.#app.mute()
     try {
       await this.#arrange()
       await this.#covers()
@@ -75,7 +74,7 @@ export class SelfTest {
     this.#checks['played seconds in 3 s'] = Number((playback.head - head).toFixed(2))
     this.#checks['sound seconds in 3 s'] = Number((player.position - heard).toFixed(2))
     this.#checks.window = document.visibilityState
-    this.#checks['decks sounding'] = player.run?.channels.size
+    this.#checks['tracks ready'] = (await this.#app.api.sound()).held
     dispatchEvent(new KeyboardEvent('keydown', { key: ' ' }))
     this.#checks['space stops'] = !player.playing
     this.#app.listen(library.tracks[0])

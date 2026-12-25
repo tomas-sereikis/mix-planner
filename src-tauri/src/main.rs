@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 use mix_planner::api::Api;
+use mix_planner::play::Kind;
 use std::sync::Arc;
 use tauri::http::{header, Response};
 use tauri::menu::{Menu, PredefinedMenuItem, Submenu};
@@ -41,7 +42,8 @@ fn main() {
             let p = app.path();
             let data = env("MIXPLANNER_DATA").map_or_else(|| p.app_data_dir(), Ok)?;
             let cache = env("MIXPLANNER_DATA").map(|d| d.join("cache")).map_or_else(|| p.app_cache_dir(), Ok)?;
-            app.manage(Arc::new(Api::new(p.home_dir()?, data, cache)?));
+            let output = if env("MIXPLANNER_SELFTEST").is_some() { Kind::Muted } else { Kind::Speakers };
+            app.manage(Arc::new(Api::new(p.home_dir()?, data, cache, output)?));
             Ok(())
         })
         .register_asynchronous_uri_scheme_protocol("mp", |ctx, request, responder| {

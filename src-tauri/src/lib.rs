@@ -3,6 +3,7 @@ pub mod audio;
 pub mod beatgrid;
 pub mod key;
 pub mod library;
+pub mod play;
 pub mod sound;
 pub mod sounds;
 pub mod speed;

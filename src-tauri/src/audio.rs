@@ -132,7 +132,7 @@ impl Pcm {
         self
     }
 
-    /// 16-bit WAV for the player
+    /// 16-bit WAV, for tests and listening to what was measured
     pub fn wav(&self) -> Vec<u8> {
         let bytes = (self.data.len() * 2) as u32;
         let mut out = Vec::with_capacity(44 + bytes as usize);

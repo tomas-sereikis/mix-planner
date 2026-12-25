@@ -3,7 +3,8 @@ use std::str::FromStr;
 
 /// Speeds at some seconds of the track, with a straight line between them and the same speed on beyond the ends.
 /// Two points at one second make a jump.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Deserialize)]
+#[serde(try_from = "String")]
 pub struct SpeedCurve(Vec<(f64, f64)>);
 
 impl SpeedCurve {
@@ -83,6 +84,13 @@ impl FromStr for SpeedCurve {
         };
         let good = |p: &Vec<(f64, f64)>| p.len() <= 1000 && p.iter().all(|p| (0.2..=5.0).contains(&p.1)) && p.windows(2).all(|w| w[0].0 <= w[1].0);
         points.filter(good).map(Self).ok_or_else(|| "Bad tempo".into())
+    }
+}
+
+impl TryFrom<String> for SpeedCurve {
+    type Error = String;
+    fn try_from(s: String) -> Result<Self, String> {
+        s.parse()
     }
 }
 

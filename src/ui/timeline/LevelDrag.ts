@@ -25,6 +25,6 @@ export class LevelDrag implements ClipDrag {
   move({ down }: DragStep): void {
     const level = clamp(this.#from + this.#scale.change(down), 0, 1)
     this.#levels[this.#name] = Math.round(level / STEP) * STEP
-    this.#app.player.redraw()
+    this.#app.player.redraw(this.#app.mix)
   }
 }

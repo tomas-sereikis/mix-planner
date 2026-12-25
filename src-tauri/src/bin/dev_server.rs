@@ -1,5 +1,6 @@
 //! Serves the UI and the same API over HTTP on this machine, so the QA can drive it in a real browser engine.
 use mix_planner::api::Api;
+use mix_planner::play::Kind;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use tiny_http::{Header, Response, Server};
@@ -8,7 +9,7 @@ fn main() {
     let port = std::env::args().nth(1).unwrap_or("8766".into());
     let home = PathBuf::from(std::env::var_os("HOME").expect("HOME"));
     let data = PathBuf::from(std::env::var_os("MIXPLANNER_DATA").expect("MIXPLANNER_DATA"));
-    let api = Arc::new(Api::new(home, data.clone(), data.join("cache")).expect("start"));
+    let api = Arc::new(Api::new(home, data.clone(), data.join("cache"), Kind::Pretend).expect("start"));
     let ui = Path::new(env!("CARGO_MANIFEST_DIR")).join("../dist").canonicalize().expect("run pnpm build:ui first");
     let server = Server::http(format!("127.0.0.1:{port}")).expect("port");
     println!("ready http://127.0.0.1:{port}");

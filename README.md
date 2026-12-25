@@ -38,10 +38,11 @@ The UI is TypeScript, one class per file, built by Vite. Imports go by layer: `#
 | Where                       | What                                                                           |
 | --------------------------- | ------------------------------------------------------------------------------ |
 | `src/domain/`               | the mix itself: positions, snapping to the 32s, EQ, search; no screen or sound |
-| `src/audio/`                | playback through Web Audio                                                     |
+| `src/audio/`                | tells Rust what to play, and knows where it is                                 |
 | `src/app/`                  | `App` owns every part and holds the commands; the open file, undo, keys        |
 | `src/ui/`                   | what is on the screen: `timeline/`, `library/` and the top bar                 |
 | `src/services/`             | requests to Rust, window preferences                                           |
+| `src-tauri/src/play/`       | everything that is heard: loading, key lock, EQ, mixing, limiter, sound card   |
 | `src-tauri/src/beatgrid.rs` | tempo, beat, downbeat and 32-beat phrases from the audio                       |
 | `src-tauri/src/unknown.rs`  | tempo (`tempo.rs`) and key (`key.rs`) of tracks nobody analysed                |
 | `src-tauri/src/library.rs`  | Traktor's collection and file tags                                             |

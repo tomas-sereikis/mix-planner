@@ -1,5 +1,6 @@
 //! The whole backend through its request handler, on a made-up home folder with real audio files.
 use mix_planner::api::{Api, Reply};
+use mix_planner::play::{Kind, Part, Player, RATE};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -18,7 +19,7 @@ impl Home {
         Self(dir)
     }
     fn api(&self) -> Api {
-        Api::new(self.0.clone(), self.0.join("data"), self.0.join("cache")).unwrap()
+        Api::new(self.0.clone(), self.0.join("data"), self.0.join("cache"), Kind::Pretend).unwrap()
     }
     fn file(&self, name: &str) -> PathBuf {
         self.0.join("Music/MusicLibrary/Techno/2026").join(name)
@@ -53,6 +54,11 @@ impl Home {
 const GRID: &str = r#"<CUE_V2 TYPE="4" START="200.0"/>"#;
 fn q(p: &Path) -> String {
     format!("f={}", p.to_string_lossy().replace('%', "%25").replace(' ', "%20").replace('&', "%26").replace('#', "%23"))
+}
+/// One channel of a track as it is heard at a speed
+fn heard(p: &Path, speed: &str) -> Vec<f64> {
+    let part = Part { file: p.to_string_lossy().into(), speed: speed.parse().unwrap(), at: 0.0, from: 0.0, to: None, fades: vec![] };
+    Player::render(vec![part]).unwrap().iter().step_by(2).map(|v| f64::from(*v)).collect()
 }
 fn value(r: &Reply) -> Value {
     assert_eq!(r.status, 200, "{}", String::from_utf8_lossy(&r.body));
@@ -117,7 +123,7 @@ fn a_track_moved_to_another_folder_is_still_known() {
     let find = |p: &Path| v["tracks"].as_array().unwrap().iter().find(|t| t["file"] == *p.to_string_lossy()).unwrap().clone();
     let t = find(&new);
     assert_eq!((t["bpm"].as_f64(), t["stars"].as_u64(), t["grid"].as_f64()), (Some(140.0), Some(5), Some(0.2)));
-    assert_eq!(api.handle("/audio", &q(&new), b"").status, 200);
+    assert_eq!(api.handle("/overview", &q(&new), b"").status, 200);
 }
 
 #[test]
@@ -244,15 +250,30 @@ fn an_overview_needs_no_bpm_and_shows_where_the_bass_is() {
 }
 
 #[test]
-fn audio_keeps_its_length_and_rate() {
+fn a_track_of_another_rate_keeps_its_length_and_kicks() {
     let h = Home::new();
-    let f = h.track("x.wav", 48000);
+    let (a, b) = (heard(&h.track("x.wav", 48000), "1"), heard(&h.track("y.wav", 44100), "1"));
+    assert_eq!((a.len(), b.len()), (RATE as usize * 40, RATE as usize * 40));
+    let off = a.iter().zip(&b).map(|(x, y)| (x - y).abs()).fold(0.0, f64::max);
+    assert!(off < 0.08, "{off}");
+}
+
+#[test]
+fn the_player_answers_through_the_api() {
+    let h = Home::new();
+    let f = h.track("x.wav", 44100);
     let api = h.api();
     value(&api.handle("/library", "", b""));
-    let r = api.handle("/audio", &q(&f), b"");
-    assert_eq!((r.status, r.mime, &r.body[..4]), (200, "audio/wav", &b"RIFF"[..]));
-    assert_eq!(u32::from_le_bytes(r.body[24..28].try_into().unwrap()), 48000);
-    assert_eq!(r.body.len(), 44 + 48000 * 40 * 4);
+    let ask = |what: &str, v: Value| api.handle(&format!("/sound/{what}"), "", v.to_string().as_bytes());
+    let part = json!({"file": f, "speed": "1.02", "at": 0, "from": 0, "to": 30, "fades": [[0, 0, 1, 1, 0], [20, 1, 1, 1, 1]]});
+    let v = value(&ask("play", json!({"turn": 1, "parts": [part], "start": {"second": 12}})));
+    assert!(v["playing"] == true && v["turn"] == 1 && (v["second"].as_f64().unwrap() - 12.0).abs() < 0.1, "{v}");
+    assert_eq!(value(&ask("change", json!({"turn": 2, "parts": [part]})))["turn"], 2);
+    assert_eq!(value(&ask("stop", json!({"turn": 3})))["playing"], false);
+    for bad in ["0", "x", "NaN", "1e9"] {
+        assert_eq!(ask("play", json!({"turn": 4, "parts": [{"file": f, "speed": bad, "at": 0, "from": 0}], "start": {"second": 0}})).status, 400, "{bad}");
+    }
+    assert_eq!(ask("warm", json!({"turn": 5, "parts": [{"file": "/etc/hosts", "speed": "1", "at": 0, "from": 0}]})).status, 400);
 }
 
 #[test]
@@ -264,11 +285,8 @@ fn another_tempo_keeps_the_key_and_the_place_of_every_kick() {
     let data = (0..rate * 20).flat_map(|i| [tone(f64::from(i) / f64::from(rate)) as f32; 2]).collect();
     let f = h.file("x.wav");
     std::fs::write(&f, mix_planner::audio::Pcm { rate, data }.wav()).unwrap();
-    let api = h.api();
-    value(&api.handle("/library", "", b""));
     for r in [0.95, 1.03] {
-        let body = api.handle("/audio", &format!("{}&speed={r}", q(&f)), b"").body;
-        let x: Vec<f64> = body[44..].as_chunks::<4>().0.iter().map(|b| f64::from(i16::from_le_bytes([b[0], b[1]])) / 32768.0).collect();
+        let x = heard(&f, &r.to_string());
         assert!((x.len() as f64 / f64::from(rate) - 20.0 / r).abs() < 0.001);
         let sum = |hz: f64, a: usize, b: usize| {
             let (s, c) = (a..b).fold((0.0, 0.0), |(s, c), i| {
@@ -285,9 +303,6 @@ fn another_tempo_keeps_the_key_and_the_place_of_every_kick() {
             assert!(loudest.abs_diff(at) < 220, "kick {k} at {r}: {} samples off", loudest as i64 - at as i64);
         }
     }
-    for bad in ["0", "x", "NaN", "1e9"] {
-        assert_eq!(api.handle("/audio", &format!("{}&speed={bad}", q(&f)), b"").status, 400, "{bad}");
-    }
 }
 
 #[test]
@@ -298,12 +313,9 @@ fn a_changing_tempo_keeps_the_key_and_puts_every_kick_where_the_curve_says() {
     let data = (0..rate * 60).flat_map(|i| [tone(f64::from(i) / f64::from(rate)) as f32; 2]).collect();
     let f = h.file("x.wav");
     std::fs::write(&f, mix_planner::audio::Pcm { rate, data }.wav()).unwrap();
-    let api = h.api();
-    value(&api.handle("/library", "", b""));
     let text = "10:0.95,40:1.08,40:1,50:1";
     let speed: mix_planner::speed::SpeedCurve = text.parse().unwrap();
-    let body = api.handle("/audio", &format!("{}&speed={text}", q(&f)), b"").body;
-    let x: Vec<f64> = body[44..].as_chunks::<4>().0.iter().map(|b| f64::from(i16::from_le_bytes([b[0], b[1]])) / 32768.0).collect();
+    let x = heard(&f, text);
     let sr = f64::from(rate);
     assert!((x.len() as f64 / sr - speed.duration(60.0)).abs() < 0.001);
     let sum = |hz: f64, a: usize, b: usize| {
@@ -333,7 +345,7 @@ fn files_outside_the_library_cannot_be_read() {
     let api = h.api();
     value(&api.handle("/library", "", b""));
     let sneaky = h.file("../../../../secret.wav");
-    for path in ["/audio", "/analysis", "/overview", "/cover"] {
+    for path in ["/analysis", "/overview", "/cover"] {
         for f in [secret.as_path(), sneaky.as_path(), Path::new("/etc/hosts"), Path::new("")] {
             assert_eq!(api.handle(path, &q(f), b"").status, 400, "{path} {}", f.display());
         }
@@ -349,7 +361,6 @@ fn unreadable_audio_and_covers_answer_with_an_error() {
     let api = h.api();
     value(&api.handle("/library", "", b""));
     let f = q(&h.file("bad.flac"));
-    assert_eq!(api.handle("/audio", &f, b"").status, 400);
     assert_eq!(api.handle("/cover", &f, b"").status, 404);
     assert!(String::from_utf8_lossy(&api.handle("/analysis", &f, b"").body).contains("not known"));
 }

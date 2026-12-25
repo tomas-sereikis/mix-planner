@@ -1,5 +1,5 @@
+import type { Part } from '#audio/Score'
 import type { History, MixDocumentFile } from '#domain/SavedMix'
-import type { SpeedCurve } from '#domain/SpeedCurve'
 import type { Track } from '#domain/Track'
 
 export interface LibraryReply {
@@ -49,6 +49,18 @@ export interface AlikeReply {
   /** More are being measured: ask again */
   busy: boolean
 }
+/** Where to begin: a second of the mix, or 0..1 of a track that is listened to aside */
+export type Start = { second: number } | { share: number }
+/** What is heard */
+export interface SoundReply {
+  playing: boolean
+  second: number
+  total: number
+  /** Tracks in the memory */
+  held: number
+  /** Why a track further on could not be loaded; told once */
+  error: string | null
+}
 type Query = Record<string, string | number>
 
 /** Everything asked from the Rust side */
@@ -68,9 +80,21 @@ export class Api {
       reply = await this.#json<Pick<Analysis, 'wave'> | null>('/overview', query)
     return reply?.wave ?? null
   }
-  /** The whole track as a WAV at another speed, in its own key */
-  async audio(track: Track, speed: SpeedCurve | null = null): Promise<ArrayBuffer> {
-    return (await this.#call('/audio', { f: track.file, speed: speed ? String(speed) : 1 })).arrayBuffer()
+  /** Answers once it sounds. `turn`: of two requests the one with the higher number holds */
+  play(turn: number, parts: Part[], start: Start): Promise<SoundReply> {
+    return this.#sound('play', { turn, parts, start })
+  }
+  change(turn: number, parts: Part[]): Promise<SoundReply> {
+    return this.#sound('change', { turn, parts })
+  }
+  stop(turn: number): Promise<SoundReply> {
+    return this.#sound('stop', { turn })
+  }
+  warm(turn: number, parts: Part[]): Promise<SoundReply> {
+    return this.#sound('warm', { turn, parts })
+  }
+  sound(): Promise<SoundReply> {
+    return this.#sound('state', { turn: 0 })
   }
   coverUrl(track: Track): string {
     return this.#url('/cover', { f: track.file })
@@ -115,6 +139,9 @@ export class Api {
     await this.#call('/selftest', {}, report)
   }
 
+  async #sound(what: string, request: object): Promise<SoundReply> {
+    return (await (await this.#call(`/sound/${what}`, {}, request)).json()) as SoundReply
+  }
   #url(path: string, query: Query): string {
     // encodeURIComponent leaves ' as it is, which would end an attribute in the page
     const encode = (v: string | number): string => encodeURIComponent(v).replace(/'/g, '%27')

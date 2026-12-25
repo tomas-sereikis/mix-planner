@@ -4,10 +4,9 @@ import { MixDocument } from '#app/MixDocument'
 import { Playback } from '#app/Playback'
 import { TrackLibrary } from '#app/TrackLibrary'
 import { ViewKeeper } from '#app/ViewKeeper'
-import { AudioOutput } from '#audio/AudioOutput'
 import { Audition } from '#audio/Audition'
 import { Player } from '#audio/Player'
-import { SoundCache } from '#audio/SoundCache'
+import { SoundCard } from '#audio/SoundCard'
 import type { Clip } from '#domain/Clip'
 import { type Edge, FASTEST, type Mix, type PlacedTempo, SLOWEST } from '#domain/Mix'
 import { clamp } from '#domain/math'
@@ -42,13 +41,12 @@ export class App {
     onError: (e) => this.status.error(e, true),
   })
 
-  readonly #output = new AudioOutput()
-  readonly sounds = new SoundCache(this.api, this.#output)
-  readonly player = new Player(this.#output, this.sounds, {
+  readonly #card = new SoundCard(this.api)
+  readonly player = new Player(this.#card, {
     onState: () => this.#playerChanged(),
     onError: (e) => this.status.error(e),
   })
-  readonly audition = new Audition(this.api, this.#output, {
+  readonly audition = new Audition(this.#card, {
     onState: () => this.browser.showListening(),
     onError: (e) => this.status.error(e),
   })
@@ -273,7 +271,7 @@ export class App {
     const { band } = this
     if (band === 'tempo') return
     this.mix.clips[j].levels[band][name] = USUAL_LEVELS[band][name]
-    this.player.redraw()
+    this.player.redraw(this.mix)
     this.changed()
   }
   removeTempo(point: PlacedTempo): void {
@@ -305,10 +303,6 @@ export class App {
     this.playback.head = start
     this.timeline.reveal(start)
     this.playback.start()
-  }
-  /** For tests */
-  mute(): void {
-    this.#output.mute()
   }
   /** Quick listening takes over from the mix */
   listen(track: Track, place?: number): void {
