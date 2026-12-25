@@ -16,8 +16,8 @@
         </button></span
       >
       <span class="seg"
-        ><button type="button" id="undo" title="Undo (⌘Z). The steps are kept with the mix">↶</button
-        ><button type="button" id="redo" title="Redo (⌘⇧Z)">↷</button></span
+        ><button type="button" id="undo" title="Undo (⌘Z). The steps are kept with the mix" aria-label="Undo"><svg aria-hidden="true" viewBox="0 0 16 16"><path d="M6 2 2.5 5.5 6 9M3 5.5h6.5a4 4 0 0 1 0 8H6" /></svg></button
+        ><button type="button" id="redo" title="Redo (⌘⇧Z)" aria-label="Redo"><svg aria-hidden="true" viewBox="0 0 16 16" class="flip"><path d="M6 2 2.5 5.5 6 9M3 5.5h6.5a4 4 0 0 1 0 8H6" /></svg></button></span
       >
       <button type="button" class="pl" id="play" title="Play / stop (Space)">▶</button><span id="time" class="num">0:00.0</span>
       <button type="button" id="follow" title="Keep the playhead in view while playing (F). Scrolling away turns it off">FOLLOW</button>
@@ -39,7 +39,8 @@
           class="num"
           title="Mix tempo: type a value and press Enter. Empty = tempo of the first track"
           style="width: 66px; text-align: center; font-size: 16px; font-weight: 600; color: #fff"
-        /><button type="button" class="pl" id="bp" style="width: 24px" title="+0.5 BPM">+</button><span class="dm">BPM</span></span
+        /><button type="button" class="pl" id="bp" style="width: 24px" title="+0.5 BPM">+</button><span class="dm">BPM</span
+        ><button type="button" id="tempoline" data-band="tempo" title="Change the tempo along the mix: a line with points over the timeline"><b>TEMPO </b>LINE</button></span
       >
     </div>
     <section id="tl"><div id="tlIn"></div></section>
@@ -51,6 +52,7 @@
           <select id="after" style="width: 100%; margin-top: 6px">
             <option value="playhead">Track at the playhead</option>
             <option value="last">Last track of the mix</option>
+            <option value="own">Nothing: my own choice</option>
           </select>
         </div>
         <div>
@@ -89,7 +91,7 @@
         </div>
         <div>
           <div class="lbl">Folder</div>
-          <select id="st" style="width: 100%; margin-top: 6px"></select>
+          <select id="st" multiple style="width: 100%; margin-top: 6px"></select>
         </div>
       </div>
       <div id="list">

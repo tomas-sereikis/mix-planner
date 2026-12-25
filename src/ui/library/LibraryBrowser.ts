@@ -2,6 +2,7 @@ import type { App } from '#app/App'
 import type { Clip } from '#domain/Clip'
 import { clamp } from '#domain/math'
 import { type Match, type SortBy, TrackSearch } from '#domain/TrackSearch'
+import type { MixView } from '#services/MixView'
 import { blurFocused, byId, dropBrokenImages, plural, targetOf } from '#ui/dom'
 import { LibraryFilters } from '#ui/library/LibraryFilters'
 import { RowWaves } from '#ui/library/RowWaves'
@@ -49,6 +50,16 @@ export class LibraryBrowser {
   get current(): number {
     return this.#current
   }
+  get state(): Pick<MixView, 'sort' | 'filters'> {
+    return { sort: this.#sort, filters: this.#filters.state }
+  }
+  /** The list as it was left; the playhead has to be in its place already */
+  set state({ sort, filters }: Pick<MixView, 'sort' | 'filters'>) {
+    this.followMix()
+    this.#sort = sort
+    this.#filters.state = filters
+    this.#reset()
+  }
   libraryChanged(): void {
     this.#filters.setTracks(this.#app.library.tracks)
   }
@@ -56,12 +67,14 @@ export class LibraryBrowser {
   followMix(): void {
     this.#after = this.#app.goesAfter
     this.#filters.match(this.#after?.track)
-    this.#current = 0
+    // With one's own filters the list stays where it is
+    if (this.#app.preferences.offerAfter !== 'own') this.#current = 0
   }
   /** The playhead moved: a new list when it came to another track */
   followPlayhead(): void {
     if (this.#app.goesAfter === this.#after) return
     this.#after = this.#app.goesAfter
+    if (this.#app.preferences.offerAfter === 'own') return
     this.#filters.match(this.#after?.track, true)
     this.#reset()
   }

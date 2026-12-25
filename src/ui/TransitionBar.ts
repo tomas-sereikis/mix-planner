@@ -2,7 +2,7 @@ import type { App } from '#app/App'
 import { byId, targetOf } from '#ui/dom'
 import { BAND_STYLES, type ShownBand } from '#ui/timeline/bandStyles'
 
-const SHOWN: readonly ShownBand[] = ['volume', 'low', 'mid', 'high', 'tempo']
+const SHOWN: readonly ShownBand[] = ['volume', 'low', 'mid', 'high']
 /** Lengths offered, in bars */
 const LENGTHS = [4, 8, 16, 32, 64]
 
@@ -25,7 +25,7 @@ export class TransitionBar {
     }
     const bands = SHOWN.map((name) => {
       const { label, color } = BAND_STYLES[name]
-      return `<button class="${name === band ? 'on' : ''}" data-band="${name}" style="--lv:${color}" title="${name === 'tempo' ? 'Change the tempo along the mix' : `Show and change the ${label} of the transitions`}">${label}</button>`
+      return `<button class="${name === band ? 'on' : ''}" data-band="${name}" style="--lv:${color}" title="Show and change the ${label} of the transitions">${label}</button>`
     })
     const choice = `<span class="seg">${bands.join('')}</span>`
     if (!clip) {

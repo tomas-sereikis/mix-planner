@@ -104,6 +104,12 @@ export class Timeline {
     this.draw()
     this.scrollTo(0)
   }
+  /** Zoom and place, as they were left */
+  restore({ scale, scroll }: { scale: number; scroll: number }): void {
+    this.#scale = clamp(scale, MIN_SCALE, MAX_SCALE)
+    this.draw()
+    this.scrollTo(scroll)
+  }
   /** What stays in place while zooming: the playhead when it is followed, else what is `x` pixels into the view */
   anchorAt(x: number): ZoomAnchor {
     const { follow, player, playback } = this.#app,

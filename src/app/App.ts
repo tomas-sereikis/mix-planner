@@ -2,6 +2,7 @@ import { Keyboard } from '#app/Keyboard'
 import { MixDocument } from '#app/MixDocument'
 import { Playback } from '#app/Playback'
 import { TrackLibrary } from '#app/TrackLibrary'
+import { ViewKeeper } from '#app/ViewKeeper'
 import { AudioOutput } from '#audio/AudioOutput'
 import { Audition } from '#audio/Audition'
 import { Player } from '#audio/Player'
@@ -13,6 +14,7 @@ import type { GridState, HistoryStep } from '#domain/SavedMix'
 import { isPlayable, type Track } from '#domain/Track'
 import { type LevelName, USUAL_LEVELS } from '#domain/transitions'
 import { Api } from '#services/Api'
+import type { MixView } from '#services/MixView'
 import { Preferences } from '#services/Preferences'
 import { LibraryBrowser } from '#ui/library/LibraryBrowser'
 import { MixMenu } from '#ui/MixMenu'
@@ -20,7 +22,7 @@ import { MixTitle } from '#ui/MixTitle'
 import { StatusLine } from '#ui/StatusLine'
 import { TransitionBar } from '#ui/TransitionBar'
 import { TransportBar } from '#ui/TransportBar'
-import type { ShownBand } from '#ui/timeline/bandStyles'
+import { BAND_STYLES, type ShownBand } from '#ui/timeline/bandStyles'
 import { Timeline } from '#ui/timeline/Timeline'
 
 /** Owns every part and holds the commands; the views call these and are redrawn by them */
@@ -60,6 +62,7 @@ export class App {
   readonly title = new MixTitle(this)
   readonly menu = new MixMenu(this)
   readonly keyboard = new Keyboard(this)
+  readonly #views = new ViewKeeper(this)
 
   /** Index of the clip whose transition is selected */
   selected = 1
@@ -89,7 +92,7 @@ export class App {
         mixes = await this.api.mixes(),
         last = mixes.find((m) => m.id === this.preferences.mix) ?? mixes.at(0)
       if (last) await this.openMix(last.id)
-      else this.#opened()
+      else await this.newMix()
       if (selftest) void import('#app/SelfTest').then(({ SelfTest }) => new SelfTest(this).run())
     } catch (error) {
       this.status.error(error as Error, true)
@@ -149,7 +152,7 @@ export class App {
     if (!this.requirePlayable(track)) return
     const clip = this.mix.add(track, at)
     void this.analyse(track)
-    if (!this.player.active) this.playback.head = clip.start
+    if (!this.player.active && this.preferences.offerAfter === 'playhead') this.playback.head = clip.start
     this.#edited(at)
     this.timeline.reveal(clip.start)
   }
@@ -275,15 +278,46 @@ export class App {
 
   async openMix(id: string): Promise<void> {
     this.player.stop()
+    this.#views.leave()
     await this.document.open(id)
-    this.#restoredTracks()
+    const analysed = this.#restoredTracks(),
+      view = this.#views.recall(id)
     this.#opened()
-    this.timeline.fit()
+    if (view) {
+      this.view = view
+      // Until its tracks are analysed the mix may be a little longer or shorter: then once more, if nobody moved it
+      const shown = JSON.stringify(this.view)
+      void analysed.then(() => {
+        if (this.document.id === id && JSON.stringify(this.view) === shown) this.view = view
+      })
+    } else this.timeline.fit()
+    this.#views.arrive()
+  }
+  /** How the mix is looked at */
+  get view(): MixView {
+    const { timeline, playback, selected, band } = this
+    return {
+      scale: timeline.scale,
+      scroll: timeline.element.scrollLeft,
+      head: playback.head,
+      selected,
+      band,
+      ...this.browser.state,
+    }
+  }
+  set view(view: MixView) {
+    this.playback.head = view.head
+    this.select(view.selected)
+    this.band = view.band in BAND_STYLES ? (view.band as ShownBand) : 'volume'
+    this.browser.state = view
+    this.timeline.restore(view)
   }
   async newMix(): Promise<void> {
     this.player.stop()
+    this.#views.leave()
     await this.document.createNew()
     this.#opened()
+    this.#views.arrive()
   }
   async duplicateMix(): Promise<void> {
     await this.document.duplicate()
@@ -300,18 +334,19 @@ export class App {
     this.#show(1)
   }
   #restored(): void {
-    this.#restoredTracks()
+    void this.#restoredTracks()
     this.#show(this.selected)
     void this.player.update(this.mix)
   }
-  #restoredTracks(): void {
-    for (const clip of this.mix.clips) void this.analyse(clip.track)
+  #restoredTracks(): Promise<unknown> {
+    const analysed = Promise.all(this.mix.clips.map((clip) => this.analyse(clip.track)))
     const { missing } = this.document
     if (missing.length)
       this.status.say(
         `${missing.length} track${missing.length > 1 ? 's are' : ' is'} not in the library: ${missing.map((m) => m.title).join(', ')}`,
         true
       )
+    return analysed
   }
   #edited(select: number): void {
     this.selected = select

@@ -11,6 +11,7 @@ export class TransportBar {
   readonly #time = byId('time')
   readonly #decks = byId('pos')
   readonly #summary = byId('mixinfo')
+  readonly #tempoLine = byId('tempoline')
   readonly #tempo = byId<HTMLInputElement>('mbpm')
 
   constructor(app: App) {
@@ -21,6 +22,7 @@ export class TransportBar {
     byId('cutr').onclick = () => app.cut('end')
     byId('bm').onclick = () => app.setTempo(app.mix.bpm - TEMPO_STEP)
     byId('bp').onclick = () => app.setTempo(app.mix.bpm + TEMPO_STEP)
+    this.#tempoLine.onclick = () => app.showBand(app.band === 'tempo' ? 'volume' : 'tempo')
     this.#tempo.onfocus = () => this.#tempo.select()
     this.#tempo.onkeydown = (e) => {
       if (e.key === 'Enter') this.#tempo.blur()
@@ -44,6 +46,7 @@ export class TransportBar {
   showMix(): void {
     const { mix } = this.#app,
       count = mix.clips.length
+    this.#tempoLine.classList.toggle('on', this.#app.band === 'tempo')
     this.#summary.textContent = count ? `${plural(count, 'track')} · ${clock(mix.toClock(mix.total))}` : ''
     if (document.activeElement !== this.#tempo) this.#tempo.value = count || mix.tempo ? mix.bpm.toFixed(1) : ''
   }

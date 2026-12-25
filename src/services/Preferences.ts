@@ -1,5 +1,5 @@
-/** Which track of the mix the library list looks at */
-export type OfferAfter = 'playhead' | 'last'
+/** Which track of the mix the library list looks at; 'own': none, the key is the user's choice */
+export type OfferAfter = 'playhead' | 'last' | 'own'
 
 interface Values {
   /** The mix that was open */
@@ -32,7 +32,8 @@ export class Preferences {
     this.#write('follow', on ? '1' : '0')
   }
   get offerAfter(): OfferAfter {
-    return this.#read('offerAfter') === 'last' ? 'last' : 'playhead'
+    const place = this.#read('offerAfter')
+    return place === 'last' || place === 'own' ? place : 'playhead'
   }
   set offerAfter(place: OfferAfter) {
     this.#write('offerAfter', place)
@@ -50,16 +51,30 @@ export class Preferences {
     this.#write('timelineHeight', String(px))
   }
 
+  /** How a mix was last looked at, as text */
+  view(id: string): string | null {
+    return this.#get(`view:${id}`)
+  }
+  keepView(id: string, view: string): void {
+    this.#set(`view:${id}`, view)
+  }
+
   #read(name: keyof Values): string | null {
+    return this.#get(KEYS[name])
+  }
+  #write(name: keyof Values, value: string): void {
+    this.#set(KEYS[name], value)
+  }
+  #get(key: string): string | null {
     try {
-      return localStorage.getItem(KEYS[name])
+      return localStorage.getItem(key)
     } catch {
       return null
     }
   }
-  #write(name: keyof Values, value: string): void {
+  #set(key: string, value: string): void {
     try {
-      localStorage.setItem(KEYS[name], value)
+      localStorage.setItem(key, value)
     } catch {
       /* private mode */
     }

@@ -19,7 +19,8 @@ export interface TrackCriteria {
   year?: number
   /** Unix seconds */
   since?: number
-  folder?: string
+  /** None: any */
+  folders?: readonly string[]
   /** Shows just these, whatever the key, tempo, year and folder */
   only?: (track: Track) => boolean
   used?: ReadonlySet<Track>
@@ -78,9 +79,10 @@ export class TrackSearch {
   }
 
   #passesFilters(track: Track): boolean {
-    const { only, used, folder, since, year = 0 } = this.#criteria
+    const { only, used, folders = [], since, year = 0 } = this.#criteria
     if (only) return only(track) && !used?.has(track)
-    if (used?.has(track) || (folder && track.folder !== folder) || (since && track.added < since)) return false
+    if (used?.has(track) || (folders.length > 0 && !folders.includes(track.folder)) || (since && track.added < since))
+      return false
     if (!year) return true
     return !!track.year && (year > 0 ? track.year >= year : track.year <= -year)
   }

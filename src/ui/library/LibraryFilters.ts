@@ -2,6 +2,7 @@ import type { App } from '#app/App'
 import { type KeyMode, KeyRelation, parseKey, relate } from '#domain/keys'
 import type { Track } from '#domain/Track'
 import type { TrackCriteria } from '#domain/TrackSearch'
+import type { FilterState } from '#services/MixView'
 import type { OfferAfter } from '#services/Preferences'
 import { Dropdown } from '#ui/Dropdown'
 import { byId, targetOf } from '#ui/dom'
@@ -59,10 +60,10 @@ export class LibraryFilters {
       app.browser.followMix()
       onChange()
     }
-    this.#anyKey.onclick = () => this.#set(() => (this.#all = !this.#all), this.#all)
+    this.#anyKey.onclick = () => this.#choose(() => (this.#all = !this.#all), this.#all)
     this.#keys.onclick = (e) => {
       const key = targetOf(e, '[data-k]')?.dataset.k
-      if (key) this.#set(() => ([this.#keyNumber, this.#keyMode] = parseKey(key)))
+      if (key) this.#choose(() => ([this.#keyNumber, this.#keyMode] = parseKey(key)))
     }
     this.#tolerances.onclick = (e) => {
       const percent = targetOf(e, '[data-t]')?.dataset.t
@@ -83,21 +84,46 @@ export class LibraryFilters {
       text: this.#search.value,
       year: Number(this.#year.value),
       since: days ? Date.now() / 1000 - days * DAY : 0,
-      folder: this.#folder.value,
+      folders: this.#folder.values,
       used: this.#used,
       ...(this.#maybeOnly ? { only: (track: Track) => this.#app.document.isMaybe(track) } : {}),
     }
   }
+  get state(): FilterState {
+    return {
+      all: this.#all,
+      keyNumber: this.#keyNumber,
+      keyMode: this.#keyMode,
+      tolerance: this.#tolerance,
+      maybeOnly: this.#maybeOnly,
+      text: this.#search.value,
+      year: this.#year.value,
+      added: this.#added.value,
+      folders: this.#folder.values,
+    }
+  }
+  set state(state: FilterState) {
+    this.#all = state.all
+    this.#keyNumber = state.keyNumber
+    this.#keyMode = state.keyMode
+    this.#tolerance = state.tolerance
+    this.#maybeOnly = state.maybeOnly
+    this.#search.value = state.text
+    this.#year.value = state.year
+    this.#added.value = state.added
+    this.#folder.values = state.folders ?? []
+  }
   /** Points at what fits after a track. `keepAll`: only if the user is not looking at everything */
   match(track: Track | undefined, keepAll = false): void {
+    if (this.#app.preferences.offerAfter === 'own') return
     if (!keepAll) this.#all = !track
     if (track?.key) [this.#keyNumber, this.#keyMode] = parseKey(track.key)
   }
   stepKey(by: number): void {
-    this.#set(() => (this.#keyNumber = ((this.#keyNumber + by + 11) % 12) + 1))
+    this.#choose(() => (this.#keyNumber = ((this.#keyNumber + by + 11) % 12) + 1))
   }
   toggleKeyMode(): void {
-    this.#set(() => (this.#keyMode = this.#keyMode === 'm' ? 'd' : 'm'))
+    this.#choose(() => (this.#keyMode = this.#keyMode === 'm' ? 'd' : 'm'))
   }
   clearSearch(): void {
     this.#search.value = ''
@@ -153,6 +179,12 @@ export class LibraryFilters {
     const relation = this.#all ? KeyRelation.Clash : relate(this.#key, key)
     const shown = relation === KeyRelation.Same || !this.#app.preferences.exactKey
     return `<div class="kb ${shown ? KEY_CLASS[relation] : ''}" data-k="${key}">${key}</div>`
+  }
+  /** The user's own key, or ALL: it is kept from now on, whatever is added to the mix */
+  #choose(change: () => void, all = false): void {
+    this.#app.preferences.offerAfter = 'own'
+    this.#after.value = 'own'
+    this.#set(change, all)
   }
   /** Choosing a key or tempo turns ALL off */
   #set(change: () => void, all = false): void {

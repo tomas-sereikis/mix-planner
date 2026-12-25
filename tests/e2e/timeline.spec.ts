@@ -244,7 +244,7 @@ for (const kind of ['gesture', 'wheel'] as const)
 test('the top bar fits with two tracks playing', async ({ page, planner }) => {
   await planner.headInto(1, 0.1)
   await expect(page.locator('.pp')).toHaveCount(2)
-  for (const width of [1990, 1970, 1820, 1800, 1680, 1660, 1512, 1470, 1450, 1250, 1230, 1180]) {
+  for (const width of [1890, 1870, 1750, 1730, 1512, 1496, 1480, 1300, 1280, 1180]) {
     await page.setViewportSize({ width, height: 900 })
     const over = await page.locator('#bar').evaluate((bar) => bar.scrollWidth - bar.clientWidth)
     expect.soft(over, `${width} px`).toBeLessThanOrEqual(0)
