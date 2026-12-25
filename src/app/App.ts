@@ -9,7 +9,7 @@ import { SoundCache } from '#audio/SoundCache'
 import type { Edge, Mix } from '#domain/Mix'
 import { clamp } from '#domain/math'
 import { isPlayable, type Track } from '#domain/Track'
-import type { LevelName } from '#domain/transitions'
+import { type LevelName, USUAL_LEVELS } from '#domain/transitions'
 import { Api } from '#services/Api'
 import { Preferences } from '#services/Preferences'
 import { LibraryBrowser } from '#ui/library/LibraryBrowser'
@@ -117,8 +117,7 @@ export class App {
       if (!(await this.library.analyse(track))) return
       this.mix.regrid(track)
       // Lengths may have changed under a playing mix
-      const { run } = this.player
-      if (run && this.mix.clips.some((c, j) => c.track === track && !run.channels.has(j))) this.player.redraw()
+      void this.player.update(this.mix)
     } catch (error) {
       this.status.say(`${track.title}: ${(error as Error).message}`)
     }
@@ -127,10 +126,11 @@ export class App {
 
   /* ---------- editing ---------- */
 
-  /** Call after every finished edit */
+  /** Call after every finished edit. A mix that is playing plays on */
   changed(): void {
     this.document.commit()
     this.refresh()
+    void this.player.update(this.mix)
   }
   refresh(): void {
     this.select(this.selected)
@@ -145,7 +145,6 @@ export class App {
   }
   add(track: Track, at = this.mix.clips.length): void {
     if (!this.requirePlayable(track)) return
-    this.player.stop()
     const clip = this.mix.add(track, at)
     void this.analyse(track)
     this.#edited(at)
@@ -158,60 +157,52 @@ export class App {
     return false
   }
   remove(j: number): void {
-    this.player.stop()
     this.mix.remove(j)
     this.#edited(this.selected)
   }
   move(j: number, by: number): void {
-    this.player.stop()
     this.#edited(this.mix.move(j, by))
   }
   /** Moves the 32 grid of clip j's track */
   shiftGrid(j: number, beats: number): void {
     const { track, grid } = this.mix.clips[j]
-    this.player.stop()
     grid.shift(beats)
     this.mix.regrid(track)
     this.api.saveGrid(track).catch((e: unknown) => this.status.error(e as Error))
     this.changed()
   }
-  /** Cuts at the playhead, by ear: playing goes on from the cut */
+  /** Cuts at the playhead, by ear */
   cut(edge: Edge): void {
-    const wasPlaying = this.player.active
     if (!this.mix.clips.length) return
     const j = this.mix.cut(edge, this.playback.head)
     if (j < 0) {
       this.status.say('A track keeps at least 32 beats: move the playhead further')
       return
     }
-    this.player.stop()
-    if (edge === 'start') this.playback.head = this.mix.clips[j].start
+    if (edge === 'start' && !this.player.playing) this.playback.head = this.mix.clips[j].start
     this.changed()
     this.timeline.reveal(this.playback.head)
-    if (wasPlaying) this.playback.start()
   }
   setOverlap(bars: number): void {
-    this.player.stop()
     this.mix.setOverlap(this.selected, bars)
     this.changed()
   }
-  /** Gives a transition its own volume line back */
+  /** Sets a volume of a transition back to the usual one */
   resetLevel(j: number, name: LevelName): void {
-    this.mix.clips[j][name] = null
+    this.mix.clips[j][name] = USUAL_LEVELS[name]
     this.player.redraw()
     this.changed()
   }
   /** Anything out of range returns to the tempo of the first track */
   setTempo(bpm: number): void {
-    const { mix, playback } = this,
-      before = mix.bpm,
-      { head, wanted } = playback
-    this.player.stop()
+    const { mix } = this,
+      before = mix.bpm
     mix.tempo = bpm >= SLOWEST && bpm <= FASTEST ? Math.round(bpm * 100) / 100 : null
     mix.layout()
-    playback.head = (head * before) / mix.bpm
-    this.changed()
-    if (wanted) playback.startSoon()
+    this.playback.head *= before / mix.bpm
+    this.document.commit()
+    this.refresh()
+    this.playback.updateSoon()
   }
   undo(): void {
     if (this.document.undo()) this.#restored()
@@ -245,6 +236,7 @@ export class App {
   /* ---------- mixes ---------- */
 
   async openMix(id: string): Promise<void> {
+    this.player.stop()
     await this.document.open(id)
     this.#restoredTracks()
     this.#opened()
@@ -272,9 +264,9 @@ export class App {
   #restored(): void {
     this.#restoredTracks()
     this.#show(this.selected)
+    void this.player.update(this.mix)
   }
   #restoredTracks(): void {
-    this.player.stop()
     for (const clip of this.mix.clips) void this.analyse(clip.track)
     const { missing } = this.document
     if (missing.length)

@@ -1,4 +1,5 @@
 import { type ChildProcess, spawn } from 'node:child_process'
+import { once } from 'node:events'
 import { mkdtempSync, readdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -24,8 +25,11 @@ export class Backend {
       this.#process.once('exit', (code) => reject(new Error(`the server stopped: ${code}`)))
     })
   }
-  stop(): void {
+  async stop(): Promise<void> {
+    // It may still be writing
+    const gone = once(this.#process, 'exit')
     this.#process.kill()
+    await gone
     rmSync(this.#data, { recursive: true, force: true })
   }
   /** Names of the files in one of its folders */

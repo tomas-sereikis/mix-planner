@@ -4,7 +4,6 @@ import type { ClipDrag, DragStep } from '#ui/timeline/ClipDrag'
 /** The line where the bass changes over */
 export class SwapDrag implements ClipDrag {
   readonly cursor = 'ew-resize'
-  readonly keepsPlaying = true
   readonly #app: App
   readonly #index: number
   /** Seconds into the overlap */
@@ -19,8 +18,5 @@ export class SwapDrag implements ClipDrag {
   move({ seconds, coarse }: DragStep): void {
     this.#app.mix.setSwap(this.#index, this.#from + seconds, coarse)
     this.#app.player.redraw()
-  }
-  finish(): void {
-    /* nothing to put right */
   }
 }

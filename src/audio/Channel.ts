@@ -1,7 +1,10 @@
+import type { Clip } from '#domain/Clip'
 import type { Mix } from '#domain/Mix'
 
 /** Seconds between two points of an automation curve */
 const STEP = 0.02
+/** Seconds a channel may be off its place and still count as right */
+const TOLERANCE = 0.004
 
 /** The EQ knob as decibels: 1 is untouched, 0 is out */
 export const decibels = (gain: number): number => (gain >= 0.99 ? 0 : Math.max(-40, 40 * (gain - 1)))
@@ -9,8 +12,8 @@ export const decibels = (gain: number): number => (gain >= 0.99 ? 0 : Math.max(-
 export interface ChannelOptions {
   context: BaseAudioContext
   mix: Mix
-  /** Of the clip */
-  index: number
+  clip: Clip
+  /** The track at the master tempo of the mix */
   buffer: AudioBuffer
   output: AudioNode
 }
@@ -20,11 +23,17 @@ export class Channel {
   readonly source: AudioBufferSourceNode
   /** Low, mid, high, volume */
   readonly controls: readonly AudioParam[]
-  readonly #mix: Mix
-  readonly #index: number
   readonly #volume: GainNode
+  /** Track seconds per second */
+  readonly #rate: number
+  #mix: Mix
+  #clip: Clip
+  /** Context time of the start, and the place in the buffer it began from and will end at */
+  #startedAt = 0
+  #from = 0
+  #to = 0
 
-  constructor({ context, mix, index, buffer, output }: ChannelOptions) {
+  constructor({ context, mix, clip, buffer, output }: ChannelOptions) {
     const filter = (type: BiquadFilterType, hertz: number): BiquadFilterNode => {
       const node = context.createBiquadFilter()
       node.type = type
@@ -32,7 +41,8 @@ export class Channel {
       return node
     }
     this.#mix = mix
-    this.#index = index
+    this.#clip = clip
+    this.#rate = mix.rate(clip.track)
     this.source = context.createBufferSource()
     this.source.buffer = buffer
     this.#volume = context.createGain()
@@ -45,13 +55,41 @@ export class Channel {
     this.controls = [low.gain, mid.gain, high.gain, this.#volume.gain]
   }
 
-  /** Plays from mix second `from`, starting at context time `at`. The buffer is already at the master tempo */
+  get clip(): Clip {
+    return this.#clip
+  }
+  /** Plays from mix second `from`, starting at context time `at` */
   start(at: number, from: number): void {
-    const clip = this.#mix.clips[this.#index]
-    this.source.start(at, clip.in / this.#mix.rate(clip.track) + from - clip.start, clip.end - from)
+    const { start, end } = this.#clip
+    this.#startedAt = at
+    this.#from = this.#clip.in / this.#rate + from - start
+    this.#to = this.#from + end - from
+    this.source.start(at, this.#from, end - from)
     this.#automate(at, from)
   }
-  /** The EQ changed while playing: draws the curves anew without interrupting the sound */
+  soundingAt(now: number): boolean {
+    return now >= this.#startedAt && this.#heardAt(now) < this.#to
+  }
+  /** Mix second of what is heard, as the clip lies now: an edit moves it, the sound itself goes on */
+  positionAt(now: number): number {
+    return this.#mix.toMix(this.#clip, this.#heardAt(now) * this.#rate)
+  }
+  /** The same clip in the mix as it is after an edit; undo makes new ones */
+  attach(mix: Mix, clip: Clip): void {
+    this.#mix = mix
+    this.#clip = clip
+  }
+  /** Whether it can simply go on when mix second `position` is heard at `now` */
+  isRight(now: number, position: number): boolean {
+    return (
+      this.soundingAt(now) &&
+      position >= this.#clip.start - TOLERANCE &&
+      this.#rate === this.#mix.rate(this.#clip.track) &&
+      Math.abs(this.positionAt(now) - position) < TOLERANCE &&
+      this.#clip.out / this.#rate <= this.#to + TOLERANCE
+    )
+  }
+  /** The EQ or the ends changed: draws the curves anew without interrupting the sound */
   redraw(at: number, from: number): void {
     for (const control of this.controls) control.cancelScheduledValues(0)
     this.#automate(at, from)
@@ -65,14 +103,19 @@ export class Channel {
     this.#volume.disconnect()
   }
 
+  /** Second of the buffer */
+  #heardAt(now: number): number {
+    return this.#from + now - this.#startedAt
+  }
   #automate(at: number, from: number): void {
-    const { end } = this.#mix.clips[this.#index],
+    const { end } = this.#clip,
+      index = this.#mix.clips.indexOf(this.#clip),
       duration = end - from
-    if (duration < STEP * 2) return
+    if (index < 0 || duration < STEP * 2) return
     const points = Math.ceil(duration / STEP) + 1,
       curves = this.controls.map(() => new Float32Array(points))
     for (let i = 0; i < points; i++) {
-      const gains = this.#mix.gains(this.#index, Math.min(end, from + (i / (points - 1)) * duration))
+      const gains = this.#mix.gains(index, Math.min(end, from + (i / (points - 1)) * duration))
       for (let band = 0; band < 3; band++) curves[band][i] = decibels(gains[band])
       curves[3][i] = gains[3]
     }

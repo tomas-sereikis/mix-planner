@@ -5,7 +5,6 @@ import type { Timeline } from '#ui/timeline/Timeline'
 /** One edge of a track */
 export class TrimDrag implements ClipDrag {
   readonly cursor = 'ew-resize'
-  readonly keepsPlaying = false
   readonly #mix: Mix
   readonly #timeline: Timeline
   readonly #index: number

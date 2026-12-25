@@ -123,7 +123,7 @@ test('volumes at the drop are dragged up and down', async ({ page, planner }) =>
   await expect(handle('outLevel')).toHaveText('40%')
   await page.screenshot({ path: 'test-results/volumes.png' })
   await handle('inLevel').dblclick()
-  expect((await planner.state()).clips[1].inLevel).toBeNull()
+  expect((await planner.state()).clips[1].inLevel).toBe(1)
   for (let i = 0; i < 5; i++) await page.keyboard.press('Meta+z')
   expect((await planner.state()).clips).toEqual(clips)
 })

@@ -11,8 +11,7 @@ export interface DragStep {
 /** Something being dragged on the timeline */
 export interface ClipDrag {
   readonly cursor: 'grabbing' | 'ew-resize' | 'ns-resize'
-  /** Whether the mix may go on playing meanwhile */
-  readonly keepsPlaying: boolean
   move(step: DragStep): void
-  finish(): void
+  /** Puts the picture right once the mouse is let go */
+  finish?(): void
 }

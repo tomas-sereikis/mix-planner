@@ -159,7 +159,7 @@ test('changing the tempo keeps every transition in bars', () => {
 })
 test('never both basses at once, and gains stay within 0..1, at any volumes', () => {
   const m = mixOf(150, 146)
-  const levels = [null, 0, 0.4, 0.8, 1]
+  const levels = [0, 0.4, 0.8, 1]
   for (const inLevel of levels)
     for (const outLevel of levels)
       for (const swap of [0, 0.5, 1]) {
@@ -222,7 +222,7 @@ test('MIX IN can start at any volume, with or without one at the drop', () => {
     [0.5, 1],
   ])
     close(at(share), volume, 1e-3)
-  clip.inLevel = null
+  clip.inLevel = 1
   close(at(0.25), 0.65, 1e-3)
   close(at(0.4999), 1, 1e-3)
 })
@@ -238,15 +238,23 @@ test('MIX OUT can end at any volume, with or without one at the drop', () => {
     [0.9999, 0.3],
   ])
     close(at(share), volume, 1e-3)
-  clip.outLevel = null
+  clip.outLevel = 1
   close(at(0.75), 0.65, 1e-3)
+})
+test('volumes run in straight lines, with no bends of their own between the handles', () => {
+  const m = mixOf(150, 150)
+  const clip = m.clips[1]
+  const volume = (j: number, share: number): number => m.gains(j, clip.start + share * m.overlapSeconds(clip))[3]
+  for (let share = 0.01; share < 0.49; share += 0.01) close(volume(1, share), share * 2)
+  for (let share = 0.51; share < 0.99; share += 0.01) close(volume(0, share), 2 - share * 2)
 })
 test('a mix saved before there were volumes opens with the usual ones', () => {
   const m = mixOf(150, 150)
   const { clips } = m.toJSON()
   const old = clips.map(({ inFrom: _from, inLevel: _in, outLevel: _out, outTo: _to, ...c }) => ({ ...c, mode: 'Cut' }))
   const { mix } = Mix.load({ clips: old }, () => m.clips[0].track)
-  assert.deepEqual([mix.clips[1].inLevel, mix.clips[1].outLevel], [null, null])
+  const { inFrom, inLevel, outLevel, outTo } = mix.clips[1]
+  assert.deepEqual([inFrom, inLevel, outLevel, outTo], [0, 1, 1, 0])
   assert.equal(mix.clips[1].overlap, 32)
 })
 test('moving, inserting and removing keep a valid layout', () => {

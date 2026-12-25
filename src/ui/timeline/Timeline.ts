@@ -28,6 +28,8 @@ export interface DropPlace {
 /** The mix on two lanes, redrawn from the model. Only the visible part of a waveform is painted, so any zoom stays sharp */
 export class Timeline {
   readonly element = byId('tl')
+  /** Something is being dragged: the view does not run after the playhead meanwhile */
+  dragging = false
   readonly #content = byId('tlIn')
   readonly #app: App
   readonly #template: TimelineTemplate
@@ -158,7 +160,7 @@ export class Timeline {
       x = this.xOf(playback.head),
       line = this.#content.querySelector<HTMLElement>('#ph')
     if (line) line.style.left = `${x}px`
-    if (!playing || !follow || !player.playing) return
+    if (!playing || !follow || !player.playing || this.dragging) return
     const inView = x - this.element.scrollLeft
     if (inView < 0 || inView > this.element.clientWidth - 80) this.scrollTo(x - 80)
   }

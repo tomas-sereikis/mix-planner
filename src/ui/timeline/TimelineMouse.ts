@@ -69,7 +69,8 @@ export class TimelineMouse {
       (up) => {
         if (dragging) {
           document.body.style.cursor = ''
-          drag?.finish()
+          this.#timeline.dragging = false
+          drag?.finish?.()
           this.#app.changed()
         } else if (!grip) this.#click(up, index)
         else if (grip.dataset.level && this.#isDouble(up)) this.#app.resetLevel(index, grip.dataset.level as LevelName)
@@ -89,7 +90,7 @@ export class TimelineMouse {
     return index > 0 && targetOf(event, '.clip') ? new SlideDrag(mix, index) : null
   }
   #begin(drag: ClipDrag, index: number): void {
-    if (!drag.keepsPlaying) this.#app.player.stop()
+    this.#timeline.dragging = true
     if (index) this.#app.selected = index
     document.body.style.cursor = drag.cursor
   }

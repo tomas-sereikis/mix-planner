@@ -2,7 +2,7 @@ import { Clip } from '#domain/Clip'
 import { clamp, EPS, nearest } from '#domain/math'
 import type { SavedClip, SavedMix } from '#domain/SavedMix'
 import { isPlayable, type PlayableTrack, type Track } from '#domain/Track'
-import { type Gains, incoming, outgoing, SILENT } from '#domain/transitions'
+import { type Gains, incoming, outgoing, SILENT, USUAL_LEVELS } from '#domain/transitions'
 
 export type Edge = 'start' | 'end'
 interface Trim {
@@ -313,8 +313,15 @@ export class Mix {
         continue
       }
       const clip = new Clip(track)
-      const { ov: overlap, swap, inFrom = null, inLevel = null, outLevel = null, outTo = null, trimmed } = s
-      Object.assign(clip, { overlap, swap, inFrom, inLevel, outLevel, outTo, trimmed: !!trimmed })
+      Object.assign(clip, {
+        overlap: s.ov,
+        swap: s.swap,
+        inFrom: s.inFrom ?? USUAL_LEVELS.inFrom,
+        inLevel: s.inLevel ?? USUAL_LEVELS.inLevel,
+        outLevel: s.outLevel ?? USUAL_LEVELS.outLevel,
+        outTo: s.outTo ?? USUAL_LEVELS.outTo,
+        trimmed: !!s.trimmed,
+      })
       if (clip.trimmed) Object.assign(clip, { in: s.inP, out: s.outP })
       mix.clips.push(clip)
     }

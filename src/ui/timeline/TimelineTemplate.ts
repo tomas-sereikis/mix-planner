@@ -1,7 +1,7 @@
 import type { App } from '#app/App'
 import type { Clip } from '#domain/Clip'
 import { KeyRelation, relate } from '#domain/keys'
-import { type LevelName, levelOf } from '#domain/transitions'
+import { type LevelName, USUAL_LEVELS } from '#domain/transitions'
 import { clock, escapeHtml } from '#ui/dom'
 import { VolumeScale } from '#ui/timeline/VolumeScale'
 
@@ -70,11 +70,10 @@ export class TimelineTemplate {
   }
   /** The handle of a volume line, on the track it belongs to */
   #level(j: number, name: LevelName, lane: number): string {
-    const clip = this.#app.mix.clips[j],
-      level = levelOf(clip, name),
+    const level = this.#app.mix.clips[j][name],
       onLaneB = (j % 2 === 1) === name.startsWith('in'),
       top = RULER + (onLaneB ? lane + GAP : 0) + HEADER + new VolumeScale(lane - HEADER).yOf(level)
-    return `<div class="lv ${name} ${clip[name] === null ? '' : 'set'}" data-j="${j}" data-level="${name}" data-lane="${lane - HEADER}" style="top:${top}px" title="${LEVEL_TITLES[name]}. Drag up or down; double click resets"><span class="num">${Math.round(level * 100)}%</span></div>`
+    return `<div class="lv ${name} ${level === USUAL_LEVELS[name] ? '' : 'set'}" data-j="${j}" data-level="${name}" data-lane="${lane - HEADER}" style="top:${top}px" title="${LEVEL_TITLES[name]}. Drag up or down; double click resets"><span class="num">${Math.round(level * 100)}%</span></div>`
   }
   /** When the incoming track starts and the outgoing one is gone; the bass changes over at the ◆ between them */
   #times(j: number, lane: number): string {

@@ -49,14 +49,18 @@ const advance = async (seconds: number): Promise<void> => {
   mock.timers.tick(500)
   await settle()
 }
-const startedAt = (): number => player.run?.startedAt ?? Number.NaN
+/** Context time at which a mix second is heard */
+const timeOf = (second: number): number => {
+  const { startedAt, from } = player.run ?? { startedAt: Number.NaN, from: 0 }
+  return startedAt + second - from
+}
 
 test('starts in the middle of a track at the right place and speed', async () => {
   await player.play(mixOf(150, 146), 20)
   const [at, offset] = audio.sources[0].started
-  Fixtures.close(at, startedAt())
+  Fixtures.close(at, timeOf(20))
   Fixtures.close(offset, 20.5)
-  audio.now = startedAt() + 3
+  audio.now = timeOf(23)
   Fixtures.close(player.position, 23)
 })
 test('the next track is loaded ahead and starts exactly on its place, at the master tempo in its own key', async () => {
@@ -70,7 +74,7 @@ test('the next track is loaded ahead and starts exactly on its place, at the mas
   Fixtures.close(audio.requests[1].rate, 150 / 146)
   const { started, playbackRate } = audio.sources[1]
   assert.equal(playbackRate.value, 1, 'speeding up here would change the key')
-  Fixtures.close(started[0], startedAt() + second.start)
+  Fixtures.close(started[0], timeOf(second.start))
   Fixtures.close(started[1], (second.in * 146) / 150)
   Fixtures.close(started[2], second.end - second.start)
 })
@@ -114,15 +118,16 @@ test('EQ curves are replaced, not piled up, when the transition changes while pl
   const mix = mixOf(150, 150)
   const from = mix.clips[1].start + 5
   await player.play(mix, from)
+  const began = timeOf(from)
   audio.now += 2
   mix.clips[1].inLevel = 0.3
   player.redraw()
   assert.equal(player.run?.channels.size, 2)
-  for (const [j, channel] of player.run?.channels ?? []) {
+  for (const [clip, channel] of player.run?.channels ?? []) {
     const controls = channel.controls as unknown as FakeParam[]
     for (const control of controls) assert.equal(control.curves.length, 1)
     const { values, at } = controls[3].curves[0]
-    Fixtures.close(values[0], mix.gains(j, from + at - startedAt())[3])
+    Fixtures.close(values[0], mix.gains(mix.clips.indexOf(clip), from + at - began)[3])
   }
 })
 test('tracks made ready beforehand are not loaded again, and another tempo is loaded anew', async () => {
@@ -144,6 +149,66 @@ test('tracks made ready beforehand are not loaded again, and another tempo is lo
     audio.requests.slice(2).map((r) => r.rate),
     [148 / 150, 148 / 146]
   )
+})
+test('an edit while playing does not break the sound: the track heard goes on, the moved one starts anew', async () => {
+  const mix = mixOf(150, 150, 150)
+  const [, second] = mix.clips
+  await player.play(mix, second.start + 5)
+  audio.now += 2
+  const before = player.position
+  assert.equal(audio.sources.length, 2)
+  mix.slide(1, second.start + 1.6)
+  await player.update(mix)
+  await settle()
+  Fixtures.close(player.position, before)
+  assert.ok(!audio.sources[0].stopped, 'the first track goes on')
+  assert.ok(audio.sources[1].stopped)
+  assert.equal(audio.sources.length, 2 + 1)
+  const [at, offset] = audio.sources[2].started
+  Fixtures.close(second.start + (offset - second.in), player.position + at - audio.now)
+  mix.trim(1, { edge: 'end', to: second.out - 60 })
+  audio.now += 1
+  await player.update(mix)
+  assert.ok(!audio.sources[0].stopped && !audio.sources[2].stopped, 'cutting what comes later touches nothing')
+})
+test('undo gives new clips, and the sound goes over to them', async () => {
+  const mix = mixOf(150, 150)
+  const tracks = new Map(mix.clips.map((c) => [c.track.file, c.track]))
+  await player.play(mix, 20)
+  audio.now += 2
+  const { mix: restored } = Mix.load(JSON.parse(JSON.stringify(mix)), (file) => tracks.get(file))
+  await player.update(restored)
+  assert.ok(!audio.sources[0].stopped)
+  assert.deepEqual([...(player.run?.channels.keys() ?? [])], [restored.clips[0]])
+})
+test('a new tempo comes in where the music is, and the old one sounds until it is ready', async () => {
+  const mix = mixOf(150)
+  await player.play(mix, 30)
+  audio.now += 2
+  const heard = mix.toTrack(mix.clips[0], player.position)
+  mix.tempo = 140
+  mix.layout()
+  Fixtures.close(mix.toTrack(mix.clips[0], player.position), heard)
+  const updating = player.update(mix)
+  assert.ok(!audio.sources[0].stopped)
+  await updating
+  await settle()
+  assert.ok(audio.sources[0].stopped && audio.sources.length === 2)
+  Fixtures.close(audio.requests[1].rate, 140 / 150)
+  const [at, offset] = audio.sources[1].started
+  Fixtures.close((offset * 140) / 150, heard + ((at - audio.now) * 140) / 150, 1e-3)
+})
+test('removing the track being heard goes on with what is left', async () => {
+  const mix = mixOf(150, 150)
+  await player.play(mix, 20)
+  audio.now += 1
+  mix.remove(0)
+  await player.update(mix)
+  await settle()
+  assert.ok(player.playing && audio.sources[0].stopped)
+  while (mix.clips.length) mix.remove(0)
+  await player.update(mix)
+  assert.ok(!player.playing)
 })
 test('silence is really quiet and full is untouched', () => {
   assert.equal(decibels(1), 0)

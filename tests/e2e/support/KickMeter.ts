@@ -30,7 +30,7 @@ export class KickMeter {
       mids.connect(context.destination)
       const flat = Object.assign(Object.create(mix), { clips: mix.clips, gains: () => [1, 1, 1, 1] })
       const buffer = await sounds.get(mix, track)
-      mixPlanner.player.channel({ context, mix: flat, index: j, buffer, output: mids }).start(0, start)
+      mixPlanner.player.channel({ context, mix: flat, clip: mix.clips[j], buffer, output: mids }).start(0, start)
       const sound = (await context.startRendering()).getChannelData(0)
       const levels = Array.from({ length: Math.floor(sound.length / hop) }, (_, i) => {
         let power = 0

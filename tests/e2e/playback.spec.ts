@@ -63,6 +63,41 @@ test('playing from anywhere, the preview and FOLLOW', async ({ page, planner }) 
   expect((await planner.state()).clips[1].outLevel).toBeLessThan(1)
 })
 
+test('the music plays on while the mix is edited', async ({ page, planner }) => {
+  await planner.arrange(...SET.slice(0, 3))
+  await page.click('#zf')
+  const { clips, bar } = await planner.state()
+  await page.evaluate(() => mixPlanner.playback.seek(mixPlanner.mix.clips[1].start - 30, true))
+  await planner.playing()
+  const scale = await planner.scale()
+  const heard = () =>
+    page.evaluate(() => {
+      const { mix, player } = mixPlanner
+      return { second: mix.toTrack(mix.clips[0], player.position), at: performance.now() }
+    })
+  const from = await heard()
+  const goesOn = async (what: string) => {
+    const now = await heard()
+    expect((await planner.state()).playing, what).toBe(true)
+    expect(Math.abs(now.second - from.second - (now.at - from.at) / 1000), what).toBeLessThan(0.15)
+  }
+  const { x, y, width } = await planner.box(planner.clip(1))
+  await planner.drag({ x: x + width / 2, y: y + 60 }, { by: 4 * bar * scale })
+  expect((await planner.state()).clips[1].start).not.toBe(clips[1].start)
+  await goesOn('sliding')
+  const edge = await planner.box(planner.clip(0).locator('.tm.r'))
+  await planner.drag({ x: edge.x + 6, y: edge.y + 40 }, { by: -4 * bar * scale })
+  await goesOn('trimming')
+  await page.click('[data-b="16"]')
+  await goesOn('the length of a transition')
+  await planner.drag(await planner.middle('.lv[data-j="1"][data-level="inFrom"]'), { by: 0, down: -20 })
+  await goesOn('a volume')
+  await page.keyboard.press('Meta+z')
+  await goesOn('undo')
+  await planner.pressOnClip(2, '.x')
+  await goesOn('removing another track')
+})
+
 test('quick listening takes over from the mix and gives it back', async ({ page, planner }) => {
   await planner.arrange(...SET.slice(0, 2))
   await page.keyboard.press(' ')

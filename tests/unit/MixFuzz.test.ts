@@ -27,7 +27,7 @@ for (let seed = 1; seed <= 12; seed++) {
       for (let x = grid + pick(8) * 4 * b; x <= len; x += (rnd() < 0.1 ? 48 : 32) * b) P.push(x)
       return Fixtures.track(bpm, { file: `f${i}`, title: `T${i}`, grid, len, phrases: P, key: `${1 + pick(12)}m` })
     })
-    const level = (): number | null => (pick(3) ? rnd() : null)
+    const level = (): number => pick(5) / 4
     const mix = new Mix(),
       find = (f: string) => lib.find((t) => t.file === f)
     for (let i = 0; i < 400; i++) {

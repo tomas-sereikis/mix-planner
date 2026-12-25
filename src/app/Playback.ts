@@ -20,7 +20,7 @@ export class Playback {
   #head = 0
   /** The playhead is held by the mouse: playing does not move it meanwhile */
   #held = false
-  #restart: ReturnType<typeof setTimeout> | undefined
+  #updating: ReturnType<typeof setTimeout> | undefined
   #warming: ReturnType<typeof setTimeout> | undefined
 
   constructor({ player, mix, selected, onMove }: PlaybackOptions) {
@@ -37,11 +37,6 @@ export class Playback {
   set head(second: number) {
     this.#head = clamp(second, 0, this.#mix().total)
   }
-  /** Sounding, loading, or about to start again after a tempo step */
-  get wanted(): boolean {
-    return this.#player.active || this.#restart !== undefined
-  }
-
   start(): void {
     if (this.#mix().clips.length) void this.#player.play(this.#mix(), this.#head)
   }
@@ -67,10 +62,10 @@ export class Playback {
     if (this.#player.active || play) this.start()
     else this.warm()
   }
-  /** Several quick steps of the tempo make one new start */
-  startSoon(): void {
-    this.#cancelRestart()
-    this.#restart = setTimeout(() => this.start(), 350)
+  /** After a change of tempo. Several quick steps are taken together, for each needs its tracks anew */
+  updateSoon(): void {
+    clearTimeout(this.#updating)
+    this.#updating = setTimeout(() => void this.#player.update(this.#mix()), 350)
   }
   /** Makes ready the tracks at the playhead and at the selected transition */
   warm(): void {
@@ -89,8 +84,7 @@ export class Playback {
   }
   /** The player started, stopped or began loading */
   playerChanged(): void {
-    if (this.#player.active) this.#cancelRestart()
-    else this.warm()
+    if (!this.#player.active) this.warm()
     if (this.#player.playing) requestAnimationFrame(() => this.#tick())
   }
 
@@ -101,9 +95,5 @@ export class Playback {
       this.#onMove(true)
     }
     requestAnimationFrame(() => this.#tick())
-  }
-  #cancelRestart(): void {
-    clearTimeout(this.#restart)
-    this.#restart = undefined
   }
 }

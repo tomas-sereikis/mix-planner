@@ -9,7 +9,7 @@ export const test = base.extend<{ backend: Backend; planner: Planner }>({
     const backend = new Backend(8790 + parallelIndex)
     await backend.ready()
     await use(backend)
-    backend.stop()
+    await backend.stop()
   },
   planner: async ({ page, backend }, use) => {
     const planner = new Planner(page)

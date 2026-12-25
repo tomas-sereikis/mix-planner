@@ -1,6 +1,6 @@
 import type { App } from '#app/App'
 import { clamp } from '#domain/math'
-import { type LevelName, levelOf } from '#domain/transitions'
+import type { LevelName } from '#domain/transitions'
 import type { ClipDrag, DragStep } from '#ui/timeline/ClipDrag'
 import type { VolumeScale } from '#ui/timeline/VolumeScale'
 
@@ -9,7 +9,6 @@ const STEP = 0.05
 /** A volume of a transition, at one of its ends or at the bass swap */
 export class LevelDrag implements ClipDrag {
   readonly cursor = 'ns-resize'
-  readonly keepsPlaying = true
   readonly #app: App
   readonly #index: number
   readonly #name: LevelName
@@ -21,14 +20,11 @@ export class LevelDrag implements ClipDrag {
     this.#index = index
     this.#name = name
     this.#scale = scale
-    this.#from = levelOf(app.mix.clips[index], name)
+    this.#from = app.mix.clips[index][name]
   }
   move({ down }: DragStep): void {
     const level = clamp(this.#from + this.#scale.change(down), 0, 1)
     this.#app.mix.clips[this.#index][this.#name] = Math.round(level / STEP) * STEP
     this.#app.player.redraw()
-  }
-  finish(): void {
-    /* nothing to put right */
   }
 }
