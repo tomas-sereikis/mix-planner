@@ -7,8 +7,10 @@ export interface SavedClip {
   outP: number
   /** Bars of overlap */
   ov: number
-  mode: string
   swap: number
+  /** Volumes at the swap; missing in mixes saved before there were any */
+  inLevel?: number | null
+  outLevel?: number | null
   trimmed: boolean
 }
 export interface SavedMix {

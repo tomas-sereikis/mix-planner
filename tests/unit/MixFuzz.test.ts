@@ -5,7 +5,6 @@ import { test } from 'node:test'
 import { BeatGrid } from '#domain/BeatGrid'
 import { Mix } from '#domain/Mix'
 import { nearest } from '#domain/math'
-import { MODES } from '#domain/transitions'
 import { Fixtures } from '#unit/Fixtures'
 
 function random(seed: number): () => number {
@@ -55,7 +54,7 @@ for (let seed = 1; seed <= 12; seed++) {
           }
         },
         () => {
-          if (j) mix.clips[j].mode = MODES[pick(3)]
+          if (j) Object.assign(mix.clips[j], { inLevel: pick(3) ? rnd() : null, outLevel: pick(3) ? rnd() : null })
         },
       ]
       edits[pick(edits.length)]()

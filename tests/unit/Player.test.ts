@@ -115,7 +115,7 @@ test('EQ curves are replaced, not piled up, when the transition changes while pl
   const from = mix.clips[1].start + 5
   await player.play(mix, from)
   audio.now += 2
-  mix.clips[1].mode = 'Cut'
+  mix.clips[1].inLevel = 0.3
   player.redraw()
   assert.equal(player.run?.channels.size, 2)
   for (const [j, channel] of player.run?.channels ?? []) {

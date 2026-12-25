@@ -3,7 +3,6 @@ import { test } from 'node:test'
 import { BeatGrid } from '#domain/BeatGrid'
 import { relate } from '#domain/keys'
 import { Mix } from '#domain/Mix'
-import { MODES } from '#domain/transitions'
 import { Fixtures } from '#unit/Fixtures'
 
 const { mix: mixOf, track, close, withinUnit } = Fixtures
@@ -127,17 +126,38 @@ test('changing the tempo keeps every transition in bars', () => {
   m.layout()
   for (const [i, c] of m.clips.entries()) close(c.start / m.bar, before[i])
 })
-test('Bass mode never lets both basses through, and gains stay within 0..1', () => {
+test('never both basses at once, and gains stay within 0..1, at any volumes', () => {
   const m = mixOf(150, 146)
-  for (const mode of MODES) {
-    m.clips[1].mode = mode
-    for (let i = 0; i <= 400; i++) {
-      const x = (i / 400) * m.total,
-        a = m.gains(0, x),
-        b = m.gains(1, x)
-      withinUnit([...a, ...b], mode)
-      if (mode === 'Bass') assert.ok(a[0] * a[3] * b[0] * b[3] < 1e-9)
-    }
+  const levels = [null, 0, 0.4, 0.8, 1]
+  for (const inLevel of levels)
+    for (const outLevel of levels)
+      for (const swap of [0, 0.5, 1]) {
+        Object.assign(m.clips[1], { inLevel, outLevel, swap })
+        for (let i = 0; i <= 200; i++) {
+          const [a, b] = [m.gains(0, (i / 200) * m.total), m.gains(1, (i / 200) * m.total)]
+          withinUnit([...a, ...b])
+          assert.ok(a[0] * a[3] * b[0] * b[3] < 1e-9)
+        }
+      }
+})
+test('MIX IN rises to its volume and is full from the drop; MIX OUT falls to its volume and then to nothing', () => {
+  const m = mixOf(150, 150)
+  const clip = m.clips[1]
+  Object.assign(clip, { inLevel: 0.8, outLevel: 0.4, swap: 0.5 })
+  const at = (share: number): number => clip.start + share * m.overlapSeconds(clip)
+  const volumes = (share: number): number[] => [m.gains(0, at(share))[3], m.gains(1, at(share))[3]]
+  const expected: [number, number, number][] = [
+    [0, 1, 0],
+    [0.25, 1, 0.4],
+    [0.4999, 1, 0.8],
+    [0.5, 0.4, 1],
+    [0.75, 0.2, 1],
+    [0.9999, 0, 1],
+  ]
+  for (const [share, out, into] of expected) {
+    const [a, b] = volumes(share)
+    close(a, out, 1e-3)
+    close(b, into, 1e-3)
   }
 })
 test('saving and opening gives the same mix; lost files are reported', () => {
@@ -147,7 +167,7 @@ test('saving and opening gives the same mix; lost files are reported', () => {
   m.layout()
   m.slide(1, m.clips[1].start + 8)
   m.trim(2, { edge: 'start', to: 9 })
-  m.clips[2].mode = 'Cut'
+  Object.assign(m.clips[2], { inLevel: 0.8, outLevel: 0.4 })
   m.setSwap(2, 3)
   const doc = JSON.parse(JSON.stringify(m))
   const { mix, missing } = Mix.load(doc, (f) => lib.get(f))
@@ -158,6 +178,14 @@ test('saving and opening gives the same mix; lost files are reported', () => {
   const lost = Mix.load(doc, (f) => lib.get(f))
   assert.equal(lost.missing.length, 1)
   assert.equal(lost.mix.clips.length, 2)
+})
+test('a mix saved before there were volumes opens with the usual ones', () => {
+  const m = mixOf(150, 150)
+  const { clips } = m.toJSON()
+  const old = clips.map(({ inLevel: _in, outLevel: _out, ...c }) => ({ ...c, mode: 'Cut' }))
+  const { mix } = Mix.load({ clips: old }, () => m.clips[0].track)
+  assert.deepEqual([mix.clips[1].inLevel, mix.clips[1].outLevel], [null, null])
+  assert.equal(mix.clips[1].overlap, 32)
 })
 test('moving, inserting and removing keep a valid layout', () => {
   const m = mixOf(150, 146, 154)

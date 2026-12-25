@@ -1,9 +1,9 @@
 import { BeatGrid } from '#domain/BeatGrid'
 import type { PlayableTrack } from '#domain/Track'
-import type { ModeName } from '#domain/transitions'
+import type { TransitionShape } from '#domain/transitions'
 
 /** A track's part in the mix. It plays track seconds [in, out], stretched to the master tempo */
-export class Clip {
+export class Clip implements TransitionShape {
   readonly track: PlayableTrack
   readonly grid: BeatGrid
   in: number
@@ -13,9 +13,11 @@ export class Clip {
   end = 0
   /** Bars shared with the clip before it */
   overlap = 32
-  mode: ModeName = 'Bass'
   /** Where in the overlap the bass changes over, 0..1 */
   swap = 0.5
+  inLevel: number | null = null
+  /** Of the clip before it: the whole transition is kept with the incoming track */
+  outLevel: number | null = null
   /** Cut by hand: a new analysis no longer moves its ends */
   trimmed = false
 

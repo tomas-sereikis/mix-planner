@@ -1,6 +1,7 @@
 import type { App } from '#app/App'
 import type { Waveform } from '#app/TrackLibrary'
 import type { Clip } from '#domain/Clip'
+import { VolumeScale } from '#ui/timeline/VolumeScale'
 
 const FONT = 'Helvetica Neue,sans-serif'
 /** Low, mid, high: colour and share of the height. Painted over each other in this order */
@@ -71,6 +72,7 @@ export class WaveformPainter {
     this.#waveform(picture, waveform)
     this.#beats(picture)
     this.#numbers(picture)
+    this.#volumes(picture)
   }
 
   #picture(
@@ -170,6 +172,34 @@ export class WaveformPainter {
   #lines({ context, density, width, height, xOf }: Picture, seconds: readonly number[], color: string): void {
     context.fillStyle = color
     for (const x of seconds.map(xOf)) if (x >= 0 && x <= width) context.fillRect(x, 0, density, height)
+  }
+  /** The volume lines over the transitions into and out of the clip */
+  #volumes(picture: Picture): void {
+    const { mix } = this.#app,
+      { clip, index } = picture,
+      next = mix.clips.at(index + 1)
+    if (index && clip.overlap) this.#volume(picture, clip.start, clip.start + mix.overlapSeconds(clip))
+    if (next?.overlap) this.#volume(picture, next.start, clip.end)
+  }
+  /** Between two mix seconds */
+  #volume(picture: Picture, start: number, end: number): void {
+    const { context, index, clip, width, height, density, secondAt, xOf } = picture,
+      { mix } = this.#app,
+      scale = new VolumeScale(height / density),
+      from = Math.max(0, Math.ceil(xOf(mix.toTrack(clip, start)))),
+      to = Math.min(width, Math.floor(xOf(mix.toTrack(clip, end))))
+    if (to <= from) return
+    const line = new Path2D()
+    for (let x = from; x <= to; x++)
+      line.lineTo(x, scale.yOf(mix.gains(index, mix.toMix(clip, secondAt(x)))[3]) * density)
+    const area = new Path2D(line)
+    area.lineTo(to, scale.yOf(0) * density)
+    area.lineTo(from, scale.yOf(0) * density)
+    context.fillStyle = 'rgba(255,226,122,.13)'
+    context.fill(area)
+    context.strokeStyle = '#ffe27a'
+    context.lineWidth = 1.5 * density
+    context.stroke(line)
   }
   #numbers({ context, clip, width, height, density, beat, xOf }: Picture): void {
     context.font = `700 ${10 * density}px ${FONT}`

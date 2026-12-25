@@ -2,7 +2,7 @@ import { Clip } from '#domain/Clip'
 import { clamp, EPS, nearest } from '#domain/math'
 import type { SavedClip, SavedMix } from '#domain/SavedMix'
 import { isPlayable, type PlayableTrack, type Track } from '#domain/Track'
-import { blend, type Gains, isMode, SILENT } from '#domain/transitions'
+import { type Gains, incoming, outgoing, SILENT } from '#domain/transitions'
 
 export type Edge = 'start' | 'end'
 interface Trim {
@@ -240,9 +240,9 @@ export class Mix {
     if (!clip.covers(second)) return SILENT
     let gains: Gains = [1, 1, 1, 1]
     if (j && clip.overlap && second < clip.start + this.overlapSeconds(clip))
-      gains = blend(clip.mode, (second - clip.start) / this.overlapSeconds(clip), clip.swap).incoming
+      gains = incoming((second - clip.start) / this.overlapSeconds(clip), clip)
     if (next?.overlap && second > next.start) {
-      const out = blend(next.mode, Math.min(1, (second - next.start) / this.overlapSeconds(next)), next.swap).leaving
+      const out = outgoing(Math.min(1, (second - next.start) / this.overlapSeconds(next)), next)
       gains = [gains[0] * out[0], gains[1] * out[1], gains[2] * out[2], gains[3] * out[3]]
     }
     return gains
@@ -260,8 +260,9 @@ export class Mix {
         inP: c.in,
         outP: c.out,
         ov: c.overlap,
-        mode: c.mode,
         swap: c.swap,
+        inLevel: c.inLevel,
+        outLevel: c.outLevel,
         trimmed: c.trimmed,
       })),
     }
@@ -278,7 +279,8 @@ export class Mix {
         continue
       }
       const clip = new Clip(track)
-      Object.assign(clip, { overlap: s.ov, mode: isMode(s.mode) ? s.mode : 'Bass', swap: s.swap, trimmed: !!s.trimmed })
+      const { ov: overlap, swap, inLevel = null, outLevel = null, trimmed } = s
+      Object.assign(clip, { overlap, swap, inLevel, outLevel, trimmed: !!trimmed })
       if (clip.trimmed) Object.assign(clip, { in: s.inP, out: s.outP })
       mix.clips.push(clip)
     }

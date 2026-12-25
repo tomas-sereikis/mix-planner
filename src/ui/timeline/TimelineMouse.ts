@@ -1,10 +1,12 @@
 import type { App } from '#app/App'
 import { blurFocused, followMouse, targetOf } from '#ui/dom'
 import type { ClipDrag } from '#ui/timeline/ClipDrag'
+import { LevelDrag, type LevelName } from '#ui/timeline/LevelDrag'
 import { SlideDrag } from '#ui/timeline/SlideDrag'
 import { SwapDrag } from '#ui/timeline/SwapDrag'
 import type { Timeline } from '#ui/timeline/Timeline'
 import { TrimDrag } from '#ui/timeline/TrimDrag'
+import { VolumeScale } from '#ui/timeline/VolumeScale'
 
 /** Pixels the mouse may move and still be a click */
 const CLICK = 3
@@ -52,15 +54,15 @@ export class TimelineMouse {
   /** A press that becomes a drag once the mouse moves, and is a click otherwise */
   #hold(event: MouseEvent, index: number): void {
     const drag = this.#dragFor(event, index),
-      grip = targetOf(event, '.tm,.sw')
+      grip = targetOf(event, '.tm,.sw,.lv')
     let dragging = false
     followMouse(
       (move) => {
-        const by = move.clientX - event.clientX
-        if (!drag || (!dragging && Math.abs(by) <= CLICK)) return
+        const [right, down] = [move.clientX - event.clientX, move.clientY - event.clientY]
+        if (!drag || (!dragging && Math.hypot(right, down) <= CLICK)) return
         if (!dragging) this.#begin(drag, index)
         dragging = true
-        drag.move(by / this.#timeline.scale, move.shiftKey)
+        drag.move({ seconds: right / this.#timeline.scale, down, coarse: move.shiftKey })
         this.#timeline.draw()
       },
       (up) => {
@@ -69,12 +71,18 @@ export class TimelineMouse {
           drag?.finish()
           this.#app.changed()
         } else if (!grip) this.#click(up, index)
+        else if (grip.dataset.level && this.#isDouble(up)) this.#app.resetLevel(index, grip.dataset.level as LevelName)
       }
     )
   }
   #dragFor(event: MouseEvent, index: number): ClipDrag | null {
     const { mix } = this.#app,
-      edge = targetOf(event, '.tm')
+      edge = targetOf(event, '.tm'),
+      level = targetOf(event, '.lv')
+    if (level) {
+      const { level: name, lane } = level.dataset
+      return new LevelDrag({ app: this.#app, index, name: name as LevelName, scale: new VolumeScale(Number(lane)) })
+    }
     if (targetOf(event, '.sw')) return new SwapDrag(this.#app, index)
     if (edge) return new TrimDrag({ mix, timeline: this.#timeline, index, edge: edge.matches('.l') ? 'start' : 'end' })
     return index > 0 && targetOf(event, '.clip') ? new SlideDrag(mix, index) : null

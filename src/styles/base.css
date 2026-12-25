@@ -156,20 +156,20 @@ kbd {
 #save {
   min-width: 62px;
 }
-@media (max-width: 1820px) {
+@media (max-width: 1650px) {
   .pp .tr,
   #bar .rd .lbl,
   #bar .rd .dm {
     display: none;
   }
 }
-@media (max-width: 1640px) {
+@media (max-width: 1470px) {
   #mixinfo,
   #trx .lbl {
     display: none;
   }
 }
-@media (max-width: 1500px) {
+@media (max-width: 1330px) {
   #bar {
     gap: 6px;
     padding: 0 8px;
@@ -183,7 +183,7 @@ kbd {
   }
 }
 /* Zooming is left to the fingers and keys */
-@media (max-width: 1300px) {
+@media (max-width: 1200px) {
   #hear span,
   #mixbtn span,
   #zi,

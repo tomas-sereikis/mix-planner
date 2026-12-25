@@ -46,8 +46,10 @@ test('playing from anywhere, the preview and FOLLOW', async ({ page, planner }) 
   await page.click('#follow')
   await page.waitForTimeout(200)
   expect(await inView()).toBe(true)
-  await page.click('[data-m="Cut"]')
-  expect((await planner.state()).playing, 'changing the mode keeps playing').toBe(true)
+  await page.evaluate(() => mixPlanner.timeline.reveal(mixPlanner.mix.clips[1].start))
+  await planner.drag(await planner.middle('.lv[data-j="1"][data-level="outLevel"]'), { by: 0, down: 25 })
+  expect((await planner.state()).playing, 'changing a volume keeps playing').toBe(true)
+  expect((await planner.state()).clips[1].outLevel).toBeLessThan(1)
 })
 
 test('quick listening takes over from the mix and gives it back', async ({ page, planner }) => {

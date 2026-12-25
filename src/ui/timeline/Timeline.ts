@@ -141,6 +141,7 @@ export class Timeline {
       element.classList.toggle('no-in', (clip.start - last) * this.#scale < ROOM_FOR_TIMES)
       element.classList.toggle('no-out', (next - mix.clips[j - 1].end) * this.#scale < ROOM_FOR_TIMES)
     })
+    this.#each('.lv', (element, clip) => this.#put(element, clip.start + clip.swap * mix.overlapSeconds(clip)))
     this.#each('.sw', (element, clip) => this.#put(element, clip.start + clip.swap * mix.overlapSeconds(clip)))
   }
   repaint(): void {

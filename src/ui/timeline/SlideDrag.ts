@@ -1,6 +1,6 @@
 import type { Clip } from '#domain/Clip'
 import type { Mix } from '#domain/Mix'
-import type { ClipDrag } from '#ui/timeline/ClipDrag'
+import type { ClipDrag, DragStep } from '#ui/timeline/ClipDrag'
 
 /** A whole track, moved against the one before it */
 export class SlideDrag implements ClipDrag {
@@ -19,10 +19,10 @@ export class SlideDrag implements ClipDrag {
     this.#before = mix.clips[index - 1]
     this.#end = { out: this.#before.out, trimmed: this.#before.trimmed }
   }
-  move(by: number, coarse: boolean): void {
+  move({ seconds, coarse }: DragStep): void {
     // Going far left cuts the end of the track before; coming back gives it back
     Object.assign(this.#before, this.#end)
-    this.#mix.layout().slide(this.#index, this.#start + by, coarse)
+    this.#mix.layout().slide(this.#index, this.#start + seconds, coarse)
   }
   finish(): void {
     /* nothing to put right */

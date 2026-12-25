@@ -35,9 +35,7 @@ test('sliding, the bass swap and the transition buttons', async ({ page, planner
     mixPlanner.timeline.draw()
   })
   await page.click('[data-b="16"]')
-  await page.click('[data-m="Blend"]')
-  now = await planner.state()
-  expect([now.clips[1].overlap, now.clips[1].mode]).toEqual([16, 'Blend'])
+  expect((await planner.state()).clips[1].overlap).toBe(16)
 })
 
 test('cutting at the edges and at the playhead', async ({ page, planner }) => {
@@ -91,6 +89,30 @@ test('a track cut at its start can be moved far over the one before it', async (
   expect(now.clips[0].out, 'the first track makes room').toBeLessThan(clips[0].out)
   expect(now.clips[0].end).toBeLessThanOrEqual(now.clips[1].end + 1e-6)
   await page.keyboard.press('Meta+z')
+  expect((await planner.state()).clips).toEqual(clips)
+})
+
+test('volumes at the drop are dragged up and down', async ({ page, planner }) => {
+  await page.evaluate(() => {
+    mixPlanner.timeline.setHeight(420)
+    mixPlanner.timeline.zoom(3)
+    mixPlanner.timeline.reveal(mixPlanner.mix.clips[1].start)
+  })
+  const handle = (name: string) => page.locator(`.lv[data-j="1"][data-level="${name}"]`)
+  const { clips } = await planner.state()
+  const height = Number(await handle('inLevel').getAttribute('data-lane')) - 27
+  await planner.drag(await planner.middle(handle('inLevel')), { by: 0, down: 0.2 * height })
+  await planner.drag(await planner.middle(handle('outLevel')), { by: 30, down: 0.6 * height })
+  const now = await planner.state()
+  expect(now.clips[1].inLevel).toBeCloseTo(0.8, 6)
+  expect(now.clips[1].outLevel).toBeCloseTo(0.4, 6)
+  expect(now.clips[1].start).toBe(clips[1].start)
+  await expect(handle('inLevel')).toHaveText('80%')
+  await expect(handle('outLevel')).toHaveText('40%')
+  await page.screenshot({ path: 'test-results/volumes.png' })
+  await handle('inLevel').dblclick()
+  expect((await planner.state()).clips[1].inLevel).toBeNull()
+  for (let i = 0; i < 3; i++) await page.keyboard.press('Meta+z')
   expect((await planner.state()).clips).toEqual(clips)
 })
 
@@ -164,7 +186,7 @@ for (const kind of ['gesture', 'wheel'] as const)
 test('the top bar fits with two tracks playing', async ({ page, planner }) => {
   await planner.headInto(1, 0.1)
   await expect(page.locator('.pp')).toHaveCount(2)
-  for (const width of [1840, 1700, 1650, 1512, 1505, 1465, 1400, 1310, 1180]) {
+  for (const width of [1660, 1640, 1512, 1480, 1460, 1340, 1320, 1210, 1180]) {
     await page.setViewportSize({ width, height: 900 })
     const over = await page.locator('#bar').evaluate((bar) => bar.scrollWidth - bar.clientWidth)
     expect.soft(over, `${width} px`).toBeLessThanOrEqual(0)

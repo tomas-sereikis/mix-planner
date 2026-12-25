@@ -9,7 +9,6 @@ import { SoundCache } from '#audio/SoundCache'
 import type { Edge, Mix } from '#domain/Mix'
 import { clamp } from '#domain/math'
 import { isPlayable, type Track } from '#domain/Track'
-import type { ModeName } from '#domain/transitions'
 import { Api } from '#services/Api'
 import { Preferences } from '#services/Preferences'
 import { LibraryBrowser } from '#ui/library/LibraryBrowser'
@@ -18,6 +17,7 @@ import { MixTitle } from '#ui/MixTitle'
 import { StatusLine } from '#ui/StatusLine'
 import { TransitionBar } from '#ui/TransitionBar'
 import { TransportBar } from '#ui/TransportBar'
+import type { LevelName } from '#ui/timeline/LevelDrag'
 import { Timeline } from '#ui/timeline/Timeline'
 
 const SLOWEST = 60,
@@ -195,8 +195,9 @@ export class App {
     this.mix.setOverlap(this.selected, bars)
     this.changed()
   }
-  setMode(mode: ModeName): void {
-    this.mix.clips[this.selected].mode = mode
+  /** Gives a transition its own volume line back */
+  resetLevel(j: number, name: LevelName): void {
+    this.mix.clips[j][name] = null
     this.player.redraw()
     this.changed()
   }

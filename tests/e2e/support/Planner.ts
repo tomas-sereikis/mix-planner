@@ -1,7 +1,7 @@
 import type { Locator, Page } from '@playwright/test'
 
 export type Point = { x: number; y: number }
-type Drag = { by: number; keys?: string }
+type Drag = { by: number; down?: number; keys?: string }
 
 /** The window as a user has it: what can be done in it, and what state it is in */
 export class Planner {
@@ -65,7 +65,8 @@ export class Planner {
           out: c.out,
           overlap: c.overlap,
           swap: c.swap,
-          mode: c.mode,
+          inLevel: c.inLevel,
+          outLevel: c.outLevel,
           off: j ? mix.offBy(j) : 0,
         })),
       }
@@ -99,11 +100,11 @@ export class Planner {
     const { x, y, width, height } = await this.box(target)
     return { x: x + width / 2, y: y + height * 0.6 }
   }
-  async drag(from: Point, { by, keys }: Drag): Promise<void> {
+  async drag(from: Point, { by, down = 0, keys }: Drag): Promise<void> {
     if (keys) await this.page.keyboard.down(keys)
     await this.page.mouse.move(from.x, from.y)
     await this.page.mouse.down()
-    await this.page.mouse.move(from.x + by, from.y, { steps: 6 })
+    await this.page.mouse.move(from.x + by, from.y + down, { steps: 6 })
     await this.page.mouse.up()
     if (keys) await this.page.keyboard.up(keys)
   }

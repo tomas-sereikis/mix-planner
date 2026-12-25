@@ -1,5 +1,5 @@
 import type { Edge, Mix } from '#domain/Mix'
-import type { ClipDrag } from '#ui/timeline/ClipDrag'
+import type { ClipDrag, DragStep } from '#ui/timeline/ClipDrag'
 import type { Timeline } from '#ui/timeline/Timeline'
 
 /** One edge of a track */
@@ -25,10 +25,10 @@ export class TrimDrag implements ClipDrag {
     this.#start = clip.start
     this.#transitions = mix.transitionsOf(index)
   }
-  move(by: number, coarse: boolean): void {
+  move({ seconds, coarse }: DragStep): void {
     const clip = this.#mix.clips[this.#index],
       rate = this.#mix.rate(clip.track)
-    this.#mix.trim(this.#index, { edge: this.#edge, to: this.#from + by * rate, coarse })
+    this.#mix.trim(this.#index, { edge: this.#edge, to: this.#from + seconds * rate, coarse })
     // The clip's place in the mix is kept, so the sound would slide under the pointer: the edge should move instead
     if (this.#edge === 'start')
       this.#timeline.holdAside(((clip.in - this.#from) / rate + this.#start - clip.start) * this.#timeline.scale)
