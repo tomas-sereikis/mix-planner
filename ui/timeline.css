@@ -21,6 +21,7 @@
   cursor: text;
 }
 #ruler span {
+  pointer-events: none;
   position: absolute;
   top: 5px;
   font:

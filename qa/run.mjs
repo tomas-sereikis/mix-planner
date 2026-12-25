@@ -253,6 +253,46 @@ try {
   check('mode button', await ev(() => mixPlanner.mix.clips[1].mode === 'Blend'));
   await page.click('[data-m="Bass"]');
 
+  // Zooming with the fingers: the same place stays under the pointer, and the elements under it are kept,
+  // otherwise the engine loses the gesture halfway
+  await page.click('#zf');
+  await wait(100);
+  for (const kind of ['gesture', 'wheel']) {
+    const z = await ev(async how => {
+      const { tl: view, mix } = mixPlanner,
+        clip = document.querySelector('.clip[data-j="2"]'),
+        x = clip.getBoundingClientRect().left + 60,
+        under = () => (view.el.scrollLeft + x - view.el.getBoundingClientRect().left - 16) / view.px,
+        frame = () => new Promise(r => requestAnimationFrame(() => r())),
+        fire = (type, more) => {
+          const e = new Event(type, { bubbles: true, cancelable: true });
+          clip.dispatchEvent(Object.assign(e, { clientX: x, ...more }));
+          return e.defaultPrevented;
+        };
+      const t0 = under(),
+        px0 = view.px;
+      let off = 0,
+        slow = 0,
+        held = true;
+      if (how === 'gesture') held = fire('gesturestart', { scale: 1 });
+      for (let i = 1; i <= 40; i++) {
+        held &&= how === 'gesture' ? fire('gesturechange', { scale: 1 + i / 10 }) : fire('wheel', { ctrlKey: true, deltaY: -6 });
+        await frame();
+        off = Math.max(off, Math.abs(under() - t0) * view.px);
+        const b = performance.now();
+        view.place();
+        view.repaint();
+        slow = Math.max(slow, performance.now() - b);
+      }
+      if (how === 'gesture') fire('gestureend', { scale: 5 });
+      await frame();
+      const r = { grew: view.px / px0, off, slow, held, same: clip.isConnected, tracks: mix.clips.length };
+      view.fit();
+      return r;
+    }, kind);
+    check(`${kind} zoom is smooth and stays in place`, z.held && z.same && z.grew > 5 && z.off < 1.5 && z.slow < 16, z);
+  }
+
   // Playing
   await page.click('#zf');
   const ruler = await box('#ruler');

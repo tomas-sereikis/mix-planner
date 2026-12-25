@@ -6,6 +6,8 @@ import { MODES, marks, phrases, pos32, rel } from './model.js';
 const LEFT = 16,
   RULER = 24,
   GAP = 20,
+  MIN = 0.3, // px a second
+  MAX = 300,
   FONT = 'Helvetica Neue,sans-serif';
 // How much of the track is left out at an edge
 const cutTag = s => (s >= 1 ? `<span class="num">−${fmt(s)}</span>` : '');
@@ -38,15 +40,7 @@ export class Timeline {
           this.repaint();
         });
     });
-    this.el.addEventListener(
-      'wheel',
-      e => {
-        if (!e.ctrlKey && !e.metaKey) return;
-        e.preventDefault();
-        this.zoom(Math.exp(-e.deltaY * 0.01), e.clientX - this.el.getBoundingClientRect().left);
-      },
-      { passive: false },
-    );
+    this.#gestures();
     this.in.addEventListener('mousedown', e => this.#down(e));
     $('zi').onclick = () => this.zoom(1.8);
     $('zo').onclick = () => this.zoom(1 / 1.8);
@@ -75,11 +69,75 @@ export class Timeline {
     if (!keep) store.set('th', h);
     this.draw();
   }
-  zoom(by, cx = this.el.clientWidth / 2) {
-    const t = (this.el.scrollLeft + cx - LEFT) / this.px;
-    this.px = Math.max(0.3, Math.min(300, this.px * by));
-    this.draw();
-    this.scroll(this.X(t) - cx);
+  zoom(by, cx) {
+    this.#zoomTo(this.px * by, this.#anchor(cx));
+  }
+  // The moment that stays in place while zooming: the playhead when it is followed, else what is under the pointer
+  #anchor(cx = this.el.clientWidth / 2) {
+    const { app } = this,
+      ph = this.X(app.head) - this.el.scrollLeft;
+    if (app.follow && app.player.playing && ph >= 0 && ph <= this.el.clientWidth) return { head: true, cx: ph };
+    return { t: (this.el.scrollLeft + cx - LEFT) / this.px, cx };
+  }
+  #zoomTo(px, { t, cx, head }) {
+    this.px = Math.max(MIN, Math.min(MAX, px));
+    this.place();
+    this.scroll(this.X(head ? this.app.head : t) - cx);
+    this.repaint();
+    this.playhead();
+  }
+  // Pinching arrives as gesture events in the app's engine and as Ctrl + wheel in others; drawn once a frame
+  #gestures() {
+    let from = null,
+      next = null,
+      raf = 0;
+    const left = () => this.el.getBoundingClientRect().left,
+      frame = f => {
+        next = f;
+        if (!raf)
+          raf = requestAnimationFrame(() => {
+            raf = 0;
+            next();
+          });
+      };
+    const pinch = e => {
+      e.preventDefault();
+      if (!from) return;
+      const { px, at } = from,
+        { scale } = e;
+      frame(() => this.#zoomTo(px * Math.pow(scale, 1.5), at));
+    };
+    // Anywhere else in the window a pinch does nothing, instead of enlarging the page
+    addEventListener('gesturestart', e => {
+      e.preventDefault();
+      from = this.el.contains(e.target) ? { px: this.px, at: this.#anchor(e.clientX - left()) } : null;
+    });
+    addEventListener('gesturechange', pinch);
+    addEventListener('gestureend', e => {
+      pinch(e);
+      from = null;
+    });
+    // One anchor for a whole run of wheel steps: taken anew at each, rounding would let the picture creep away
+    let run = null;
+    addEventListener(
+      'wheel',
+      e => {
+        if (!e.ctrlKey && !e.metaKey) {
+          // Two fingers rarely move straight apart: no sliding during a pinch
+          if (from) e.preventDefault();
+          return;
+        }
+        e.preventDefault();
+        if (from || !this.el.contains(e.target)) return;
+        const x = e.clientX;
+        if (!run || e.timeStamp - run.time > 250 || Math.abs(x - run.x) > 3) run = { x, px: this.px, at: this.#anchor(x - left()) };
+        run.time = e.timeStamp;
+        run.px = Math.max(MIN, Math.min(MAX, run.px * Math.exp(-e.deltaY * 0.01)));
+        const { px, at } = run;
+        frame(() => this.#zoomTo(px, at));
+      },
+      { passive: false },
+    );
   }
   fit() {
     this.px = Math.max(0.3, Math.min(12, (this.el.clientWidth - 60) / Math.max(60, this.app.mix.total)));
@@ -122,32 +180,26 @@ export class Timeline {
     const { app } = this,
       { mix, sel } = app,
       C = mix.clips,
-      tot = mix.total,
-      X = s => this.X(s);
+      tot = mix.total;
     const lh = (this.lh = Math.max(40, (this.el.clientHeight - RULER - GAP - 12) / 2)),
       full = lh * 2 + GAP;
-    this.in.style.width = Math.max(this.el.clientWidth, X(tot) + 200) + 'px';
     if (!C.length) {
       this.in.innerHTML = `<div id="blank" style="width:${this.el.clientWidth}px">Drag a track here from the list below, or select it and press Enter.<br>After the first track the list shows what fits next.</div><div id="ph" hidden></div>`;
     } else {
-      const step = [1, 2, 5, 10, 15, 30, 60, 120, 300].find(s => s * this.px >= 70) || 600;
-      let h = '<div id="ruler">';
-      for (let s = 0; s <= tot + step; s += step) h += `<span style="left:${X(s)}px">${fmt(s)}</span>`;
-      h += `</div><div class="lane" style="top:${RULER}px;height:${lh}px"><b>A</b></div><div class="lane" style="top:${RULER + lh + GAP}px;height:${lh}px"><b>B</b></div>`;
+      let h = `<div id="ruler"></div><div class="lane" style="top:${RULER}px;height:${lh}px"><b>A</b></div><div class="lane" style="top:${RULER + lh + GAP}px;height:${lh}px"><b>B</b></div>`;
       C.forEach((m, j) => {
         if (!j || !m.ov) return;
-        const len = mix.len(m),
-          r = rel(C[j - 1].t.key, m.t.key),
+        const r = rel(C[j - 1].t.key, m.t.key),
           off = mix.off32(j);
         h +=
-          `<div class="ov ${j === sel ? 'sel' : ''}" data-j="${j}" style="left:${X(m.s)}px;width:${len * this.px}px;top:${RULER}px;height:${full}px"><span class="tag" style="top:${lh + 3}px;color:var(--${r < 2 ? 'ok' : r === 2 ? 'en' : 'no'})">${esc(C[j - 1].t.key || '?')}→${esc(m.t.key || '?')} <span style="color:${off % 4 ? 'var(--no)' : off ? '#bbb' : 'var(--ok)'}">${off ? '32 +' + off : '32 ✓'}</span></span></div>` +
-          `<div class="sw" data-j="${j}" style="left:${X(m.s + m.swap * len)}px;top:${RULER}px;height:${full}px"><i style="top:${lh + 4}px;padding:0 3px;left:-7px" title="${m.mode} swap: drag">◆</i></div>`;
+          `<div class="ov ${j === sel ? 'sel' : ''}" data-j="${j}" style="top:${RULER}px;height:${full}px"><span class="tag" style="top:${lh + 3}px;color:var(--${r < 2 ? 'ok' : r === 2 ? 'en' : 'no'})">${esc(C[j - 1].t.key || '?')}→${esc(m.t.key || '?')} <span style="color:${off % 4 ? 'var(--no)' : off ? '#bbb' : 'var(--ok)'}">${off ? '32 +' + off : '32 ✓'}</span></span></div>` +
+          `<div class="sw" data-j="${j}" style="top:${RULER}px;height:${full}px"><i style="top:${lh + 4}px;padding:0 3px;left:-7px" title="${m.mode} swap: drag">◆</i></div>`;
       });
       C.forEach((m, j) => {
         const t = m.t,
           weak = t.confidence < 0.25;
         h +=
-          `<div class="clip ${j === sel || j === sel - 1 ? 'sel' : ''}" data-j="${j}" style="--c:var(--${j % 2 ? 'B' : 'A'});left:${X(m.s)}px;width:${(m.e - m.s) * this.px}px;top:${RULER + (j % 2 ? lh + GAP : 0)}px;height:${lh}px"><div class="hd"><img alt="" draggable="false" src="${esc(coverUrl(t))}"><b>${j + 1}. ${esc(t.title)}</b><span class="by">${esc(t.artist)}</span><span class="num">${t.bpm.toFixed(1)}${Math.abs(t.bpm - mix.bpm) > 0.05 ? ' → ' + mix.bpm.toFixed(1) : ''}</span><span>${esc(t.key)}</span>` +
+          `<div class="clip ${j === sel || j === sel - 1 ? 'sel' : ''}" data-j="${j}" style="--c:var(--${j % 2 ? 'B' : 'A'});top:${RULER + (j % 2 ? lh + GAP : 0)}px;height:${lh}px"><div class="hd"><img alt="" draggable="false" src="${esc(coverUrl(t))}"><b>${j + 1}. ${esc(t.title)}</b><span class="by">${esc(t.artist)}</span><span class="num">${t.bpm.toFixed(1)}${Math.abs(t.bpm - mix.bpm) > 0.05 ? ' → ' + mix.bpm.toFixed(1) : ''}</span><span>${esc(t.key)}</span>` +
           (weak ? '<span class="weak" title="The analysis is not sure where the 32 starts here. Check by ear">32?</span>' : '') +
           '</div><div class="ctl"><span title="Move the 32 grid by one bar (Shift: one beat)">32</span><u data-n="-1" title="32 grid one bar earlier (Shift: one beat)">◀</u><u data-n="1" title="32 grid one bar later (Shift: one beat)">▶</u>' +
           (j ? '<u data-mv="-1" title="Play earlier in the mix">⇤</u>' : '') +
@@ -157,12 +209,32 @@ export class Timeline {
       if (this.drop != null) h += `<div class="drop" style="left:${this.drop.x}px"></div>`;
       this.in.innerHTML = h + '<div id="ph"></div>';
       this.in.querySelectorAll('.clip .hd img').forEach(i => (i.onerror = () => i.remove()));
-      this.repaint();
     }
+    this.place();
+    this.repaint();
     this.#transition();
     $('mixinfo').textContent = C.length ? `${C.length} track${C.length > 1 ? 's' : ''} · ${fmt(tot)}` : '';
     if (document.activeElement !== $('mbpm')) $('mbpm').value = C.length || mix.tempo ? mix.bpm.toFixed(1) : '';
     this.playhead();
+  }
+  // Everything that depends on the zoom. Elements stay, so zooming neither flickers nor loses the gesture
+  place() {
+    const { mix } = this.app,
+      C = mix.clips,
+      put = (el, s, len) => {
+        el.style.left = this.X(s) + 'px';
+        if (len != null) el.style.width = len * this.px + 'px';
+      };
+    this.in.style.width = Math.max(this.el.clientWidth, this.X(mix.total) + 200) + 'px';
+    if (!C.length) return;
+    const step = [1, 2, 5, 10, 15, 30, 60, 120, 300].find(s => s * this.px >= 70) || 600;
+    let h = '';
+    for (let s = 0; s <= mix.total + step; s += step) h += `<span style="left:${this.X(s)}px">${fmt(s)}</span>`;
+    $('ruler').innerHTML = h;
+    const each = (q, f) => this.in.querySelectorAll(q).forEach(el => f(el, C[el.dataset.j]));
+    each('.clip', (el, m) => put(el, m.s, m.e - m.s));
+    each('.ov', (el, m) => put(el, m.s, mix.len(m)));
+    each('.sw', (el, m) => put(el, m.s + m.swap * mix.len(m)));
   }
   repaint() {
     this.in.querySelectorAll('.clip').forEach(el => this.#paint(el, +el.dataset.j));

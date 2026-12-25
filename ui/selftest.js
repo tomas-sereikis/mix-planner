@@ -59,6 +59,7 @@ export async function run(app) {
     ok('saved tracks', list[0]?.tracks);
     ok('opened tracks', (await get('/mix', { id: list[0].id })).clips.length);
     ok('styles', getComputedStyle(document.body).display === 'grid' && document.querySelector('.clip').style.left !== '');
+    ok('pinch events', 'ongesturestart' in window || 'GestureEvent' in window);
     ok('fits', document.getElementById('bar').scrollWidth <= document.getElementById('bar').clientWidth);
   } catch (e) {
     errors.push(e.message);
