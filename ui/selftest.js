@@ -38,9 +38,12 @@ export async function run(app) {
     ok('covers of 12', covers);
     app.seek(app.mix.clips[1].s - 2, true);
     await until(() => app.player.playing);
-    const a = app.head;
+    const a = app.head,
+      p = app.player.pos;
     await wait(3000);
     ok('played seconds in 3 s', +(app.head - a).toFixed(2));
+    ok('sound seconds in 3 s', +(app.player.pos - p).toFixed(2));
+    ok('context', app.player.ctx.state + ' ' + document.visibilityState);
     ok('decks sounding', app.player.run.ch.size);
     dispatchEvent(new KeyboardEvent('keydown', { key: ' ' }));
     ok('space stops', !app.player.playing);
