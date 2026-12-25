@@ -8,6 +8,7 @@ import { blurFocused, byId, dropBrokenImages, plural, targetOf } from '#ui/dom'
 import { LibraryFilters } from '#ui/library/LibraryFilters'
 import { RowWaves } from '#ui/library/RowWaves'
 import { TrackDrag } from '#ui/library/TrackDrag'
+import { TrackMenu } from '#ui/library/TrackMenu'
 import { TrackRow } from '#ui/library/TrackRow'
 
 /** Rows shown at once; the rest is found by searching */
@@ -19,6 +20,7 @@ export class LibraryBrowser {
   readonly #filters: LibraryFilters
   readonly #row: TrackRow
   readonly #waves: RowWaves
+  readonly #menu: TrackMenu
   readonly #rows = byId('rows')
   readonly #headings = byId('cols')
   readonly #count = byId('count')
@@ -42,6 +44,15 @@ export class LibraryBrowser {
       this.#reset()
     }
     this.#rows.onmousedown = (e) => this.#press(e)
+    this.#menu = new TrackMenu(app)
+    this.#rows.oncontextmenu = (e) => {
+      const row = targetOf(e, '.rw')
+      e.preventDefault()
+      if (!row) return
+      const index = Number(row.dataset.i)
+      this.#select(index)
+      this.#menu.open(this.#found[index].track, e)
+    }
     this.#rows.ondblclick = (e) => {
       if (targetOf(e, '.rw') && !targetOf(e, '.cv,.wv,.no,.st,.kc,.hide')) this.addCurrent()
     }
@@ -78,6 +89,12 @@ export class LibraryBrowser {
     if (this.#app.preferences.offerAfter === 'own') return
     this.#filters.match(this.#after?.track, true)
     this.#reset()
+  }
+  closeMenu(): void {
+    this.#menu.close()
+  }
+  showKey(key: string): void {
+    this.#filters.chooseKey(key)
   }
   stepKey(by: number): void {
     this.#filters.stepKey(by)
@@ -191,7 +208,8 @@ export class LibraryBrowser {
   }
   #press(event: MouseEvent): void {
     const row = targetOf(event, '.rw')
-    if (!row || event.button) return
+    // Ctrl + press is the right button on a Mac
+    if (!row || event.button || event.ctrlKey) return
     event.preventDefault()
     blurFocused()
     const index = Number(row.dataset.i),

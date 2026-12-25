@@ -101,6 +101,30 @@ test('stars are given by pressing them, and unwanted tracks never come back', as
   await expect(page.locator('#rows .rw')).toHaveCount(count)
 })
 
+test('the right mouse button has everything for a track', async ({ page, planner }) => {
+  const choose = async (label: string) => {
+    await page.locator('#rows .t1').first().click({ button: 'right' })
+    await page.locator('.pop .it', { hasText: label }).click()
+    await expect(page.locator('.pop')).toHaveCount(0)
+  }
+  await planner.search('insomnia')
+  const titles = () => page.locator('#rows .t1').allTextContents()
+  const before = await titles()
+  await choose('Maybe for this mix')
+  await expect(page.locator('#rows .rw.maybe')).toHaveCount(1)
+  await page.locator('#rows .t1').first().click({ button: 'right' })
+  await page.screenshot({ path: 'test-results/menu.png' })
+  await page.keyboard.press('Escape')
+  await expect(page.locator('.pop')).toHaveCount(0)
+  await choose('Never show again')
+  expect(await titles()).toEqual(before.slice(1))
+  await choose('Add to the mix')
+  await expect(page.locator('.clip')).toHaveCount(1)
+  await page.click('#hidden')
+  await choose('Show in the lists again')
+  await expect(page.locator('#hidden')).toBeHidden()
+})
+
 test('filter lists; several folders at once', async ({ page, planner }) => {
   const folders = async () => new Set(await page.locator('#rows .fo').allTextContents())
   const choose = (name: string) => page.locator('.pop .it', { hasText: name }).click()

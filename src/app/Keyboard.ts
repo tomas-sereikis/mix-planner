@@ -68,6 +68,7 @@ export class Keyboard {
   }
   #escape(target: EventTarget | null): void {
     this.#app.menu.close()
+    this.#app.browser.closeMenu()
     Dropdown.close()
     if (!(target instanceof HTMLInputElement)) return
     if (target === this.#search) this.#app.browser.clearSearch()
