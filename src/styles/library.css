@@ -295,3 +295,7 @@
 #hidden {
   white-space: nowrap;
 }
+
+.kc[data-key]:hover {
+  text-decoration: underline;
+}

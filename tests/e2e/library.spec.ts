@@ -170,6 +170,18 @@ test('one exact key, or also those that go with it', async ({ page, planner }) =
   expect(planner.errors).toEqual([])
 })
 
+test('pressing the key of a track in the list filters by it', async ({ page, planner }) => {
+  await planner.arrange('rave angel')
+  await planner.search('insomnia (daxson')
+  await page.locator('#rows .kc').first().click()
+  await expect(page.locator('.kb.c')).toHaveText('3m')
+  await expect(page.locator('#q')).toHaveValue('')
+  await page.click('[data-choice="exact"]')
+  await page.click('[data-t="any"]')
+  expect(new Set(await page.locator('#rows .kc').allTextContents())).toEqual(new Set(['3m']))
+  expect((await planner.state()).clips, 'nothing is added').toHaveLength(1)
+})
+
 test('tempos are offered around the master, not the last track', async ({ page, planner }) => {
   await planner.arrange('rave angel')
   await expect(page.locator('#bpmv')).toHaveText('141–159')

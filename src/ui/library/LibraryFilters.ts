@@ -60,7 +60,7 @@ export class LibraryFilters {
     this.#anyKey.onclick = () => this.#choose(() => (this.#all = !this.#all), this.#all)
     this.#keys.onclick = (e) => {
       const key = targetOf(e, '[data-k]')?.dataset.k
-      if (key) this.#choose(() => ([this.#keyNumber, this.#keyMode] = parseKey(key)))
+      if (key) this.chooseKey(key)
     }
     this.#tolerances.onclick = (e) => {
       const percent = targetOf(e, '[data-t]')?.dataset.t
@@ -115,6 +115,11 @@ export class LibraryFilters {
     if (this.#app.preferences.offerAfter === 'own') return
     if (!keepAll) this.#all = !track
     if (track?.key) [this.#keyNumber, this.#keyMode] = parseKey(track.key)
+  }
+  /** A text search looks past the key, so it is cleared */
+  chooseKey(key: string): void {
+    this.#search.value = ''
+    this.#choose(() => ([this.#keyNumber, this.#keyMode] = parseKey(key)))
   }
   stepKey(by: number): void {
     this.#choose(() => (this.#keyNumber = ((this.#keyNumber + by + 11) % 12) + 1))

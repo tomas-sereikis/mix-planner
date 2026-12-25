@@ -53,7 +53,7 @@ export class TrackRow {
       `<div class="cv" title="Listen (P)"><img loading="lazy" decoding="async" draggable="false" alt="" src="${escapeHtml(this.#api.coverUrl(track))}"><i class="pb">▶</i></div>` +
       `<div class="ta"><div class="t1">${escapeHtml(title)}${isNew ? '<span class="new">NEW</span>' : ''}</div><div class="t2">${escapeHtml(artist)}</div></div>` +
       '<div class="wv" title="Click to play from here"><canvas></canvas><i></i></div>' +
-      `<div class="r num">${bpm ? bpm.toFixed(1) : 'NO BPM'}</div><div class="kc"${tone}>${escapeHtml(key || '—')}</div>` +
+      `<div class="r num">${bpm ? bpm.toFixed(1) : 'NO BPM'}</div><div class="kc"${tone}${key ? ` data-key="${escapeHtml(key)}" title="Show what goes after ${escapeHtml(key)}"` : ''}>${escapeHtml(key || '—')}</div>` +
       `<div class="st" title="Rate; the same star again takes it off">${STARS.map((n) => `<b class="${n <= stars ? 'lit' : ''}" data-star="${n}">★</b>`).join('')}</div><div class="r num dm">${plays || ''}</div>` +
       `<div class="r num dm">${year ?? ''}</div><div class="num dm">${date(added)}</div><div class="dm fo">${escapeHtml(folder)}</div>` +
       `<div class="hide" title="${hidden ? 'Show it in the lists again' : 'Never show this track again'}">${hidden ? '↺' : '×'}</div></div>`

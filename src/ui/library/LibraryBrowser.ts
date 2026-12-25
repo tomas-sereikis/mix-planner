@@ -43,7 +43,7 @@ export class LibraryBrowser {
     }
     this.#rows.onmousedown = (e) => this.#press(e)
     this.#rows.ondblclick = (e) => {
-      if (targetOf(e, '.rw') && !targetOf(e, '.cv,.wv,.no,.st,.hide')) this.addCurrent()
+      if (targetOf(e, '.rw') && !targetOf(e, '.cv,.wv,.no,.st,.kc,.hide')) this.addCurrent()
     }
   }
 
@@ -178,11 +178,13 @@ export class LibraryBrowser {
     if (this.#app.audition.track === track) this.#app.audition.stop()
     else this.#app.listen(track)
   }
-  /** A press on a star or on the × of a row */
+  /** A press on a star, the key or the × of a row */
   #mark(event: MouseEvent, track: Track): boolean {
-    const star = targetOf(event, '[data-star]')?.dataset.star
+    const star = targetOf(event, '[data-star]')?.dataset.star,
+      key = targetOf(event, '[data-key]')?.dataset.key
     // Once more on the same star takes the rating off
     if (star) this.#app.rate(track, track.stars === Number(star) ? 0 : Number(star))
+    else if (key) this.#filters.chooseKey(key)
     else if (targetOf(event, '.hide')) this.#app.hide(track, !track.hidden)
     else return false
     return true
