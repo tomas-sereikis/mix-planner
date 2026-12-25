@@ -49,9 +49,29 @@ test('one exact key, or also those that go with it', async ({ page, planner }) =
   await page.keyboard.press('ArrowRight')
   expect(await keys()).toEqual(new Set(['9m']))
   await page.screenshot({ path: 'test-results/exact.png' })
+  const tempos = async () => (await page.locator('#rows .rw > .r:nth-child(4)').allTextContents()).map(Number)
+  const spread = async () =>
+    Math.max(...(await tempos()).filter(Boolean)) - Math.min(...(await tempos()).filter(Boolean))
+  expect(await spread()).toBeLessThan(17)
+  await page.click('[data-t="any"]')
+  expect(await spread()).toBeGreaterThan(30)
+  expect(await keys(), 'the key stays').toEqual(new Set(['9m']))
+  await expect(page.locator('#bpmv')).toHaveText('any')
+  await page.screenshot({ path: 'test-results/any.png', clip: { x: 0, y: 290, width: 700, height: 450 } })
   await page.click('#keymatch')
   expect((await keys()).size).toBeGreaterThan(1)
   expect(planner.errors).toEqual([])
+})
+
+test('tempos are offered around the master, not the last track', async ({ page, planner }) => {
+  await planner.arrange('rave angel')
+  await expect(page.locator('#bpmv')).toHaveText('141–159')
+  await planner.setTempo('130')
+  await expect(page.locator('#bpmv')).toHaveText('122–138')
+  const tempos = (await page.locator('#rows .rw > .r:nth-child(4)').allTextContents()).map(Number)
+  expect(tempos.length).toBeGreaterThan(0)
+  expect(Math.min(...tempos)).toBeGreaterThanOrEqual(122)
+  expect(Math.max(...tempos)).toBeLessThanOrEqual(138)
 })
 
 test('dragging from the list, undo and redo', async ({ page, planner }) => {

@@ -31,6 +31,10 @@ test('exact offers only the very same key', () => {
   assert.deepEqual(names({ exactKey: true, key: null, tolerance: null }).length, lib.length)
   assert.deepEqual(names({ exactKey: true, text: 'clash' }), ['Clash'])
 })
+test('any tempo still keeps to the key', () => {
+  const found = names({ tolerance: null })
+  assert.ok(found.includes('Too slow') && found.includes('No tempo') && !found.includes('Clash'))
+})
 test('without a key everything shows in library order', () =>
   assert.deepEqual(
     names({ key: null, tolerance: null }),

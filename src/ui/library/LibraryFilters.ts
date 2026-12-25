@@ -6,7 +6,8 @@ import { Dropdown } from '#ui/Dropdown'
 import { byId, targetOf } from '#ui/dom'
 
 const DAY = 86_400
-const TOLERANCES = [3, 6, 10]
+/** ± %, null: any tempo */
+const TOLERANCES = [3, 6, 10, null]
 const KEY_CLASS: Record<KeyRelation, string> = {
   [KeyRelation.Same]: 'c',
   [KeyRelation.Neighbour]: 'n',
@@ -32,10 +33,7 @@ export class LibraryFilters {
   #all = true
   #keyNumber = 1
   #keyMode: KeyMode = 'm'
-  /** Tempo to match; stays when the mix is emptied */
-  #bpm = 128
-  /** ± % */
-  #tolerance = 6
+  #tolerance: number | null = 6
 
   constructor(app: App, onChange: () => void) {
     this.#app = app
@@ -51,7 +49,7 @@ export class LibraryFilters {
     }
     this.#tolerances.onclick = (e) => {
       const percent = targetOf(e, '[data-t]')?.dataset.t
-      if (percent) this.#set(() => (this.#tolerance = Number(percent)))
+      if (percent) this.#set(() => (this.#tolerance = percent === 'any' ? null : Number(percent)))
     }
   }
 
@@ -60,7 +58,8 @@ export class LibraryFilters {
     return {
       key: this.#all ? null : this.#key,
       exactKey: this.#app.preferences.exactKey,
-      bpm: this.#bpm,
+      // Everything is played at the master tempo, whatever the last track's own is
+      bpm: this.#app.mix.bpm,
       tolerance: this.#all ? null : this.#tolerance,
       text: this.#search.value,
       year: Number(this.#year.value),
@@ -73,7 +72,6 @@ export class LibraryFilters {
   match(track: Track | undefined): void {
     this.#all = !track
     if (track?.key) [this.#keyNumber, this.#keyMode] = parseKey(track.key)
-    if (track?.bpm) this.#bpm = track.bpm
   }
   stepKey(by: number): void {
     this.#set(() => (this.#keyNumber = ((this.#keyNumber + by + 11) % 12) + 1))
@@ -100,7 +98,7 @@ export class LibraryFilters {
   }
 
   render(): void {
-    const around = (percent: number): number => Math.round(this.#bpm * (1 + percent / 100))
+    const around = (percent: number): number => Math.round(this.#app.mix.bpm * (1 + percent / 100))
     const { exactKey } = this.#app.preferences
     this.#anyKey.classList.toggle('on', this.#all)
     this.#matchingKeys.classList.toggle('on', !this.#all && !exactKey)
@@ -108,11 +106,12 @@ export class LibraryFilters {
     this.#keys.innerHTML = ['m', 'd']
       .flatMap((mode) => Array.from({ length: 12 }, (_, i) => this.#keyCell(`${i + 1}${mode}`)))
       .join('')
-    this.#tempoRange.textContent = this.#all ? 'any' : `${around(-this.#tolerance)}–${around(this.#tolerance)}`
-    this.#tolerances.innerHTML = TOLERANCES.map(
-      (percent) =>
-        `<button style="flex:1" class="${!this.#all && percent === this.#tolerance ? 'on' : ''}" data-t="${percent}">±${percent}%</button>`
-    ).join('')
+    const tolerance = this.#all ? null : this.#tolerance
+    this.#tempoRange.textContent = tolerance === null ? 'any' : `${around(-tolerance)}–${around(tolerance)}`
+    this.#tolerances.innerHTML = TOLERANCES.map((percent) => {
+      const chosen = !this.#all && percent === this.#tolerance
+      return `<button style="flex:1" class="${chosen ? 'on' : ''}" data-t="${percent ?? 'any'}">${percent === null ? 'ANY' : `±${percent}%`}</button>`
+    }).join('')
   }
 
   get #key(): string {
