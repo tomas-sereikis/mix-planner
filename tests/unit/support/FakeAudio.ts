@@ -47,6 +47,7 @@ export class FakeAudio {
   readonly requests: { file: string; rate: number }[] = []
   broken = false
   now = 0
+  running = true
 
   install(): void {
     Object.assign(globalThis, {
@@ -63,7 +64,14 @@ export class FakeAudio {
           return fake.now
         },
         destination: node(),
-        resume: () => Promise.resolve(),
+        resume: () => {
+          fake.running = true
+          return Promise.resolve()
+        },
+        suspend: () => {
+          fake.running = false
+          return Promise.resolve()
+        },
         createBufferSource: () => {
           const source = node()
           fake.sources.push(source)

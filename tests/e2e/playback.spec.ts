@@ -241,3 +241,22 @@ test('a long set: quick to draw, few tracks in memory', async ({ page, planner }
   await page.waitForTimeout(1500)
   expect(await page.evaluate(() => mixPlanner.sounds.size)).toBeLessThanOrEqual(4)
 })
+
+test('the sound card rests after the sound stops and wakes with the next one', async ({ page, planner }) => {
+  await page.evaluate(() => {
+    const { resume } = AudioContext.prototype
+    AudioContext.prototype.resume = function () {
+      Object.assign(window, { soundCard: this })
+      return resume.call(this)
+    }
+  })
+  await planner.arrange(...SET.slice(0, 2))
+  const state = () => page.evaluate(() => (window as unknown as { soundCard: AudioContext }).soundCard.state)
+  for (let i = 0; i < 2; i++) {
+    await page.keyboard.press(' ')
+    await planner.playing()
+    expect(await state()).toBe('running')
+    await page.keyboard.press(' ')
+    await expect.poll(state).toBe('suspended')
+  }
+})

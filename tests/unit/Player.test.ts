@@ -32,7 +32,7 @@ const onError = (e: Error): void => {
 const files = (): string[] => audio.requests.map((r) => r.file)
 
 beforeEach(() => {
-  mock.timers.enable({ apis: ['setInterval'] })
+  mock.timers.enable({ apis: ['setInterval', 'setTimeout'] })
   audio = new FakeAudio()
   audio.install()
   errors = []
@@ -90,6 +90,25 @@ test('stops by itself at the end of the mix', async () => {
   await player.play(mix, mix.total - 2)
   await advance(3)
   assert.ok(!player.playing && audio.sources[0].stopped)
+})
+test('the sound card rests whenever nobody plays, or it would go silent for good in a window left alone', async () => {
+  const mix = mixOf(150),
+    audition = new Audition(new Api(), output, { onState: () => undefined, onError })
+  await sounds.get(mix, mix.clips[0])
+  assert.ok(!audio.running, 'decoding alone does not start it')
+  await player.play(mix, 0)
+  await advance(5)
+  assert.ok(audio.running)
+  player.stop()
+  await audition.play(track(150, 1))
+  mock.timers.tick(5000)
+  assert.ok(audio.running, 'the other one took over')
+  audition.stop()
+  mock.timers.tick(5000)
+  assert.ok(!audio.running)
+  await player.play(mix, 0)
+  mock.timers.tick(5000)
+  assert.ok(audio.running)
 })
 test('stopping while loading never starts the sound', async () => {
   const playing = player.play(mixOf(150), 0)

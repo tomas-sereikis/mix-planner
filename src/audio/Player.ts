@@ -78,7 +78,7 @@ export class Player {
     this.#loading = { from }
     this.#events.onState()
     try {
-      await this.#output.wake()
+      await this.#output.hold(this)
       await this.#load(mix, from)
       if (attempt !== this.#attempt) return
       this.#loading = null
@@ -146,6 +146,7 @@ export class Player {
     for (const channel of this.#run?.channels.values() ?? []) channel.stop()
     this.#run = null
     this.#loading = null
+    this.#output.release(this)
     if (was) this.#events.onState()
   }
 

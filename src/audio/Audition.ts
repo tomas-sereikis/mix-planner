@@ -52,7 +52,7 @@ export class Audition {
     this.#loading = !held
     this.#events.onState()
     try {
-      await this.#output.wake()
+      await this.#output.hold(this)
       const buffer = held ?? (await this.#output.decode(await this.#api.audio(track)))
       if (attempt !== this.#attempt) return
       this.#buffer = buffer
@@ -72,6 +72,7 @@ export class Audition {
     this.#track = null
     this.#buffer = null
     this.#loading = false
+    this.#output.release(this)
     this.#events.onState()
   }
 
