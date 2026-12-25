@@ -1,7 +1,8 @@
 import type { App } from '#app/App'
+import type { LevelName } from '#domain/transitions'
 import { blurFocused, followMouse, targetOf } from '#ui/dom'
 import type { ClipDrag } from '#ui/timeline/ClipDrag'
-import { LevelDrag, type LevelName } from '#ui/timeline/LevelDrag'
+import { LevelDrag } from '#ui/timeline/LevelDrag'
 import { SlideDrag } from '#ui/timeline/SlideDrag'
 import { SwapDrag } from '#ui/timeline/SwapDrag'
 import type { Timeline } from '#ui/timeline/Timeline'
@@ -44,12 +45,12 @@ export class TimelineMouse {
   #scrub(event: MouseEvent): void {
     const { playback } = this.#app,
       play = this.#isDouble(event),
-      go = (at: MouseEvent): void => {
-        playback.head = this.#timeline.secondAt(at.clientX)
-        this.#app.showPlayhead()
-      }
-    go(event)
-    followMouse(go, () => playback.seek(playback.head, play))
+      second = (at: MouseEvent): number => this.#timeline.secondAt(at.clientX)
+    playback.scrub(second(event))
+    followMouse(
+      (move) => playback.scrub(second(move)),
+      (up) => playback.seek(second(up), play)
+    )
   }
   /** A press that becomes a drag once the mouse moves, and is a click otherwise */
   #hold(event: MouseEvent, index: number): void {

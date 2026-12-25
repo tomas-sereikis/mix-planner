@@ -340,7 +340,7 @@
   background: var(--no);
 }
 
-/* Volume handles at the bass swap: the incoming track's on the left of the line, the outgoing one's on the right */
+/* Volume handles at the start and at the bass swap: the incoming track's on the left of the line, the outgoing one's on the right */
 .lv {
   position: absolute;
   z-index: 8;
@@ -365,10 +365,11 @@
   font-weight: 700;
   visibility: hidden;
 }
-.lv.in span {
+.lv.inLevel span {
   right: 13px;
 }
-.lv.out span {
+.lv.inFrom span,
+.lv.outLevel span {
   left: 13px;
 }
 .lv.set span,

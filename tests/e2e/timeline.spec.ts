@@ -55,6 +55,12 @@ test('cutting at the edges and at the playhead', async ({ page, planner }) => {
   await page.mouse.up()
   expect(Math.abs((await planner.box(edge)).x - held.x), 'and stays there').toBeLessThan(3)
   await page.keyboard.press('Meta+z')
+  const end = await planner.box(planner.clip(0).locator('.tm.r'))
+  await planner.drag({ x: end.x + 6, y: end.y + 40 }, { by: -8 * bar * (await planner.scale()) })
+  const shorter = await planner.state()
+  expect(shorter.clips[0].end).toBeCloseTo(clips[0].end - 8 * bar, 6)
+  expect(shorter.clips[1].start, 'the next track stays where it was').toBeCloseTo(clips[1].start, 6)
+  await page.keyboard.press('Meta+z')
   expect((await planner.state()).clips).toEqual(clips)
 
   await planner.headInto(1, 0.4)
@@ -103,7 +109,10 @@ test('volumes at the drop are dragged up and down', async ({ page, planner }) =>
   const height = Number(await handle('inLevel').getAttribute('data-lane')) - 27
   await planner.drag(await planner.middle(handle('inLevel')), { by: 0, down: 0.2 * height })
   await planner.drag(await planner.middle(handle('outLevel')), { by: 30, down: 0.6 * height })
+  await planner.drag(await planner.middle(handle('inFrom')), { by: 0, down: -0.3 * height })
   const now = await planner.state()
+  expect(now.clips[1].inFrom).toBeCloseTo(0.3, 6)
+  await expect(handle('inFrom')).toHaveText('30%')
   expect(now.clips[1].inLevel).toBeCloseTo(0.8, 6)
   expect(now.clips[1].outLevel).toBeCloseTo(0.4, 6)
   expect(now.clips[1].start).toBe(clips[1].start)
@@ -112,7 +121,7 @@ test('volumes at the drop are dragged up and down', async ({ page, planner }) =>
   await page.screenshot({ path: 'test-results/volumes.png' })
   await handle('inLevel').dblclick()
   expect((await planner.state()).clips[1].inLevel).toBeNull()
-  for (let i = 0; i < 3; i++) await page.keyboard.press('Meta+z')
+  for (let i = 0; i < 4; i++) await page.keyboard.press('Meta+z')
   expect((await planner.state()).clips).toEqual(clips)
 })
 

@@ -1,8 +1,8 @@
 import type { App } from '#app/App'
 import type { Clip } from '#domain/Clip'
 import { KeyRelation, relate } from '#domain/keys'
+import { type LevelName, levelOf } from '#domain/transitions'
 import { clock, escapeHtml } from '#ui/dom'
-import type { LevelName } from '#ui/timeline/LevelDrag'
 import { VolumeScale } from '#ui/timeline/VolumeScale'
 
 const RULER = 24,
@@ -14,6 +14,12 @@ const RULER = 24,
   MIN_LANE = 40
 /** Below this confidence the 32s are marked as unsure */
 const UNSURE = 0.25
+
+const LEVEL_TITLES: Record<LevelName, string> = {
+  inFrom: 'MIX IN starts at this volume',
+  inLevel: 'MIX IN rises to this volume, and is full from the drop',
+  outLevel: 'MIX OUT falls to this volume at the drop, then to 0',
+}
 
 /** The elements of the timeline as HTML; Timeline.place() then puts them where they belong */
 export class TimelineTemplate {
@@ -55,20 +61,18 @@ export class TimelineTemplate {
     return (
       `<div class="ov ${j === selected ? 'sel' : ''}" data-j="${j}" style="${box}"><span class="tag" style="top:${lane + 3}px;color:var(--${color})">${escapeHtml(from || '?')}→${escapeHtml(track.key || '?')} <span style="color:${offColor}">${off ? `32 +${off}` : '32 ✓'}</span></span>${this.#times(j, lane)}</div>` +
       `<div class="sw" data-j="${j}" style="${box}"><i style="top:${lane + 4}px;padding:0 3px;left:-7px" title="Bass swap: drag">◆</i></div>` +
+      this.#level(j, 'inFrom', lane) +
       this.#level(j, 'inLevel', lane) +
       this.#level(j, 'outLevel', lane)
     )
   }
   /** The handle of a volume line, on the track it belongs to */
   #level(j: number, name: LevelName, lane: number): string {
-    const level = this.#app.mix.clips[j][name],
-      incoming = name === 'inLevel',
-      onLaneB = (j % 2 === 1) === incoming,
-      top = RULER + (onLaneB ? lane + GAP : 0) + HEADER + new VolumeScale(lane - HEADER).yOf(level ?? 1),
-      title = incoming
-        ? 'MIX IN volume: rises from 0 to this, full at the drop. Drag up or down; double click resets'
-        : 'MIX OUT volume: at the drop it falls to this, then to 0. Drag up or down; double click resets'
-    return `<div class="lv ${incoming ? 'in' : 'out'} ${level === null ? '' : 'set'}" data-j="${j}" data-level="${name}" data-lane="${lane - HEADER}" style="--c:var(--${onLaneB ? 'B' : 'A'});top:${top}px" title="${title}"><span class="num">${Math.round((level ?? 1) * 100)}%</span></div>`
+    const clip = this.#app.mix.clips[j],
+      level = levelOf(clip, name),
+      onLaneB = (j % 2 === 1) === (name !== 'outLevel'),
+      top = RULER + (onLaneB ? lane + GAP : 0) + HEADER + new VolumeScale(lane - HEADER).yOf(level)
+    return `<div class="lv ${name} ${clip[name] === null ? '' : 'set'}" data-j="${j}" data-level="${name}" data-lane="${lane - HEADER}" style="top:${top}px" title="${LEVEL_TITLES[name]}. Drag up or down; double click resets"><span class="num">${Math.round(level * 100)}%</span></div>`
   }
   /** When the incoming track starts and the outgoing one is gone; the bass changes over at the ◆ between them */
   #times(j: number, lane: number): string {

@@ -6,16 +6,31 @@ export const SILENT: Gains = [0, 0, 0, 0]
 export interface TransitionShape {
   /** Where the bass changes over, 0..1 of the overlap; usually on the drop */
   swap: number
-  /** Volume the incoming track has risen to from 0 when it reaches the swap; there it jumps to full. null: it comes in at once */
+  /** Volume the incoming track starts at. null: from nothing, or as usual when `inLevel` is not set either */
+  inFrom: number | null
+  /** Volume it has reached at the swap; there it jumps to full. null: full */
   inLevel: number | null
   /** Volume the outgoing track drops to at the swap, and falls to 0 from. null: full until just before its end */
   outLevel: number | null
 }
 
+export type LevelName = 'inFrom' | 'inLevel' | 'outLevel'
+/** Where the usual rise of an incoming track begins */
+const USUAL_START = 0.6
+
+/** The volume in force, also where none was set by hand */
+export function levelOf(shape: TransitionShape, name: LevelName): number {
+  if (name === 'inFrom') return shape.inFrom ?? (shape.inLevel === null ? USUAL_START : 0)
+  return shape[name] ?? 1
+}
+
 /** EQ and volume of the incoming track at `p` 0..1 of the overlap */
-export function incoming(p: number, { swap, inLevel }: TransitionShape): Gains {
-  const gradual = Math.min(1, 0.6 + (p / 0.25) * 0.4),
-    volume = inLevel === null ? gradual : p < swap ? inLevel * (p / swap) : 1
+export function incoming(p: number, shape: TransitionShape): Gains {
+  const { swap, inFrom, inLevel } = shape,
+    usual = Math.min(1, USUAL_START + (p / 0.25) * (1 - USUAL_START)),
+    from = levelOf(shape, 'inFrom'),
+    ramp = p < swap ? from + (levelOf(shape, 'inLevel') - from) * (p / swap) : 1,
+    volume = inFrom === null && inLevel === null ? usual : ramp
   return [p < swap ? 0 : 1, Math.min(1, 0.3 + (p / 0.4) * 0.7), Math.min(1, 0.2 + (p / 0.3) * 0.8), volume]
 }
 

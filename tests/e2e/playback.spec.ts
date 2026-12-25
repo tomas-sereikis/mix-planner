@@ -21,6 +21,17 @@ test('playing from anywhere, the preview and FOLLOW', async ({ page, planner }) 
   await page.mouse.click(x + 100, y + 60)
   await planner.playing()
   expect((await planner.state()).head).toBeLessThan(from)
+  // A slow press on the ruler: the playhead must not run back to where it was before the button is let go
+  await page.mouse.move(ruler.x + 700, ruler.y + 10)
+  await page.mouse.down()
+  await page.waitForTimeout(400)
+  const held = (await planner.state()).head
+  expect(held).toBeGreaterThan(from + 10)
+  await page.mouse.up()
+  await planner.playing()
+  const jumped = (await planner.state()).head - held
+  expect(jumped).toBeGreaterThanOrEqual(-0.01)
+  expect(jumped).toBeLessThan(1)
   await page.keyboard.press(' ')
   expect((await planner.state()).playing).toBe(false)
 

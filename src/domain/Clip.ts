@@ -15,6 +15,7 @@ export class Clip implements TransitionShape {
   overlap = 32
   /** Where in the overlap the bass changes over, 0..1 */
   swap = 0.5
+  inFrom: number | null = null
   inLevel: number | null = null
   /** Of the clip before it: the whole transition is kept with the incoming track */
   outLevel: number | null = null

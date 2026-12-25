@@ -18,6 +18,13 @@ export class AudioOutput {
   async wake(): Promise<void> {
     await this.context.resume()
   }
+  /** For tests: everything runs as usual, but nothing is heard */
+  mute(): void {
+    const silence = this.context.createGain()
+    silence.gain.value = 0
+    this.input.disconnect()
+    this.input.connect(silence).connect(this.context.destination)
+  }
   decode(file: ArrayBuffer): Promise<AudioBuffer> {
     return this.context.decodeAudioData(file)
   }

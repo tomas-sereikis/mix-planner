@@ -54,7 +54,12 @@ for (let seed = 1; seed <= 12; seed++) {
           }
         },
         () => {
-          if (j) Object.assign(mix.clips[j], { inLevel: pick(3) ? rnd() : null, outLevel: pick(3) ? rnd() : null })
+          if (j)
+            Object.assign(mix.clips[j], {
+              inFrom: pick(3) ? rnd() : null,
+              inLevel: pick(3) ? rnd() : null,
+              outLevel: pick(3) ? rnd() : null,
+            })
         },
       ]
       edits[pick(edits.length)]()

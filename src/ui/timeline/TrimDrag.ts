@@ -13,7 +13,7 @@ export class TrimDrag implements ClipDrag {
   /** As they were when the edge was taken: track second of the edge, and mix second of the clip */
   readonly #from: number
   readonly #start: number
-  readonly #transitions: ReturnType<Mix['transitionsOf']>
+  readonly #restore: () => void
 
   constructor({ mix, timeline, index, edge }: { mix: Mix; timeline: Timeline; index: number; edge: Edge }) {
     const clip = mix.clips[index]
@@ -23,18 +23,19 @@ export class TrimDrag implements ClipDrag {
     this.#edge = edge
     this.#from = edge === 'start' ? clip.in : clip.out
     this.#start = clip.start
-    this.#transitions = mix.transitionsOf(index)
+    this.#restore = mix.remember()
   }
   move({ seconds, coarse }: DragStep): void {
     const clip = this.#mix.clips[this.#index],
       rate = this.#mix.rate(clip.track)
+    this.#restore()
     this.#mix.trim(this.#index, { edge: this.#edge, to: this.#from + seconds * rate, coarse })
-    // The clip's place in the mix is kept, so the sound would slide under the pointer: the edge should move instead
+    // The first track always starts at 0, and there is no silence between tracks: then the sound would slide under the
+    // pointer, and the picture is held aside instead
     if (this.#edge === 'start')
       this.#timeline.holdAside(((clip.in - this.#from) / rate + this.#start - clip.start) * this.#timeline.scale)
   }
   finish(): void {
-    this.#mix.settle(this.#index, this.#transitions)
     this.#timeline.release()
   }
 }

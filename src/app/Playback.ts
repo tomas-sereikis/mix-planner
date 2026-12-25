@@ -18,6 +18,8 @@ export class Playback {
   readonly #selected: () => number
   readonly #onMove: (playing: boolean) => void
   #head = 0
+  /** The playhead is held by the mouse: playing does not move it meanwhile */
+  #held = false
   #restart: ReturnType<typeof setTimeout> | undefined
   #warming: ReturnType<typeof setTimeout> | undefined
 
@@ -51,8 +53,15 @@ export class Playback {
     if (this.#head >= this.#mix().total - 0.1) this.#head = 0
     this.start()
   }
+  /** Drags the playhead; seek() lets go of it */
+  scrub(second: number): void {
+    this.#held = true
+    this.head = second
+    this.#onMove(false)
+  }
   /** While playing it goes on from there; `play` starts it in any case */
   seek(second: number, play = false): void {
+    this.#held = false
     this.head = second
     this.#onMove(false)
     if (this.#player.active || play) this.start()
@@ -87,8 +96,10 @@ export class Playback {
 
   #tick(): void {
     if (!this.#player.playing) return
-    this.head = this.#player.position
-    this.#onMove(true)
+    if (!this.#held) {
+      this.head = this.#player.position
+      this.#onMove(true)
+    }
     requestAnimationFrame(() => this.#tick())
   }
   #cancelRestart(): void {

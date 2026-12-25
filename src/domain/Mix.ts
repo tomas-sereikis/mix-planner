@@ -158,23 +158,52 @@ export class Mix {
 
   /* ---------- cutting ---------- */
 
-  /** Moves one end of clip j */
+  /** Remembers how everything is laid out; calling the result puts it back. For drags, which start anew at every move */
+  remember(): () => void {
+    const saved = this.clips.map((clip) => {
+      const { in: from, out, overlap, swap, trimmed } = clip
+      return { clip, was: { in: from, out, overlap, swap, trimmed } }
+    })
+    return () => {
+      for (const { clip, was } of saved) Object.assign(clip, was)
+      this.layout()
+    }
+  }
+
+  /**
+   * Moves one end of clip j. Its sound and the other tracks stay where they are in the mix, only the overlap changes;
+   * a neighbour comes closer only when there would be silence between them.
+   */
   trim(j: number, { edge, to, coarse = false }: Trim): void {
     const clip = this.clips[j],
-      next = this.clips.at(j + 1),
-      shortest = SHORTEST * clip.grid.bar,
-      swap = clip.swap * this.overlapSeconds(clip),
-      nextSwap = next ? next.swap * this.overlapSeconds(next) : 0,
-      line = nearest(clip.grid.lines(coarse ? 32 : 4), to)
-    if (edge === 'start') clip.in = clamp(line, 0, Math.max(0, clip.out - shortest))
-    else {
-      clip.out = Math.max(clip.in + shortest, line)
-      while (clip.out > clip.track.len + EPS) clip.out -= clip.grid.bar
-    }
+      changed = edge === 'start' ? clip : this.clips.at(j + 1),
+      swapAt = changed ? changed.start + changed.swap * this.overlapSeconds(changed) : 0,
+      line = nearest(clip.grid.lines(coarse ? 32 : 4), to),
+      start = this.#setEnd(clip, edge, line)
     clip.trimmed = true
+    if (edge === 'end') clip.end = start + (clip.out - clip.in) / this.rate(clip.track)
+    const before = edge === 'start' ? this.clips.at(j - 1) : clip,
+      index = edge === 'start' ? j : j + 1
+    if (!changed || !index || !before) {
+      this.layout()
+      return
+    }
+    const wanted = edge === 'start' ? start : changed.start
+    changed.overlap = Math.max(0, Math.round((before.end - wanted) / this.bar))
     this.layout()
-    if (j) this.setSwap(j, swap)
-    if (next) this.setSwap(j + 1, nextSwap)
+    this.setSwap(index, swapAt - changed.start)
+  }
+  /** Returns the mix second at which the clip then starts, if its sound is to stay in place */
+  #setEnd(clip: Clip, edge: Edge, line: number): number {
+    const shortest = SHORTEST * clip.grid.bar
+    if (edge === 'start') {
+      const was = clip.in
+      clip.in = clamp(line, 0, Math.max(0, clip.out - shortest))
+      return clip.start + (clip.in - was) / this.rate(clip.track)
+    }
+    clip.out = Math.max(clip.in + shortest, line)
+    while (clip.out > clip.track.len + EPS) clip.out -= clip.grid.bar
+    return clip.start
   }
   /**
    * Cuts the track that plays at `second` so that it starts or ends there. In a transition the start is the incoming
@@ -188,9 +217,12 @@ export class Mix {
       left = edge === 'start' ? clip.out - at : at - clip.in
     if (left < SHORTEST * clip.grid.bar - EPS) return -1
     const j = this.clips.indexOf(clip),
-      before = this.transitionsOf(j)
+      transitions = this.transitionsOf(j),
+      // With its neighbour playing too, everything can stay in place. Otherwise the neighbour comes along
+      // with its whole transition, instead of being left with none
+      alone = playing.length === 1 && (edge === 'start' ? j > 0 : j < this.clips.length - 1)
     this.trim(j, { edge, to: at })
-    this.settle(j, before)
+    if (alone) this.settle(j, transitions)
     return j
   }
   /** The transitions into and out of clip j, to be put right by settle() after its ends were cut */
@@ -261,6 +293,7 @@ export class Mix {
         outP: c.out,
         ov: c.overlap,
         swap: c.swap,
+        inFrom: c.inFrom,
         inLevel: c.inLevel,
         outLevel: c.outLevel,
         trimmed: c.trimmed,
@@ -279,8 +312,8 @@ export class Mix {
         continue
       }
       const clip = new Clip(track)
-      const { ov: overlap, swap, inLevel = null, outLevel = null, trimmed } = s
-      Object.assign(clip, { overlap, swap, inLevel, outLevel, trimmed: !!trimmed })
+      const { ov: overlap, swap, inFrom = null, inLevel = null, outLevel = null, trimmed } = s
+      Object.assign(clip, { overlap, swap, inFrom, inLevel, outLevel, trimmed: !!trimmed })
       if (clip.trimmed) Object.assign(clip, { in: s.inP, out: s.outP })
       mix.clips.push(clip)
     }

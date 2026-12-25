@@ -24,6 +24,7 @@ export class SelfTest {
     addEventListener('error', (e) => this.#errors.push(e.message))
     addEventListener('unhandledrejection', (e) => this.#errors.push(String(e.reason)))
     addEventListener('securitypolicyviolation', (e) => this.#errors.push(`CSP ${e.violatedDirective} ${e.blockedURI}`))
+    this.#app.mute()
     try {
       await this.#arrange()
       await this.#covers()

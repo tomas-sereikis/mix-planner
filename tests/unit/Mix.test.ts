@@ -72,6 +72,37 @@ test('cutting at the playhead takes the right track, stays within 2 beats and ke
       assert.ok(m.clips[j].overlap > 0 && m.offBy(j) === 0, `cut ${k}, transition ${j}: off ${m.offBy(j)}`)
   }
 })
+test('trimming leaves the other tracks and the sound where they are', () => {
+  const m = mixOf(150, 146, 154)
+  const [first, second, third] = m.clips
+  const starts = (): number[] => m.clips.map((c) => c.start)
+  const placed = starts()
+  const swapAt = second.start + second.swap * m.overlapSeconds(second)
+  m.trim(0, { edge: 'end', to: first.out - 16 * 0.4 })
+  for (const [i, start] of starts().entries()) close(start, placed[i])
+  assert.equal(second.overlap, 28)
+  close(second.start + second.swap * m.overlapSeconds(second), swapAt, 0.05)
+  assert.equal(m.offBy(1), 0)
+
+  const heard = m.toTrack(second, 100)
+  m.trim(1, { edge: 'start', to: second.in + (32 * 60) / 146 })
+  close(second.start, placed[1] + 32 * 0.4)
+  close(m.toTrack(second, 100), heard)
+  close(third.start, placed[2])
+  assert.equal(second.overlap, 20)
+
+  m.trim(0, { edge: 'end', to: first.out - 40 })
+  close(second.start, first.end) // no silence: the next one comes along
+})
+test('a drag back to where it began changes nothing', () => {
+  const m = mixOf(150, 146, 154)
+  const was = JSON.stringify(m)
+  const restore = m.remember()
+  m.trim(0, { edge: 'end', to: 40 })
+  m.slide(2, 10)
+  restore()
+  assert.equal(JSON.stringify(m), was)
+})
 test('in a transition the start is cut from the incoming track and the end from the outgoing one', () => {
   const x = (m: Mix) => m.clips[1].start + m.overlapSeconds(m.clips[1]) / 2
   let m = mixOf(150, 150)
@@ -167,7 +198,7 @@ test('saving and opening gives the same mix; lost files are reported', () => {
   m.layout()
   m.slide(1, m.clips[1].start + 8)
   m.trim(2, { edge: 'start', to: 9 })
-  Object.assign(m.clips[2], { inLevel: 0.8, outLevel: 0.4 })
+  Object.assign(m.clips[2], { inFrom: 0.2, inLevel: 0.8, outLevel: 0.4 })
   m.setSwap(2, 3)
   const doc = JSON.parse(JSON.stringify(m))
   const { mix, missing } = Mix.load(doc, (f) => lib.get(f))
@@ -179,10 +210,26 @@ test('saving and opening gives the same mix; lost files are reported', () => {
   assert.equal(lost.missing.length, 1)
   assert.equal(lost.mix.clips.length, 2)
 })
+test('MIX IN can start at any volume, with or without one at the drop', () => {
+  const m = mixOf(150, 150)
+  const clip = m.clips[1]
+  const at = (share: number): number => m.gains(1, clip.start + share * m.overlapSeconds(clip))[3]
+  Object.assign(clip, { inFrom: 0.3, inLevel: 0.7, swap: 0.5 })
+  for (const [share, volume] of [
+    [0, 0.3],
+    [0.25, 0.5],
+    [0.4999, 0.7],
+    [0.5, 1],
+  ])
+    close(at(share), volume, 1e-3)
+  clip.inLevel = null
+  close(at(0.25), 0.65, 1e-3)
+  close(at(0.4999), 1, 1e-3)
+})
 test('a mix saved before there were volumes opens with the usual ones', () => {
   const m = mixOf(150, 150)
   const { clips } = m.toJSON()
-  const old = clips.map(({ inLevel: _in, outLevel: _out, ...c }) => ({ ...c, mode: 'Cut' }))
+  const old = clips.map(({ inFrom: _from, inLevel: _in, outLevel: _out, ...c }) => ({ ...c, mode: 'Cut' }))
   const { mix } = Mix.load({ clips: old }, () => m.clips[0].track)
   assert.deepEqual([mix.clips[1].inLevel, mix.clips[1].outLevel], [null, null])
   assert.equal(mix.clips[1].overlap, 32)

@@ -18,6 +18,7 @@ export class Planner {
     await this.page.goto(url)
     await this.page.waitForFunction(() => globalThis.mixPlanner?.library.size > 0, null, { timeout: 60_000 })
     await this.page.waitForFunction(() => document.querySelector('#blank,.clip'))
+    await this.page.evaluate(() => mixPlanner.mute())
   }
   /** Puts tracks into the mix by a part of their file name */
   async arrange(...names: string[]): Promise<void> {
@@ -65,6 +66,7 @@ export class Planner {
           out: c.out,
           overlap: c.overlap,
           swap: c.swap,
+          inFrom: c.inFrom,
           inLevel: c.inLevel,
           outLevel: c.outLevel,
           off: j ? mix.offBy(j) : 0,
