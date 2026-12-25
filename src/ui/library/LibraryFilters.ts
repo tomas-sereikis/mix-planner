@@ -21,6 +21,8 @@ export class LibraryFilters {
   readonly #search = byId<HTMLInputElement>('q')
   readonly #anyKey = byId('allk')
   readonly #keys = byId('keys')
+  readonly #matchingKeys = byId('keymatch')
+  readonly #exactKey = byId('keyexact')
   readonly #tempoRange = byId('bpmv')
   readonly #tolerances = byId('tol')
   readonly #year = this.#dropdown('yr')
@@ -38,6 +40,9 @@ export class LibraryFilters {
   constructor(app: App, onChange: () => void) {
     this.#app = app
     this.#onChange = onChange
+    const exact = (on: boolean) => () => this.#set(() => (app.preferences.exactKey = on))
+    this.#matchingKeys.onclick = exact(false)
+    this.#exactKey.onclick = exact(true)
     this.#search.oninput = onChange
     this.#anyKey.onclick = () => this.#set(() => (this.#all = !this.#all), this.#all)
     this.#keys.onclick = (e) => {
@@ -54,6 +59,7 @@ export class LibraryFilters {
     const days = Number(this.#added.value)
     return {
       key: this.#all ? null : this.#key,
+      exactKey: this.#app.preferences.exactKey,
       bpm: this.#bpm,
       tolerance: this.#all ? null : this.#tolerance,
       text: this.#search.value,
@@ -95,7 +101,10 @@ export class LibraryFilters {
 
   render(): void {
     const around = (percent: number): number => Math.round(this.#bpm * (1 + percent / 100))
+    const { exactKey } = this.#app.preferences
     this.#anyKey.classList.toggle('on', this.#all)
+    this.#matchingKeys.classList.toggle('on', !this.#all && !exactKey)
+    this.#exactKey.classList.toggle('on', !this.#all && exactKey)
     this.#keys.innerHTML = ['m', 'd']
       .flatMap((mode) => Array.from({ length: 12 }, (_, i) => this.#keyCell(`${i + 1}${mode}`)))
       .join('')
@@ -111,7 +120,8 @@ export class LibraryFilters {
   }
   #keyCell(key: string): string {
     const relation = this.#all ? KeyRelation.Clash : relate(this.#key, key)
-    return `<div class="kb ${KEY_CLASS[relation]}" data-k="${key}">${key}</div>`
+    const shown = relation === KeyRelation.Same || !this.#app.preferences.exactKey
+    return `<div class="kb ${shown ? KEY_CLASS[relation] : ''}" data-k="${key}">${key}</div>`
   }
   /** Choosing a key or tempo turns ALL off */
   #set(change: () => void, all = false): void {

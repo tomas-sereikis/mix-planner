@@ -26,6 +26,11 @@ test('offers matching keys and tempos, best first', () =>
   assert.deepEqual(names(), ['Same', 'Near tempo', 'Neighbour', 'Other mode', 'Boost']))
 test('a narrower tempo range offers fewer tracks', () =>
   assert.deepEqual(names({ tolerance: 1 }), ['Same', 'Neighbour', 'Other mode', 'Boost']))
+test('exact offers only the very same key', () => {
+  assert.deepEqual(names({ exactKey: true }), ['Same', 'Near tempo'])
+  assert.deepEqual(names({ exactKey: true, key: null, tolerance: null }).length, lib.length)
+  assert.deepEqual(names({ exactKey: true, text: 'clash' }), ['Clash'])
+})
 test('without a key everything shows in library order', () =>
   assert.deepEqual(
     names({ key: null, tolerance: null }),

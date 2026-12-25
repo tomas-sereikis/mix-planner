@@ -40,6 +40,20 @@ test('filter lists', async ({ page, planner }) => {
   await expect(page.locator('.pop')).toHaveCount(0)
 })
 
+test('one exact key, or also those that go with it', async ({ page, planner }) => {
+  const keys = async () => new Set(await page.locator('#rows .kc').allTextContents())
+  await page.click('[data-k="8m"].kb')
+  expect((await keys()).size).toBeGreaterThan(1)
+  await page.click('#keyexact')
+  expect(await keys()).toEqual(new Set(['8m']))
+  await page.keyboard.press('ArrowRight')
+  expect(await keys()).toEqual(new Set(['9m']))
+  await page.screenshot({ path: 'test-results/exact.png' })
+  await page.click('#keymatch')
+  expect((await keys()).size).toBeGreaterThan(1)
+  expect(planner.errors).toEqual([])
+})
+
 test('dragging from the list, undo and redo', async ({ page, planner }) => {
   const timeline = { x: 1400, y: 150 }
   await planner.arrange('rave angel')

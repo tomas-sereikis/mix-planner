@@ -8,6 +8,8 @@ export type SortBy = 'match' | 'key' | TrackField | TrackNumber
 export interface TrackCriteria {
   /** null: any key */
   key: string | null
+  /** Only that very key, not those that go with it */
+  exactKey?: boolean
   bpm: number
   /** Tempo distance in %, null: any tempo */
   tolerance: number | null
@@ -87,8 +89,9 @@ export class TrackSearch {
     return this.#words.every((word) => text.includes(word))
   }
   #fits({ relation, distance }: Match): boolean {
-    const { key, tolerance } = this.#criteria
-    return (!key || relation <= KeyRelation.Boost) && (tolerance === null || distance <= tolerance)
+    const { key, exactKey, tolerance } = this.#criteria,
+      furthest = exactKey ? KeyRelation.Same : KeyRelation.Boost
+    return (!key || relation <= furthest) && (tolerance === null || distance <= tolerance)
   }
   /** null: the order of the library */
   #comparison(): Compare | null {

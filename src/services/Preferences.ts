@@ -3,8 +3,9 @@ interface Values {
   mix: string
   follow: boolean
   timelineHeight: number
+  exactKey: boolean
 }
-const KEYS: Record<keyof Values, string> = { mix: 'mix', follow: 'follow', timelineHeight: 'th' }
+const KEYS: Record<keyof Values, string> = { mix: 'mix', follow: 'follow', timelineHeight: 'th', exactKey: 'exactKey' }
 
 /** What the window remembers. Where storage is forbidden it just forgets */
 export class Preferences {
@@ -19,6 +20,12 @@ export class Preferences {
   }
   set follow(on: boolean) {
     this.#write('follow', on ? '1' : '0')
+  }
+  get exactKey(): boolean {
+    return this.#read('exactKey') === '1'
+  }
+  set exactKey(on: boolean) {
+    this.#write('exactKey', on ? '1' : '0')
   }
   get timelineHeight(): number {
     return Number(this.#read('timelineHeight')) || 250
