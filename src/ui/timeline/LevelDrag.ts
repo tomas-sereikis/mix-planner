@@ -6,7 +6,7 @@ import type { VolumeScale } from '#ui/timeline/VolumeScale'
 
 const STEP = 0.05
 
-/** A volume of a transition: where the incoming track starts, what it rises to, or what the outgoing one falls from */
+/** A volume of a transition, at one of its ends or at the bass swap */
 export class LevelDrag implements ClipDrag {
   readonly cursor = 'ns-resize'
   readonly keepsPlaying = true

@@ -19,6 +19,7 @@ export class Clip implements TransitionShape {
   inLevel: number | null = null
   /** Of the clip before it: the whole transition is kept with the incoming track */
   outLevel: number | null = null
+  outTo: number | null = null
   /** Cut by hand: a new analysis no longer moves its ends */
   trimmed = false
 

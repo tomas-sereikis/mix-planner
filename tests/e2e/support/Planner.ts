@@ -69,6 +69,7 @@ export class Planner {
           inFrom: c.inFrom,
           inLevel: c.inLevel,
           outLevel: c.outLevel,
+          outTo: c.outTo,
           off: j ? mix.offBy(j) : 0,
         })),
       }

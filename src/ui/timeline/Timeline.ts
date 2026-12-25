@@ -1,6 +1,7 @@
 import type { App } from '#app/App'
 import type { Clip } from '#domain/Clip'
 import { clamp } from '#domain/math'
+import type { LevelName } from '#domain/transitions'
 import { byId, clock, dropBrokenImages, followMouse } from '#ui/dom'
 import { TimelineMouse } from '#ui/timeline/TimelineMouse'
 import { TimelineTemplate } from '#ui/timeline/TimelineTemplate'
@@ -142,8 +143,8 @@ export class Timeline {
       element.classList.toggle('no-out', (next - mix.clips[j - 1].end) * this.#scale < ROOM_FOR_TIMES)
     })
     this.#each('.lv', (element, clip) => {
-      const atStart = element.dataset.level === 'inFrom'
-      this.#put(element, clip.start + (atStart ? 0 : clip.swap * mix.overlapSeconds(clip)))
+      const share = { inFrom: 0, inLevel: clip.swap, outLevel: clip.swap, outTo: 1 }[element.dataset.level as LevelName]
+      this.#put(element, clip.start + share * mix.overlapSeconds(clip))
     })
     this.#each('.sw', (element, clip) => this.#put(element, clip.start + clip.swap * mix.overlapSeconds(clip)))
   }

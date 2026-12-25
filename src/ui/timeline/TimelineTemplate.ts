@@ -18,7 +18,8 @@ const UNSURE = 0.25
 const LEVEL_TITLES: Record<LevelName, string> = {
   inFrom: 'MIX IN starts at this volume',
   inLevel: 'MIX IN rises to this volume, and is full from the drop',
-  outLevel: 'MIX OUT falls to this volume at the drop, then to 0',
+  outLevel: 'MIX OUT falls to this volume at the drop',
+  outTo: 'MIX OUT ends at this volume',
 }
 
 /** The elements of the timeline as HTML; Timeline.place() then puts them where they belong */
@@ -63,14 +64,15 @@ export class TimelineTemplate {
       `<div class="sw" data-j="${j}" style="${box}"><i style="top:${lane + 4}px;padding:0 3px;left:-7px" title="Bass swap: drag">◆</i></div>` +
       this.#level(j, 'inFrom', lane) +
       this.#level(j, 'inLevel', lane) +
-      this.#level(j, 'outLevel', lane)
+      this.#level(j, 'outLevel', lane) +
+      this.#level(j, 'outTo', lane)
     )
   }
   /** The handle of a volume line, on the track it belongs to */
   #level(j: number, name: LevelName, lane: number): string {
     const clip = this.#app.mix.clips[j],
       level = levelOf(clip, name),
-      onLaneB = (j % 2 === 1) === (name !== 'outLevel'),
+      onLaneB = (j % 2 === 1) === name.startsWith('in'),
       top = RULER + (onLaneB ? lane + GAP : 0) + HEADER + new VolumeScale(lane - HEADER).yOf(level)
     return `<div class="lv ${name} ${clip[name] === null ? '' : 'set'}" data-j="${j}" data-level="${name}" data-lane="${lane - HEADER}" style="top:${top}px" title="${LEVEL_TITLES[name]}. Drag up or down; double click resets"><span class="num">${Math.round(level * 100)}%</span></div>`
   }

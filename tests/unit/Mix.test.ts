@@ -198,7 +198,7 @@ test('saving and opening gives the same mix; lost files are reported', () => {
   m.layout()
   m.slide(1, m.clips[1].start + 8)
   m.trim(2, { edge: 'start', to: 9 })
-  Object.assign(m.clips[2], { inFrom: 0.2, inLevel: 0.8, outLevel: 0.4 })
+  Object.assign(m.clips[2], { inFrom: 0.2, inLevel: 0.8, outLevel: 0.4, outTo: 0.1 })
   m.setSwap(2, 3)
   const doc = JSON.parse(JSON.stringify(m))
   const { mix, missing } = Mix.load(doc, (f) => lib.get(f))
@@ -226,10 +226,25 @@ test('MIX IN can start at any volume, with or without one at the drop', () => {
   close(at(0.25), 0.65, 1e-3)
   close(at(0.4999), 1, 1e-3)
 })
+test('MIX OUT can end at any volume, with or without one at the drop', () => {
+  const m = mixOf(150, 150)
+  const clip = m.clips[1]
+  const at = (share: number): number => m.gains(0, clip.start + share * m.overlapSeconds(clip))[3]
+  Object.assign(clip, { outLevel: 0.7, outTo: 0.3, swap: 0.5 })
+  for (const [share, volume] of [
+    [0.4999, 1],
+    [0.5, 0.7],
+    [0.75, 0.5],
+    [0.9999, 0.3],
+  ])
+    close(at(share), volume, 1e-3)
+  clip.outLevel = null
+  close(at(0.75), 0.65, 1e-3)
+})
 test('a mix saved before there were volumes opens with the usual ones', () => {
   const m = mixOf(150, 150)
   const { clips } = m.toJSON()
-  const old = clips.map(({ inFrom: _from, inLevel: _in, outLevel: _out, ...c }) => ({ ...c, mode: 'Cut' }))
+  const old = clips.map(({ inFrom: _from, inLevel: _in, outLevel: _out, outTo: _to, ...c }) => ({ ...c, mode: 'Cut' }))
   const { mix } = Mix.load({ clips: old }, () => m.clips[0].track)
   assert.deepEqual([mix.clips[1].inLevel, mix.clips[1].outLevel], [null, null])
   assert.equal(mix.clips[1].overlap, 32)

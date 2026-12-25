@@ -109,6 +109,9 @@ test('volumes at the drop are dragged up and down', async ({ page, planner }) =>
   const height = Number(await handle('inLevel').getAttribute('data-lane')) - 27
   await planner.drag(await planner.middle(handle('inLevel')), { by: 0, down: 0.2 * height })
   await planner.drag(await planner.middle(handle('outLevel')), { by: 30, down: 0.6 * height })
+  await planner.drag(await planner.middle(handle('outTo')), { by: 0, down: -0.2 * height })
+  await expect(handle('outTo')).toHaveText('20%')
+  expect((await planner.state()).clips[1].outTo).toBeCloseTo(0.2, 6)
   await planner.drag(await planner.middle(handle('inFrom')), { by: 0, down: -0.3 * height })
   const now = await planner.state()
   expect(now.clips[1].inFrom).toBeCloseTo(0.3, 6)
@@ -121,7 +124,7 @@ test('volumes at the drop are dragged up and down', async ({ page, planner }) =>
   await page.screenshot({ path: 'test-results/volumes.png' })
   await handle('inLevel').dblclick()
   expect((await planner.state()).clips[1].inLevel).toBeNull()
-  for (let i = 0; i < 4; i++) await page.keyboard.press('Meta+z')
+  for (let i = 0; i < 5; i++) await page.keyboard.press('Meta+z')
   expect((await planner.state()).clips).toEqual(clips)
 })
 

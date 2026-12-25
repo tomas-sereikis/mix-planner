@@ -296,6 +296,7 @@ export class Mix {
         inFrom: c.inFrom,
         inLevel: c.inLevel,
         outLevel: c.outLevel,
+        outTo: c.outTo,
         trimmed: c.trimmed,
       })),
     }
@@ -312,8 +313,8 @@ export class Mix {
         continue
       }
       const clip = new Clip(track)
-      const { ov: overlap, swap, inFrom = null, inLevel = null, outLevel = null, trimmed } = s
-      Object.assign(clip, { overlap, swap, inFrom, inLevel, outLevel, trimmed: !!trimmed })
+      const { ov: overlap, swap, inFrom = null, inLevel = null, outLevel = null, outTo = null, trimmed } = s
+      Object.assign(clip, { overlap, swap, inFrom, inLevel, outLevel, outTo, trimmed: !!trimmed })
       if (clip.trimmed) Object.assign(clip, { in: s.inP, out: s.outP })
       mix.clips.push(clip)
     }
