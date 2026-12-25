@@ -125,6 +125,31 @@ test('the right mouse button has everything for a track', async ({ page, planner
   await expect(page.locator('#hidden')).toBeHidden()
 })
 
+test('tracks that sound alike are found while the library is measured', async ({ page, planner }) => {
+  await planner.arrange('rave angel')
+  await planner.pressOnClip(0, '[data-alike]')
+  await expect(page.locator('#alike')).toContainText('Rave Angel')
+  await expect(page.locator('#count')).toContainText('listening to the library')
+  await expect.poll(() => page.evaluate(() => mixPlanner.alike.measured), { timeout: 30_000 }).toBeGreaterThan(25)
+  await page.click('#allk')
+  await expect.poll(() => page.locator('#rows .part').count()).toBeGreaterThan(0)
+  const far = await page.evaluate(() =>
+    [...document.querySelectorAll('#rows .t1')].length > 1
+      ? mixPlanner.library.tracks.flatMap((t) => mixPlanner.alike.of(t)?.distance ?? []).length
+      : 0
+  )
+  expect(far).toBeGreaterThan(20)
+  await page.screenshot({ path: 'test-results/alike.png' })
+  const wide = await page
+    .locator('#list')
+    .evaluate((list) => [list.scrollWidth, list.clientWidth, list.getBoundingClientRect().right])
+  expect(wide[0], 'nothing sticks out of the window').toBeLessThanOrEqual(wide[1])
+  expect(wide[2]).toBeLessThanOrEqual(1512)
+  await page.click('#alike')
+  await expect(page.locator('#alike')).toBeHidden()
+  await expect(page.locator('#rows .part')).toHaveCount(0)
+})
+
 test('filter lists; several folders at once', async ({ page, planner }) => {
   const folders = async () => new Set(await page.locator('#rows .fo').allTextContents())
   const choose = (name: string) => page.locator('.pop .it', { hasText: name }).click()

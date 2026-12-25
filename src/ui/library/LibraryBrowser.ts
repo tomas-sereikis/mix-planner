@@ -24,6 +24,7 @@ export class LibraryBrowser {
   readonly #rows = byId('rows')
   readonly #headings = byId('cols')
   readonly #count = byId('count')
+  readonly #alike = byId('alike')
   /** The clip whose track the list fits */
   #after: Clip | undefined
   #found: Match[] = []
@@ -35,6 +36,7 @@ export class LibraryBrowser {
     this.#filters = new LibraryFilters(app, () => this.#reset())
     this.#row = new TrackRow(app.api)
     this.#waves = new RowWaves(app, this.#rows, (row) => this.#found.at(Number(row.dataset.i))?.track)
+    this.#alike.onclick = () => app.alike.stop()
     byId('reload').onclick = () => void app.reloadLibrary()
     this.#headings.onclick = (e) => {
       const column = targetOf(e, '[data-k]')?.dataset.k as SortBy | undefined
@@ -117,6 +119,11 @@ export class LibraryBrowser {
     const match = this.#found.at(this.#current)
     if (match) this.#app.toggleMaybe(match.track)
   }
+  /** Looks for tracks that sound like the highlighted one */
+  findAlike(): void {
+    const match = this.#found.at(this.#current)
+    if (match) this.#app.findAlike(match.track)
+  }
   addCurrent(): void {
     const match = this.#found.at(this.#current)
     if (!match) return
@@ -135,10 +142,17 @@ export class LibraryBrowser {
     this.#filters.render()
     this.#count.textContent = found.length > MOST ? `${MOST} of ${found.length}` : plural(found.length, 'track')
     this.#headings.innerHTML = TrackRow.headings(this.#sort)
-    const { document: file } = this.#app
+    const { document: file, alike } = this.#app
+    this.#showAlike()
     this.#rows.innerHTML =
       this.#found
-        .map((match, i) => this.#row.html(match, i, { current: i === this.#current, maybe: file.isMaybe(match.track) }))
+        .map((match, i) =>
+          this.#row.html(match, i, {
+            current: i === this.#current,
+            maybe: file.isMaybe(match.track),
+            alike: alike.of(match.track),
+          })
+        )
         .join('') || this.#emptyNote()
     dropBrokenImages(this.#rows)
     this.#waves.watch(this.#rows.querySelectorAll('.rw'))
@@ -166,6 +180,15 @@ export class LibraryBrowser {
     tick()
   }
 
+  /** What the list is compared with; pressing it goes back to the usual list */
+  #showAlike(): void {
+    const { track, measured, total, busy } = this.#app.alike
+    this.#alike.hidden = !track
+    if (!track) return
+    this.#alike.textContent = `≈ ${track.title}  ×`
+    this.#alike.title = `Tracks that sound like ${track.title}. Press to see the usual list again`
+    if (busy) this.#count.textContent += ` · listening to the library ${measured} / ${total}`
+  }
   static #setButton(row: Element, sign: string): void {
     const button = row.querySelector('.pb')
     if (button) button.textContent = sign

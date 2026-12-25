@@ -1,4 +1,5 @@
 //! One request handler behind both the app's `mp://` scheme and the QA server.
+use crate::sounds::Sounds;
 use crate::{audio, beatgrid, library, store};
 use base64::Engine;
 use serde_json::{json, Value};
@@ -6,10 +7,12 @@ use std::collections::hash_map::DefaultHasher;
 use std::collections::HashMap;
 use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
-use std::sync::{Condvar, Mutex, RwLock};
+use std::sync::{Arc, Condvar, Mutex, RwLock};
 
 /// Raise when the analysis changes, so old cached results are not used
 const ANALYSIS: u32 = 1;
+/// The same for the measured sound
+const SOUND: u32 = 1;
 /// Room for two tracks at once and for peaks that stretching raises
 const HEADROOM: f32 = 0.7;
 /// Steps of a whole track in the list
@@ -33,6 +36,7 @@ pub struct Api {
     grids: Mutex<Value>,
     /// The user's own stars and hidden tracks, by file. Traktor's collection is never written to
     marks: Mutex<Value>,
+    sounds: Arc<Sounds>,
     heavy: Slots,
 }
 
@@ -60,7 +64,7 @@ fn ok(v: &Value) -> Reply {
 impl Api {
     /// `data`: mixes and grid corrections; `cache`: anything that can be rebuilt
     pub fn new(home: PathBuf, data: PathBuf, cache: PathBuf) -> Result<Self, String> {
-        for d in [cache.join("covers"), cache.join("waves"), cache.join("overviews")] {
+        for d in [cache.join("covers"), cache.join("waves"), cache.join("overviews"), cache.join("sounds")] {
             std::fs::create_dir_all(&d).map_err(|e| format!("Cannot create {}: {e}", d.display()))?;
         }
         let mixes = store::Store::new(data.join("mixes"))?;
@@ -68,7 +72,18 @@ impl Api {
         let music = read("settings.json").and_then(|s| s["music"].as_str().map(PathBuf::from)).unwrap_or_else(|| home.join("Music/MusicLibrary"));
         let object = |f: &str| Mutex::new(read(f).filter(Value::is_object).unwrap_or(json!({})));
         let (grids, marks) = (object("grids.json"), object("marks.json"));
-        Ok(Self { music, home, data, cache, mixes, tracks: Default::default(), grids, marks, heavy: Slots(Mutex::new(3), Condvar::new()) })
+        Ok(Self {
+            music,
+            home,
+            data,
+            cache,
+            mixes,
+            tracks: Default::default(),
+            grids,
+            marks,
+            sounds: Default::default(),
+            heavy: Slots(Mutex::new(3), Condvar::new()),
+        })
     }
 
     pub fn handle(&self, path: &str, query: &str, body: &[u8]) -> Reply {
@@ -88,6 +103,7 @@ impl Api {
             }
             "/cover" => self.track(get("f")).map(|t| self.cover(&t.file)),
             "/grid" => parsed().and_then(|v| self.set_grid(&v)).map(|v| ok(&v)),
+            "/similar" => self.track(get("f")).and_then(|t| self.similar(t)).map(|v| ok(&v)),
             "/mark" => parsed().and_then(|v| self.mark(&v)).map(|v| ok(&v)),
             "/mixes" => Ok(ok(&Value::Array(self.mixes.list()))),
             "/mix" => self.mixes.load(get("id")).map(|v| ok(&v)),
@@ -190,6 +206,20 @@ impl Api {
         Ok(v)
     }
 
+    /// Tracks that sound like this one. The first time a library is measured in the background: ask again while `busy`
+    fn similar(&self, t: library::Track) -> Result<Value, String> {
+        let job = |t: library::Track| {
+            let kept = self.cached("sounds", &t.file, (SOUND, t.bpm.map(f64::to_bits), t.grid.map(f64::to_bits)));
+            (t, kept)
+        };
+        let jobs: Vec<_> = self.tracks.read().unwrap().values().filter(|t| t.bpm.is_some()).cloned().map(job).collect();
+        let total = jobs.len();
+        let this = job(t);
+        self.sounds.measure_all(jobs);
+        let busy = self.sounds.busy();
+        Ok(json!({"alike": self.sounds.alike(&this)?, "total": total, "busy": busy}))
+    }
+
     /// Stars given in this app, or a track never to be shown again
     fn mark(&self, v: &Value) -> Result<Value, String> {
         let file = self.track(v["file"].as_str().unwrap_or(""))?.file;
@@ -226,8 +256,7 @@ pub fn analyse(t: &library::Track) -> Result<Value, String> {
     let path = Path::new(&t.file);
     let pcm = audio::decode(path)?;
     let x = pcm.mono(beatgrid::SR);
-    let lossless = path.extension().and_then(|e| e.to_str()).is_some_and(|e| ["flac", "wav", "aif", "aiff"].contains(&e.to_lowercase().as_str()));
-    let g = beatgrid::analyse(&x, bpm, t.grid, lossless);
+    let g = beatgrid::analyse(&x, bpm, t.grid, beatgrid::trusted(&t.file));
     Ok(json!({
         "bpm": g.bpm, "grid": g.start, "phrases": g.phrases, "confidence": g.confidence, "len": pcm.seconds(),
         "fps": beatgrid::SR as f64 / WAVE_HOP as f64, "wave": waves(&x).map(encode),

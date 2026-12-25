@@ -23,6 +23,8 @@ export interface TrackCriteria {
   folders?: readonly string[]
   /** Shows just these, whatever the key, tempo, year and folder */
   only?: (track: Track) => boolean
+  /** Only tracks it knows a distance for, the nearest first */
+  alike?: (track: Track) => number | undefined
   used?: ReadonlySet<Track>
   sort?: SortBy
 }
@@ -79,7 +81,8 @@ export class TrackSearch {
   }
 
   #passesFilters(track: Track): boolean {
-    const { only, used, folders = [], since, year = 0 } = this.#criteria
+    const { only, alike, used, folders = [], since, year = 0 } = this.#criteria
+    if (alike && alike(track) === undefined) return false
     if (only) return only(track) && !used?.has(track)
     if (track.hidden) return false
     if (used?.has(track) || (folders.length > 0 && !folders.includes(track.folder)) || (since && track.added < since))
@@ -102,7 +105,8 @@ export class TrackSearch {
   }
   /** null: the order of the library */
   #comparison(): Compare | null {
-    const { sort = 'match', key } = this.#criteria
+    const { sort = 'match', key, alike } = this.#criteria
+    if (alike && sort === 'match') return (a, b) => (alike(a.track) ?? 0) - (alike(b.track) ?? 0)
     switch (sort) {
       case 'match':
         return key ? (a, b) => a.relation - b.relation || a.distance - b.distance : null

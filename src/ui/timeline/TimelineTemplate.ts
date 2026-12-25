@@ -134,6 +134,7 @@ export class TimelineTemplate {
       '<u data-n="-1" title="32 grid one bar earlier (Shift: one beat)">◀</u><u data-n="1" title="32 grid one bar later (Shift: one beat)">▶</u>' +
       (j ? '<u data-mv="-1" title="Play earlier in the mix">⇤</u>' : '') +
       (j < last ? '<u data-mv="1" title="Play later in the mix">⇥</u>' : '') +
+      '<u data-alike title="Find tracks that sound alike">≈</u>' +
       '<u class="x" title="Remove">×</u></div>'
     )
   }

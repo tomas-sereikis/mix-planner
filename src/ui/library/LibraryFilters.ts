@@ -72,7 +72,8 @@ export class LibraryFilters {
     return this.#only
   }
   get criteria(): TrackCriteria {
-    const days = Number(this.#added.value)
+    const days = Number(this.#added.value),
+      { alike } = this.#app
     return {
       key: this.#all ? null : this.#key,
       keyChoice: this.#app.preferences.keyChoice,
@@ -83,6 +84,7 @@ export class LibraryFilters {
       since: days ? Date.now() / 1000 - days * DAY : 0,
       folders: this.#folder.values,
       used: this.#used,
+      ...(alike.track ? { alike: (track: Track) => alike.of(track)?.distance } : {}),
       ...(this.#only ? { only: this.#isIn(this.#only) } : {}),
     }
   }

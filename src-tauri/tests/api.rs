@@ -178,6 +178,53 @@ fn analysis_is_right_cached_and_correctable() {
 }
 
 #[test]
+fn tracks_with_the_same_kick_and_bass_are_alike() {
+    let h = Home::new();
+    // Kick on the beat; the bass either between the beats or rolling on every sixteenth
+    let make = |name: &str, bpm: f64, ring: f64, rolling: bool| {
+        let beat = 60.0 / bpm;
+        let at = |t: f64| {
+            let (k, s) = (t % beat, t % (beat / 4.0));
+            let kick = (std::f64::consts::TAU * (ring * k + 8.0 * (1.0 - (-k * 50.0).exp()))).sin() * (-k * 14.0).exp();
+            let on = if rolling { k > beat / 4.0 } else { k > beat / 2.0 && k < beat * 0.75 };
+            0.6 * kick + if on { 0.3 * (std::f64::consts::TAU * 110.0 * t).sin() * (-s * 20.0).exp() } else { 0.0 }
+        };
+        let data = (0..44100 * 60).flat_map(|i| [at(f64::from(i) / 44100.0) as f32; 2]).collect();
+        let f = h.file(name);
+        std::fs::write(&f, mix_planner::audio::Pcm { rate: 44100, data }.wav()).unwrap();
+        format!("{{\"file\":{:?},\"bpm\":{bpm}}}", f.to_string_lossy())
+    };
+    let entries = [make("a.wav", 140.0, 50.0, true), make("b.wav", 146.0, 50.0, true), make("c.wav", 140.0, 50.0, false), make("d.wav", 140.0, 70.0, false)];
+    let nml: String = entries
+        .iter()
+        .map(|e| {
+            let v: Value = serde_json::from_str(e).unwrap();
+            let f = PathBuf::from(v["file"].as_str().unwrap());
+            let dir = f.parent().unwrap().to_string_lossy().replace('/', "/:") + "/:";
+            format!(
+                r#"<ENTRY TITLE="x"><LOCATION DIR="{dir}" FILE="{}" VOLUME="x"/><INFO PLAYTIME="60"/><TEMPO BPM="{}"/><CUE_V2 TYPE="4" START="0.0"/></ENTRY>"#,
+                f.file_name().unwrap().to_string_lossy(),
+                v["bpm"]
+            )
+        })
+        .collect();
+    let dir = h.0.join("Documents/Native Instruments/Traktor 3.11.1");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("collection.nml"), format!(r#"<?xml version="1.0"?><NML><COLLECTION>{nml}</COLLECTION></NML>"#)).unwrap();
+    let api = h.api();
+    value(&api.handle("/library", "", b""));
+    let ask = || value(&api.handle("/similar", &q(&h.file("a.wav")), b""));
+    let mut v = ask();
+    while v["alike"].as_array().unwrap().len() < 3 {
+        std::thread::sleep(std::time::Duration::from_millis(50));
+        v = ask();
+    }
+    let order: Vec<_> = v["alike"].as_array().unwrap().iter().map(|a| a["file"].as_str().unwrap().rsplit('/').next().unwrap().to_string()).collect();
+    assert_eq!(order, ["b.wav", "c.wav", "d.wav"], "the tempo does not matter, the bass and the kick do");
+    assert_eq!(v["total"], 4);
+}
+
+#[test]
 fn an_overview_needs_no_bpm_and_shows_where_the_bass_is() {
     let h = Home::new();
     let tone = |t: f64| (std::f64::consts::TAU * if t < 20.0 { 5000.0 } else { 60.0 } * t).sin() * 0.5;

@@ -60,6 +60,7 @@ export class TrackMenu {
         key: 'N',
         act: () => app.toggleMaybe(track),
       },
+      { label: 'Find what sounds alike', key: 'S', act: () => app.findAlike(track) },
       ...(track.key ? [{ label: `Show what goes after ${track.key}`, act: () => app.browser.showKey(track.key) }] : []),
       {
         label: track.hidden ? 'Show in the lists again' : 'Never show again',

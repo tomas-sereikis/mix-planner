@@ -17,7 +17,7 @@ pub struct Grid {
     pub confidence: f64,
 }
 
-fn band(x: &[f32], lo: f64, hi: f64) -> Vec<f32> {
+pub fn band(x: &[f32], lo: f64, hi: f64) -> Vec<f32> {
     let mut y = x.to_vec();
     Biquad::high(lo, 0.707, SR as f64).run(&mut y);
     Biquad::low(hi, 0.707, SR as f64).run(&mut y);
@@ -144,6 +144,11 @@ pub fn drops(x: &[f32], bpm: f64, start: f64) -> Vec<(usize, f64)> {
         }
     }
     out
+}
+
+/// Decoders disagree on where an mp3 starts, so Traktor's grid is exact only for lossless files
+pub fn trusted(file: &str) -> bool {
+    file.rsplit('.').next().is_some_and(|e| ["flac", "wav", "aif", "aiff"].contains(&e.to_lowercase().as_str()))
 }
 
 /// `x`: mono at SR. With `grid` (from Traktor) `bpm` is exact; without it, approximate.

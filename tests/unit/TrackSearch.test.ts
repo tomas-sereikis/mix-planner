@@ -76,6 +76,16 @@ test('marked tracks show whatever their key, tempo and folder', () => {
   assert.deepEqual(names({ only, used: new Set([lib[0]]) }), ['Too slow', 'Clash'])
   assert.deepEqual(names({ only, text: 'slow' }), ['Too slow'])
 })
+test('tracks that sound alike come nearest first, within the filters', () => {
+  const near = new Map([
+    ['Boost', 0.2],
+    ['Same', 0.5],
+    ['Clash', 0.1],
+  ])
+  const alike = (t: Track): number | undefined => near.get(t.title)
+  assert.deepEqual(names({ alike }), ['Boost', 'Same'])
+  assert.deepEqual(names({ alike, key: null, tolerance: null }), ['Clash', 'Boost', 'Same'])
+})
 test('a hidden track is found nowhere but among the hidden', () => {
   const track = make('Gone', { hidden: true })
   const search = (criteria: Partial<TrackCriteria>): number =>

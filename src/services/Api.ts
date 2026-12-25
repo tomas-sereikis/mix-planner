@@ -26,6 +26,21 @@ export interface MixSummary {
   name: string
   tracks: number
 }
+/** Another track beside one that is looked for */
+export interface Alike {
+  file: string
+  /** 1 is as far as two tracks usually are */
+  distance: number
+  /** Kick, bass, groove and colour that are really close */
+  close: [kick: boolean, bass: boolean, groove: boolean, color: boolean]
+}
+export interface AlikeReply {
+  /** Of the tracks measured so far, the most alike first */
+  alike: Alike[]
+  total: number
+  /** More are being measured: ask again */
+  busy: boolean
+}
 type Query = Record<string, string | number>
 
 /** Everything asked from the Rust side */
@@ -51,6 +66,9 @@ export class Api {
   }
   coverUrl(track: Track): string {
     return this.#url('/cover', { f: track.file })
+  }
+  similar(track: Track): Promise<AlikeReply> {
+    return this.#json('/similar', { f: track.file })
   }
   /** Kept by this app; Traktor's collection is not written to */
   async rate({ file, stars }: Track): Promise<void> {

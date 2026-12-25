@@ -1,3 +1,4 @@
+import { AlikeTracks } from '#app/AlikeTracks'
 import { Keyboard } from '#app/Keyboard'
 import { MixDocument } from '#app/MixDocument'
 import { Playback } from '#app/Playback'
@@ -46,6 +47,10 @@ export class App {
   })
   readonly audition = new Audition(this.api, this.#output, {
     onState: () => this.browser.showListening(),
+    onError: (e) => this.status.error(e),
+  })
+  readonly alike = new AlikeTracks(this.api, {
+    onChange: () => this.browser.render(),
     onError: (e) => this.status.error(e),
   })
   readonly playback = new Playback({
@@ -172,6 +177,10 @@ export class App {
     this.document.commit()
     this.title.show()
     this.browser.render()
+  }
+  /** Lists the tracks that sound like this one. The filters still hold */
+  findAlike(track: Track): void {
+    if (this.requirePlayable(track)) this.alike.find(track)
   }
   rate(track: Track, stars: number): void {
     track.stars = stars
