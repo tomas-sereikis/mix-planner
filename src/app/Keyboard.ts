@@ -28,7 +28,7 @@ export class Keyboard {
       '-': () => app.timeline.zoom(1 / ZOOM),
       i: () => app.cut('start'),
       o: () => app.cut('end'),
-      f: () => (app.follow = !app.follow),
+      f: () => app.toggleFollow(),
       s: () => app.browser.findAlike(),
       n: () => app.browser.toggleMaybe(),
       p: () => app.browser.listenToCurrent(),

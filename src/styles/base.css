@@ -240,6 +240,11 @@ kbd {
 #follow {
   padding: 0 8px;
 }
+/* Paused: the view was scrolled away from the playhead */
+#follow.away {
+  color: var(--A);
+  box-shadow: inset 0 0 0 1px currentColor;
+}
 .pop {
   position: fixed;
   z-index: 50;

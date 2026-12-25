@@ -58,6 +58,7 @@ export class App {
     mix: () => this.mix,
     selected: () => this.selected,
     onMove: (playing) => this.showPlayhead(playing),
+    onStart: () => this.timeline.followAgain(),
   })
 
   readonly transport = new TransportBar(this)
@@ -85,8 +86,12 @@ export class App {
   set follow(on: boolean) {
     this.#follow = on
     this.preferences.follow = on
-    this.transport.showFollow(on)
-    if (on) this.timeline.showPlayhead(true)
+    this.timeline.followAgain()
+  }
+  /** The button: when the view was scrolled away from the playhead it first returns to it */
+  toggleFollow(): void {
+    if (this.#follow && this.timeline.away) this.timeline.followAgain()
+    else this.follow = !this.#follow
   }
 
   async start(): Promise<void> {

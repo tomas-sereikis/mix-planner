@@ -9,6 +9,8 @@ interface PlaybackOptions {
   selected: () => number
   /** The playhead was moved, by playing or by hand */
   onMove: (playing: boolean) => void
+  /** Playing was asked for at the playhead */
+  onStart: () => void
 }
 
 /** The playhead and what is done with it: start, stop, jump */
@@ -17,17 +19,19 @@ export class Playback {
   readonly #mix: () => Mix
   readonly #selected: () => number
   readonly #onMove: (playing: boolean) => void
+  readonly #onStart: () => void
   #head = 0
   /** The playhead is held by the mouse: playing does not move it meanwhile */
   #held = false
   #updating: ReturnType<typeof setTimeout> | undefined
   #warming: ReturnType<typeof setTimeout> | undefined
 
-  constructor({ player, mix, selected, onMove }: PlaybackOptions) {
+  constructor({ player, mix, selected, onMove, onStart }: PlaybackOptions) {
     this.#player = player
     this.#mix = mix
     this.#selected = selected
     this.#onMove = onMove
+    this.#onStart = onStart
   }
 
   /** Mix second of the playhead */
@@ -38,7 +42,9 @@ export class Playback {
     this.#head = clamp(second, 0, this.#mix().total)
   }
   start(): void {
-    if (this.#mix().clips.length) void this.#player.play(this.#mix(), this.#head)
+    if (!this.#mix().clips.length) return
+    this.#onStart()
+    void this.#player.play(this.#mix(), this.#head)
   }
   toggle(): void {
     if (this.#player.active) {

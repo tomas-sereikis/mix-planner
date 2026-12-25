@@ -19,7 +19,7 @@ export class TransportBar {
   constructor(app: App) {
     this.#app = app
     this.#play.onclick = () => app.playback.toggle()
-    this.#follow.onclick = () => (app.follow = !app.follow)
+    this.#follow.onclick = () => app.toggleFollow()
     byId('cutl').onclick = () => app.cut('start')
     byId('cutr').onclick = () => app.cut('end')
     this.#slower.onclick = () => app.setTempo(app.mix.bpm - TEMPO_STEP)
@@ -47,8 +47,10 @@ export class TransportBar {
     this.#play.textContent = loading ? '…' : playing ? '■' : '▶'
     this.#play.classList.toggle('go', playing)
   }
-  showFollow(on: boolean): void {
-    this.#follow.classList.toggle('on', on)
+  showFollow(): void {
+    const { follow, timeline } = this.#app
+    this.#follow.classList.toggle('on', follow && !timeline.away)
+    this.#follow.classList.toggle('away', follow && timeline.away)
   }
   /** Length and tempo of the mix */
   showMix(): void {

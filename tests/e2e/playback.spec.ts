@@ -47,16 +47,53 @@ test('playing from anywhere, the preview and FOLLOW', async ({ page, planner }) 
   await page.evaluate(() => mixPlanner.timeline.zoom(12))
   await page.waitForTimeout(1000)
   expect(await inView()).toBe(true)
+  await page.evaluate(() => mixPlanner.playback.seek(mixPlanner.mix.clips[1].start - 20, true))
+  await planner.playing()
+  await page.waitForTimeout(1500)
+  // Runs smoothly: the playhead stays in the middle while the view moves in every frame
+  const run = await page.evaluate(async () => {
+    const { timeline, playback } = mixPlanner,
+      { element } = timeline,
+      places: number[] = [],
+      views: number[] = [],
+      gaps: number[] = []
+    let last = performance.now()
+    for (let i = 0; i < 90; i++) {
+      await new Promise(requestAnimationFrame)
+      const now = performance.now()
+      gaps.push(now - last)
+      last = now
+      places.push(timeline.xOf(playback.head) - element.scrollLeft - element.clientWidth / 2)
+      views.push(element.scrollLeft)
+    }
+    gaps.sort((a, b) => a - b)
+    const steps = views.slice(1).map((v, i) => v - views[i])
+    return { places, steps, scale: timeline.scale, middle: gaps[45], worst: gaps[88] }
+  })
+  expect(Math.max(...run.places.map(Math.abs)), 'in the middle').toBeLessThan(40)
+  expect(Math.min(...run.steps)).toBeGreaterThanOrEqual(0)
+  expect(Math.max(...run.steps), 'no jumps').toBeLessThan(40)
   await page.mouse.move(700, 150)
   await page.mouse.wheel(1800, 0)
   await page.waitForTimeout(300)
   const away = await scrolled()
   await page.waitForTimeout(1000)
   expect(await scrolled(), 'not pulled back').toBe(away)
-  expect(await planner.state()).toMatchObject({ follow: false, playing: true })
+  expect(await planner.state()).toMatchObject({ follow: true, playing: true })
+  await expect(page.locator('#follow')).toHaveClass('away')
   await page.click('#follow')
   await page.waitForTimeout(200)
   expect(await inView()).toBe(true)
+  await expect(page.locator('#follow')).toHaveClass('on')
+  // Playing from another place brings it back as well
+  await page.mouse.move(700, 150)
+  await page.mouse.wheel(900, 0)
+  await expect(page.locator('#follow')).toHaveClass('away')
+  await page.mouse.dblclick(ruler.x + 900, ruler.y + 10)
+  await expect(page.locator('#follow')).toHaveClass('on')
+  await page.click('#follow')
+  expect(await planner.state()).toMatchObject({ follow: false, playing: true })
+  await page.click('#follow')
   await page.evaluate(() => mixPlanner.timeline.reveal(mixPlanner.mix.clips[1].start))
   await planner.drag(await planner.middle('.lv[data-j="1"][data-level="outLevel"]'), { by: 0, down: 25 })
   expect((await planner.state()).playing, 'changing a volume keeps playing').toBe(true)

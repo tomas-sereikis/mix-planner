@@ -3,6 +3,7 @@ import type { Clip } from '#domain/Clip'
 import { clamp } from '#domain/math'
 import type { LevelName } from '#domain/transitions'
 import { byId, clock, dropBrokenImages, followMouse } from '#ui/dom'
+import { Follower } from '#ui/timeline/Follower'
 import { TempoLane } from '#ui/timeline/TempoLane'
 import { TimelineMouse } from '#ui/timeline/TimelineMouse'
 import { TimelineTemplate } from '#ui/timeline/TimelineTemplate'
@@ -19,6 +20,8 @@ const MIN_SCALE = 0.3,
 const ROOM_FOR_TIMES = 190
 const RULER_STEPS = [1, 2, 5, 10, 15, 30, 60, 120, 300, 600]
 const ZOOM_STEP = 1.8
+/** Pixels painted beyond both sides of the view, so that not every step of scrolling paints anew */
+const SPARE = 500
 
 /** Where a track dragged from the list would land */
 export interface DropPlace {
@@ -36,12 +39,15 @@ export class Timeline {
   readonly tempo: TempoLane
   readonly #template: TimelineTemplate
   readonly #painter: WaveformPainter
+  readonly #follower: Follower
   /** Pixels a second */
   #scale = 4
   /** Where the view was last scrolled to by the program: anything else was the user */
   #scrolledTo = 0
   /** Pixels the picture is held aside by while a start is being cut */
   #shift = 0
+  /** What of the content is painted, in its pixels */
+  #painted = { left: 0, right: 0 }
   #frame = 0
   #drop: DropPlace | null = null
 
@@ -50,6 +56,7 @@ export class Timeline {
     this.tempo = new TempoLane(app)
     this.#template = new TimelineTemplate(app, this.tempo)
     this.#painter = new WaveformPainter(app)
+    this.#follower = new Follower(app, this.element)
     new ZoomGestures(this)
     new TimelineMouse(app, this, this.#content)
     this.element.addEventListener('scroll', () => this.#scrolled())
@@ -78,6 +85,14 @@ export class Timeline {
   }
   secondAt(clientX: number): number {
     return (clientX - this.#content.getBoundingClientRect().left - MARGIN) / this.#scale
+  }
+  /** The user scrolled away from the playhead */
+  get away(): boolean {
+    return this.#follower.away
+  }
+  followAgain(): void {
+    this.#follower.return()
+    this.showPlayhead(true)
   }
   scrollTo(x: number): void {
     this.element.scrollLeft = x
@@ -113,8 +128,9 @@ export class Timeline {
   /** What stays in place while zooming: the playhead when it is followed, else what is `x` pixels into the view */
   anchorAt(x: number): ZoomAnchor {
     const { follow, player, playback } = this.#app,
+      following = follow && !this.away && player.playing,
       head = this.xOf(playback.head) - this.element.scrollLeft
-    if (follow && player.playing && head >= 0 && head <= this.element.clientWidth) return { second: null, x: head }
+    if (following && head >= 0 && head <= this.element.clientWidth) return { second: null, x: head }
     return { second: (this.element.scrollLeft + x - MARGIN) / this.#scale, x }
   }
   zoomTo(scale: number, { second, x }: ZoomAnchor): void {
@@ -162,12 +178,15 @@ export class Timeline {
     this.#each('.sw', (element, clip) => this.#put(element, clip.start + clip.swap * mix.overlapSeconds(clip)))
   }
   repaint(): void {
-    const left = this.element.scrollLeft - this.#shift,
-      view = { left, right: left + this.element.clientWidth, scale: this.#scale }
-    this.#each('.clip', (element, clip, j) => this.#painter.paint(element, j, { ...view, x: this.xOf(clip.start) }))
+    const { left, right } = this.#view
+    this.#painted = { left: left - SPARE, right: right + SPARE }
+    this.#each('.clip', (element, clip, j) =>
+      this.#painter.paint(element, j, { ...this.#painted, scale: this.#scale, x: this.xOf(clip.start) })
+    )
+    this.#placeLabels()
   }
   showPlayhead(playing = false): void {
-    const { follow, playback, player } = this.#app,
+    const { playback } = this.#app,
       x = this.xOf(playback.head),
       line = this.#content.querySelector<HTMLElement>('#ph')
     if (line) {
@@ -175,9 +194,9 @@ export class Timeline {
       line.style.left = `${x}px`
       line.dataset.bpm = mix.tempoPoints.length ? mix.bpmAt(playback.head).toFixed(1) : ''
     }
-    if (!playing || !follow || !player.playing || this.dragging) return
-    const inView = x - this.element.scrollLeft
-    if (inView < 0 || inView > this.element.clientWidth - 80) this.scrollTo(x - 80)
+    if (!playing || this.dragging) return
+    const next = this.#follower.next(x)
+    if (next !== null) this.scrollTo(next)
   }
   /** Holds the picture aside, so that the sound under a cut stays where it is on the screen */
   holdAside(px: number): void {
@@ -238,12 +257,27 @@ export class Timeline {
     })
   }
   #scrolled(): void {
-    const app = this.#app,
-      byUser = Math.abs(this.element.scrollLeft - this.#scrolledTo) > 2
-    if (app.player.playing && app.follow && byUser) app.follow = false
+    if (Math.abs(this.element.scrollLeft - this.#scrolledTo) > 2) this.#follower.leave()
     this.#frame ||= requestAnimationFrame(() => {
       this.#frame = 0
-      this.repaint()
+      const { left, right } = this.#view
+      if (left < this.#painted.left || right > this.#painted.right) this.repaint()
+      else this.#placeLabels()
+    })
+  }
+  /** The part of the content on the screen */
+  get #view(): { left: number; right: number } {
+    const left = this.element.scrollLeft - this.#shift
+    return { left, right: left + this.element.clientWidth }
+  }
+  /** Name and buttons of a clip stay on the screen while any of it does */
+  #placeLabels(): void {
+    const { left, right } = this.#view
+    this.#each('.clip', (element, clip) => {
+      const x = this.xOf(clip.start),
+        width = (clip.end - clip.start) * this.#scale
+      element.querySelector<HTMLElement>('.hd')?.style.setProperty('left', `${Math.max(0, left - x)}px`)
+      element.querySelector<HTMLElement>('.ctl')?.style.setProperty('right', `${Math.max(0, width - right + x)}px`)
     })
   }
 }

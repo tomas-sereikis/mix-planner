@@ -13,7 +13,7 @@ const COLORS = [
   { color: '#f4f4f4', height: 0.2 },
 ]
 
-/** What is in view, in pixels of the timeline's content; `x`: where the clip begins */
+/** What is to be painted, in pixels of the timeline's content; `x`: where the clip begins */
 export interface ClipView {
   readonly left: number
   readonly right: number
@@ -39,7 +39,7 @@ interface Picture {
   xOf(second: number): number
 }
 
-/** Paints the visible part of a clip: waveform with the EQ applied, beats, bars and the numbered 32s */
+/** Paints a part of a clip: waveform with the EQ applied, beats, bars and the numbered 32s */
 export class WaveformPainter {
   readonly #app: App
 
@@ -55,8 +55,6 @@ export class WaveformPainter {
       to = Math.min(width, view.right - view.x),
       canvas = element.querySelector('canvas')
     if (!canvas) return
-    element.querySelector<HTMLElement>('.hd')?.style.setProperty('left', `${from}px`)
-    element.querySelector<HTMLElement>('.ctl')?.style.setProperty('right', `${Math.max(0, width - to)}px`)
     if (to <= from) {
       canvas.width = 0
       return
