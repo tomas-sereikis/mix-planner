@@ -13,7 +13,7 @@ jobs:
     env:
       MACOSX_DEPLOYMENT_TARGET: "12.0"
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: The tag is the version of the app
         if: github.ref_type == 'tag'
         run: test "$GITHUB_REF_NAME" = "v$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
@@ -22,7 +22,7 @@ jobs:
       - run: lipo "target/release/Mix Planner.app/Contents/MacOS/mix-planner" -verify_arch arm64 x86_64
       - run: ditto -c -k --keepParent "target/release/Mix Planner.app" Mix-Planner.zip
       - if: github.ref_type != 'tag'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: Mix-Planner
           path: Mix-Planner.zip
