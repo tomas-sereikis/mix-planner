@@ -211,7 +211,7 @@ impl Planner {
                     me.take_cover(i, &file, e.position, cx);
                 }),
             )
-            .children(self.rows.cover(&track.file).map(|c| img(c).size(px(COVER))))
+            .children(self.rows.cover(&track.file).map(|c| img(c).size(px(COVER)).rounded(px(2.0))))
             .child(if heard { button } else { button.invisible().group_hover(group, |s| s.visible()) })
     }
     fn names(&self, track: &Track) -> Div {
@@ -268,6 +268,7 @@ impl Planner {
         wave_column().h(px(46.0)).child(
             press
                 .size_full()
+                .rounded(px(2.0))
                 .cursor_text()
                 .tooltip(tip("Click to play from here"))
                 .when(heard, |d| d.bg(rgb(0x0d0d0d)))
