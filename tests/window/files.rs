@@ -130,7 +130,7 @@ fn receiver(last_words: &'static str) -> std::thread::JoinHandle<String> {
         while !got.contains(last_words) {
             let n = stream.read(&mut piece).unwrap();
             assert!(n > 0, "{got}");
-            got += &String::from_utf8_lossy(&piece[..n]).replace("%20", " ").replace("%0A", "\n").replace("%40", "@").replace("%3A", ":");
+            got += &String::from_utf8_lossy(&piece[..n]).replace("%20", " ").replace('+', " ").replace("%0A", "\n").replace("%40", "@").replace("%3A", ":");
         }
         stream.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n").unwrap();
         got
