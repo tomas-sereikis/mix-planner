@@ -41,9 +41,36 @@ jobs:
             git tag "v$(./version.sh)"
           fi
           echo "TAG=v$(./version.sh)" >> "$GITHUB_ENV"
+      - name: Signature
+        env:
+          CERTIFICATE: ${{ secrets.SIGN_CERTIFICATE }}
+          PASSWORD: ${{ secrets.SIGN_PASSWORD }}
+          KEY: ${{ secrets.NOTARY_KEY }}
+        if: env.CERTIFICATE != ''
+        run: |
+          # A keychain of its own, gone with this computer
+          keychain="$RUNNER_TEMP/sign.keychain-db"
+          pass=$(uuidgen)
+          security create-keychain -p "$pass" "$keychain"
+          security set-keychain-settings -lut 21600 "$keychain"
+          security unlock-keychain -p "$pass" "$keychain"
+          base64 -d <<< "$CERTIFICATE" > "$RUNNER_TEMP/sign.p12"
+          security import "$RUNNER_TEMP/sign.p12" -k "$keychain" -P "$PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$pass" "$keychain" > /dev/null
+          security list-keychains -d user -s "$keychain" login.keychain-db
+          name=$(security find-identity -v -p codesigning "$keychain" | sed -n 's/.*"\(Developer ID Application.*\)"/\1/p' | head -1)
+          test -n "$name"
+          printf '%s\n' "$KEY" > "$RUNNER_TEMP/notary.p8"
+          echo "SIGN_AS=$name" >> "$GITHUB_ENV"
+          echo "NOTARY_KEY=$RUNNER_TEMP/notary.p8" >> "$GITHUB_ENV"
       - run: ./bundle.sh universal
       - run: lipo "target/release/Mix Planner.app/Contents/MacOS/mix-planner" -verify_arch arm64 x86_64
-      - run: ditto -c -k --keepParent "target/release/Mix Planner.app" Mix-Planner.zip
+      - name: Mix-Planner.zip
+        env:
+          NOTARY_KEY_ID: ${{ secrets.NOTARY_KEY_ID }}
+          NOTARY_ISSUER: ${{ secrets.NOTARY_ISSUER }}
+        run: |
+          if [[ -n "$SIGN_AS" ]]; then ./notarize.sh; else ditto -c -k --keepParent "target/release/Mix Planner.app" Mix-Planner.zip; fi
       - name: Version on main
         if: github.ref_type != 'tag'
         run: git push --atomic origin HEAD:main "$TAG"

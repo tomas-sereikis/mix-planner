@@ -33,5 +33,10 @@ P
 # What the libraries in it ask to be passed on
 python3 licenses.py > "$app/Contents/Resources/licenses.txt"
 cp LICENSE "$app/Contents/Resources/"
-# macOS ties the permission to read Documents to this requirement: by the name alone it holds from one build to the next
-codesign --force --sign - -r='designated => identifier "com.tomassereikis.mixplanner"' "$app"
+if [[ -n "$SIGN_AS" ]]; then
+  # A Developer ID, as Apple wants it before `./notarize.sh`
+  codesign --force --options runtime --timestamp --sign "$SIGN_AS" "$app"
+else
+  # macOS ties the permission to read Documents to this requirement: by the name alone it holds from one build to the next
+  codesign --force --sign - -r='designated => identifier "com.tomassereikis.mixplanner"' "$app"
+fi
