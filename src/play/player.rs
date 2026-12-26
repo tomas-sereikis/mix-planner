@@ -47,6 +47,8 @@ struct State {
     playing: Option<Playing>,
     /// Made ready for the mix
     warm: Arc<Vec<Part>>,
+    /// Being made ready for the newest request: not to be thrown out before the mixer gets it
+    coming: Vec<Part>,
     error: Option<String>,
 }
 struct Playing {
@@ -88,7 +90,7 @@ impl Player {
         if needed.iter().any(|p| me.prepared.ready(p).is_none()) {
             me.silence(turn);
         }
-        if let Err(e) = me.prepared.get_all(&needed) {
+        if let Err(e) = me.get_ready(turn, &needed) {
             me.silence(turn);
             return Err(e);
         }
@@ -112,7 +114,7 @@ impl Player {
         };
         let (Some(old), true) = (old, me.take(turn)) else { return Ok(me.status()) };
         let (second, _) = follow(&old, me.output.heard().second(), &parts);
-        me.prepared.get_all(&at(&parts, second))?;
+        me.get_ready(turn, &at(&parts, second))?;
         me.hand_over(turn, parts, Order::Change);
         Ok(me.status())
     }
@@ -133,7 +135,7 @@ impl Player {
         }
         state.warm = Arc::new(parts);
         let heard = state.playing.iter().flat_map(|p| p.parts.iter());
-        me.prepared.keep_only(heard.chain(state.warm.iter()));
+        me.prepared.keep_only(heard.chain(state.warm.iter()).chain(&state.coming));
         for part in state.warm.iter() {
             let (me, part) = (me.clone(), part.clone());
             // An error is told when the track is really played
@@ -171,6 +173,14 @@ impl Inside {
             self.output.send(Order::Stop);
         }
     }
+    fn get_ready(&self, turn: u64, parts: &[&Part]) -> Result<(), String> {
+        let mut state = self.state.lock().unwrap();
+        if state.turn == turn {
+            state.coming = parts.iter().map(|p| (*p).clone()).collect();
+        }
+        drop(state);
+        self.prepared.get_all(parts)
+    }
     fn hand_over(&self, turn: u64, parts: Vec<Part>, order: impl FnOnce(Box<Program>) -> Order) {
         let mut state = self.state.lock().unwrap();
         if state.turn != turn {
@@ -185,6 +195,7 @@ impl Inside {
         });
         state.playing = Some(Playing { id: turn, parts, settled });
         state.error = None;
+        state.coming.clear();
         self.output.send(order(program));
         drop(state);
         let began = Instant::now();
@@ -217,7 +228,7 @@ impl Inside {
             let (id, parts, now) = (playing.id, playing.parts.clone(), heard.second());
             let near = |p: &Part| p.end() >= now && p.at <= now + AHEAD;
             if heard.id == id {
-                self.prepared.keep_only(parts.iter().filter(|p| near(p)).chain(state.warm.iter()));
+                self.prepared.keep_only(parts.iter().filter(|p| near(p)).chain(state.warm.iter()).chain(&state.coming));
                 if let Some(i) = (0..parts.len()).find(|i| !playing.settled[*i] && near(&parts[*i])) {
                     drop(state);
                     let sound = self.prepared.get(&parts[i]);
@@ -296,6 +307,20 @@ mod tests {
         assert!((p.status().second - 10.2).abs() < 0.1);
         p.stop(5);
         assert!(!p.status().playing);
+    }
+    /// Getting a long track ready takes longer than it takes until the memory is tidied up
+    #[test]
+    fn a_track_at_another_tempo_sounds_at_once_when_it_is_ready() {
+        let t = Tracks::new("tempo");
+        let data = (0..44_100 * 2 * 400).map(|i: i32| (i.wrapping_mul(7919) % 1000) as f32 / 10_000.0).collect();
+        std::fs::write(t.0.join("long"), Pcm { rate: 44_100, data }.wav()).unwrap();
+        let p = Player::new(Kind::Pretend);
+        p.play(request(1, vec![t.part("long", 1.0, 0.0, 400.0)]), Start::Second(10.0)).unwrap();
+        let began = Instant::now();
+        let s = p.change(request(2, vec![t.part("long", 1.05, 0.0, 380.0)])).unwrap();
+        assert!(began.elapsed() > LOOK_EVERY, "it has to be long for this: {:?}", began.elapsed());
+        assert!(s.playing && s.turn == 2);
+        assert_eq!(p.0.state.lock().unwrap().playing.as_ref().unwrap().settled, [true], "it has its sound");
     }
     #[test]
     fn an_older_request_changes_nothing() {

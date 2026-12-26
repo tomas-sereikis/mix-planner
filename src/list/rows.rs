@@ -1,4 +1,3 @@
-use crate::backend::Bands;
 use crate::model::search::{Match, SortBy};
 use crate::model::KeyRelation;
 use crate::music::library::Track;
@@ -11,12 +10,9 @@ use crate::ui::pen::Pen;
 use gpui::prelude::*;
 use gpui::{canvas, div, img, px, rgb, AnyElement, Context, Div, FontWeight, MouseButton, MouseDownEvent, Stateful};
 use std::ops::Range;
-use std::sync::Arc;
 
 const ROW: f32 = 52.0;
 const COVER: f32 = 44.0;
-/// Low, mid, high: colour and share of the height, as on the timeline
-const WAVE: [(u32, f64); 3] = [(0x2f6bff, 0.98), (0xff9a1f, 0.68), (0xf4f4f4, 0.4)];
 const PARTS: [&str; 4] = ["KICK", "BASS", "GROOVE", "COLOR"];
 const NEW_FOR: i64 = 30 * 86_400;
 const GOLD: u32 = 0xe8b33a;
@@ -241,14 +237,21 @@ impl Planner {
     /// The whole track: all of it can be pressed to play from there
     fn wave(&self, i: usize, track: &Track, heard: bool, cx: &mut Context<Self>) -> Div {
         let (overview, place) = (self.rows.overview(&track.file), self.sound.listened_share().filter(|_| heard));
-        let file = track.file.clone();
+        let (file, shown) = (track.file.clone(), track.file.clone());
         let planner = cx.entity();
         let paint = move |bounds: gpui::Bounds<gpui::Pixels>, (): (), window: &mut gpui::Window, cx: &mut gpui::App| {
             let (width, height) = (f64::from(bounds.size.width), f64::from(bounds.size.height));
-            let mut pen = Pen { window, cx, origin: bounds.origin };
             if let Some(bands) = &overview {
-                whole_track(&mut pen, bands, width, height);
+                // Whole pixels of the screen, or it would be blurred
+                let density = window.scale_factor();
+                let [w, h] = [bounds.size.width, bounds.size.height].map(|v| (f32::from(v) * density) as u32);
+                let whole = |v: gpui::Pixels| px((f32::from(v) * density).round() / density);
+                let picture = planner.update(cx, |p, cx| p.rows.wave(&shown, bands, [w, h], cx));
+                let size = gpui::size(px(w as f32 / density), px(h as f32 / density));
+                let place = gpui::Bounds { origin: gpui::point(whole(bounds.left()), whole(bounds.top())), size };
+                let _ = window.paint_image(place, place, gpui::Corners::default(), picture, 0, false);
             }
+            let mut pen = Pen { window, cx, origin: bounds.origin };
             if let Some(share) = place {
                 pen.rect([share * width - 1.0, -2.0, 2.0, height + 4.0], rgb(look::PLAYHEAD));
             }
@@ -351,21 +354,6 @@ impl Planner {
         );
         let at = if let Some(Menu::Track(_, at)) = &self.menu { Some(*at) } else { None };
         menu(items, Look { width: 240.0, stays: false, at }, cx)
-    }
-}
-
-/// The blue shows where the bass and the drops are
-fn whole_track(pen: &mut Pen, bands: &Arc<Bands>, width: f64, height: f64) {
-    let step = 1.0 / pen.density();
-    let count = (width / step) as usize;
-    for (band, (color, share)) in bands.iter().zip(WAVE).filter(|(b, _)| !b.is_empty()) {
-        let half = |i: usize| {
-            let level = f64::from(band[(i * band.len() / count.max(1)).min(band.len() - 1)]) / 99.0;
-            (level.powf(1.3) * share * height).max(step) / 2.0
-        };
-        let above = (0..count).map(|i| (i as f64 * step, height / 2.0 - half(i)));
-        let below = (0..count).rev().map(|i| (i as f64 * step, height / 2.0 + half(i)));
-        pen.fill_path(above.chain(below), rgb(color));
     }
 }
 

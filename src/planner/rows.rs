@@ -1,7 +1,7 @@
 //! Covers and whole tracks at a glance for the rows on the screen, loaded as they come into view.
 use super::Planner;
 use crate::backend::{Backend, Bands};
-use gpui::{Context, RenderImage};
+use gpui::{App, Context, RenderImage};
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
@@ -9,6 +9,10 @@ use std::sync::Arc;
 const COVER: u32 = 88;
 /// Covers kept; the ones seen longest ago go first
 const COVERS: usize = 400;
+/// Pictures of waves kept
+const WAVES: usize = 120;
+/// Low, mid, high: colour and share of the height, as on the timeline
+const WAVE: [(u32, f64); 3] = [(0x2f6bff, 0.98), (0xff9a1f, 0.68), (0xf4f4f4, 0.4)];
 /// Rows loaded at once
 const AT_ONCE: usize = 6;
 
@@ -16,6 +20,8 @@ const AT_ONCE: usize = 6;
 pub struct Rows {
     covers: HashMap<String, (u64, Option<Arc<RenderImage>>)>,
     overviews: HashMap<String, Arc<Bands>>,
+    /// The overviews drawn at a size, for drawing them anew at every step takes too long
+    waves: HashMap<String, ([u32; 2], Arc<RenderImage>)>,
     /// Files of the rows on the screen
     wanted: Vec<String>,
     /// The one under the mouse: its overview is made first
@@ -35,6 +41,20 @@ impl Rows {
     pub fn overview(&self, file: &str) -> Option<Arc<Bands>> {
         self.overviews.get(file).cloned()
     }
+    /// A whole track; the blue shows where the bass and the drops are. `size`: in pixels of the screen
+    pub fn wave(&mut self, file: &str, bands: &Bands, size: [u32; 2], cx: &mut App) -> Arc<RenderImage> {
+        if let Some((_, picture)) = self.waves.get(file).filter(|w| w.0 == size) {
+            return picture.clone();
+        }
+        if self.waves.len() >= WAVES {
+            self.waves.drain().for_each(|(_, (_, old))| cx.drop_image(old, None));
+        }
+        let picture = Arc::new(RenderImage::new(vec![image::Frame::new(whole_track(bands, size))]));
+        if let Some((_, old)) = self.waves.insert(file.into(), (size, picture.clone())) {
+            cx.drop_image(old, None);
+        }
+        picture
+    }
     /// The files may have changed
     pub(super) fn forget_missing(&mut self) {
         self.missing.clear();
@@ -45,6 +65,22 @@ impl Rows {
     }
 }
 
+fn whole_track(bands: &Bands, [width, height]: [u32; 2]) -> image::RgbaImage {
+    let mut picture = image::RgbaImage::new(width, height);
+    let middle = f64::from(height) / 2.0;
+    for (band, (color, share)) in bands.iter().zip(WAVE).filter(|(b, _)| !b.is_empty()) {
+        // The renderer wants blue first
+        let [_, r, g, b] = color.to_be_bytes();
+        for x in 0..width {
+            let level = f64::from(band[x as usize * band.len() / width as usize]) / 99.0;
+            let half = (level.powf(1.3) * share * middle).max(0.5);
+            for y in (middle - half).round() as u32..((middle + half).round() as u32).min(height) {
+                picture.put_pixel(x, y, image::Rgba([b, g, r, 255]));
+            }
+        }
+    }
+    picture
+}
 fn picture(backend: &Backend, file: &str) -> Option<Arc<RenderImage>> {
     let mut picture = image::load_from_memory(&backend.cover(file)?).ok()?.resize_to_fill(COVER, COVER, image::imageops::FilterType::Triangle).into_rgba8();
     // The renderer wants blue first
