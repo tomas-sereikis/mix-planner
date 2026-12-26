@@ -25,6 +25,9 @@ fn main() {
     if wanted.as_deref() == Some("demo") {
         return demo::film();
     }
+    if wanted.as_deref() == Some("store") {
+        return demo::store();
+    }
     let own = PathBuf::from(std::env::var_os("HOME").unwrap());
     let made_up = (std::env::var_os(MADE_UP).is_some() || !music::is_here(&own)).then(music::make);
     if let Some(one) = &wanted {

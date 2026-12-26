@@ -1,10 +1,11 @@
 #!/bin/zsh
-# Builds "Mix Planner.app" in target/release; `./bundle.sh universal` for both Apple silicon and Intel
+# Builds "Mix Planner.app" in target/release; `./bundle.sh universal` for both Apple silicon and Intel,
+# `./bundle.sh store` the same for the App Store: signed as SIGN_AS, with the PROFILE of Apple in it
 set -e
 cd "${0:a:h}"
 app="target/release/Mix Planner.app"
 version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
-if [[ "$1" == universal ]]; then
+if [[ "$1" == (universal|store) ]]; then
   both=(aarch64-apple-darwin x86_64-apple-darwin)
   for target in $both; do cargo build --release --target $target; done
   mkdir -p target/release
@@ -24,6 +25,10 @@ cat > "$app/Contents/Info.plist" <<P
 <key>CFBundleName</key><string>Mix Planner</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleShortVersionString</key><string>$version</string>
+<key>CFBundleVersion</key><string>$(date -u +%Y%m%d.%H%M)</string>
+<key>CFBundleSupportedPlatforms</key><array><string>MacOSX</string></array>
+<key>NSHumanReadableCopyright</key><string>© 2026 Tomas Sereikis</string>
+<key>ITSAppUsesNonExemptEncryption</key><false/>
 <key>CFBundleIconFile</key><string>icon</string>
 <key>LSApplicationCategoryType</key><string>public.app-category.music</string>
 <key>LSMinimumSystemVersion</key><string>12.0</string>
@@ -33,7 +38,11 @@ P
 # What the libraries in it ask to be passed on
 python3 licenses.py > "$app/Contents/Resources/licenses.txt"
 cp LICENSE "$app/Contents/Resources/"
-if [[ -n "$SIGN_AS" ]]; then
+if [[ "$1" == store ]]; then
+  install -m 644 "$PROFILE" "$app/Contents/embedded.provisionprofile"
+  xattr -cr "$app"
+  codesign --force --options runtime --timestamp --entitlements store/entitlements.plist --sign "$SIGN_AS" "$app"
+elif [[ -n "$SIGN_AS" ]]; then
   # A Developer ID, as Apple wants it before `./notarize.sh`
   codesign --force --options runtime --timestamp --sign "$SIGN_AS" "$app"
 else

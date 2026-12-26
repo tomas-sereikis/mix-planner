@@ -170,6 +170,8 @@ impl Planner {
     fn traktor_line(&self, cx: &mut Context<Self>) -> Div {
         let (state, tone) = match self.list.traktor {
             Collection::Read { .. } => ("", look::GOOD),
+            // The app of the App Store sees nothing it was not shown
+            Collection::Missing if access::is_limited() => ("choose it", 0x555555),
             Collection::Missing => ("not found", 0x555555),
             Collection::Off => ("off", 0x555555),
             Collection::Damaged => ("cannot be read", look::BAD),
@@ -197,11 +199,14 @@ impl Planner {
         let items = |cx: &mut Context<Self>| {
             let chosen = matches!(self.list.traktor, Collection::Read { chosen: true });
             let off = self.list.traktor == Collection::Off;
-            let items = vec![
-                Item::new("Find it by itself", |me: &mut Self, cx| me.use_traktor(Traktor::Auto, cx)).on(!chosen && !off),
+            let find = Item::new("Find it by itself", |me: &mut Self, cx| me.use_traktor(Traktor::Auto, cx)).on(!chosen && !off);
+            let mut items = vec![
                 Item::new("Choose collection.nml…", Self::ask_for_collection).on(chosen),
                 Item::new("Do without Traktor", |me: &mut Self, cx| me.use_traktor(Traktor::Off, cx)).on(off),
             ];
+            if !access::is_limited() {
+                items.insert(0, find);
+            }
             menu(items, Look { width: 200.0, stays: false, at: None }, cx)
         };
         under(line, (self.menu == Some(Menu::Traktor)).then(|| items(cx))).flex_none()

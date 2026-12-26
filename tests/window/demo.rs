@@ -1,4 +1,5 @@
-//! The film and the pictures of the README, with the made-up tracks of `demo/music.py`: `demo/film.sh` runs it.
+//! The film and the pictures of the README and the App Store, with the made-up tracks of `demo/music.py`:
+//! `demo/film.sh` and `demo/store.sh` run it.
 use crate::desk::{Desk, Place};
 use gpui::MouseButton;
 use image::{imageops, Rgba, RgbaImage};
@@ -7,6 +8,8 @@ use std::io::Write;
 use std::path::PathBuf;
 
 const RATE: f64 = 20.0;
+/// Of the film: what the App Store wants, 1080 high
+const SIZE: (u32, u32) = (1774, 1080);
 /// The arrow of macOS: how far it reaches to the right in every second line of points
 const ARROW: [i32; 17] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 8, 8, 8, 7, 5];
 
@@ -29,8 +32,7 @@ impl Film {
                 }
             }
         }
-        let (w, h) = (picture.width() / 2, picture.height() / 2);
-        self.out.write_all(imageops::resize(&picture, w, h, imageops::FilterType::Triangle).as_raw()).unwrap();
+        self.out.write_all(imageops::resize(&picture, SIZE.0, SIZE.1, imageops::FilterType::Triangle).as_raw()).unwrap();
     }
     fn rest(&mut self, seconds: f64) {
         for _ in 0..(seconds * RATE) as usize {
@@ -86,7 +88,7 @@ fn dot(picture: &mut RgbaImage, x: i32, y: i32, edge: bool) {
 }
 
 /// `MIXPLANNER_DEMO` is the folder with `My Music` in it; the frames and the pictures are left there
-pub fn film() {
+fn open() -> (Desk, PathBuf) {
     let demo = PathBuf::from(std::env::var_os("MIXPLANNER_DEMO").expect("MIXPLANNER_DEMO"));
     let data = demo.join("data");
     let _ = std::fs::remove_dir_all(&data);
@@ -98,7 +100,79 @@ pub fn film() {
     let settings = serde_json::json!({ "folders": [music], "traktor": "off", "tags": { format!("{music}/Peak"): ["Energy"] } });
     std::fs::write(data.join("settings.json"), settings.to_string()).unwrap();
     let mut desk = Desk::open(data, 1512.0);
-    desk.until("the library", |p| p.tracks.len() == 10);
+    desk.until("the library", |p| p.tracks.len() == 22);
+    (desk, demo)
+}
+
+/// The pictures for the App Store, one for each thing it is good for
+pub fn store() {
+    let (mut desk, demo) = open();
+    let shot = |desk: &mut Desk, name: &str| {
+        desk.wait(1.2);
+        desk.picture().save(demo.join(format!("store-{name}.png"))).unwrap();
+    };
+    for words in ["harbour", "paper boats", "night bus", "copper rain", "static bloom"] {
+        desk.add(words);
+    }
+    desk.key("cmd-s");
+    desk.type_text("Friday warehouse");
+    desk.key("enter");
+    desk.with(|p, cx| {
+        let files: Vec<String> = p.tracks.iter().map(|t| t.file.clone()).collect();
+        files.iter().zip([4, 5, 3, 0, 4, 5, 4, 0, 3, 5, 4]).for_each(|(file, stars)| p.rate(file, stars, cx));
+    });
+    desk.search("");
+    desk.key("escape");
+    desk.click("fit");
+    desk.wait(5.0);
+    desk.with(|p, cx| p.seek(p.mix.clips[2].start + 60.0, true, cx));
+    desk.wait(2.0);
+    desk.hover((760.0, 905.0));
+    shot(&mut desk, "whole");
+    desk.key("space");
+
+    let splitter = desk.place("splitter");
+    desk.drag(splitter, (0.0, 130.0));
+    let start = desk.mix().clips[3].start;
+    desk.overlap(3, 24.0);
+    desk.zoom_to(15.0, start - 4.0);
+    for (name, down) in [(LevelName::OutLevel, 0.35), (LevelName::InLevel, 0.2)] {
+        let (place, room) = desk.level(3, name);
+        desk.drag(place, (0.0, down * room));
+    }
+    desk.with(|p, cx| p.seek(p.mix.clips[3].start + 14.0, false, cx));
+    desk.hover((760.0, 905.0));
+    shot(&mut desk, "transition");
+    let splitter = desk.place("splitter");
+    desk.drag(splitter, (0.0, -130.0));
+    desk.click("fit");
+
+    let place = desk.clip_button(4, 1);
+    desk.click_at(place);
+    desk.until("measuring", |p| p.list.alike.as_ref().is_some_and(|a| a.known.len() > 15));
+    desk.hover((760.0, 905.0));
+    shot(&mut desk, "alike");
+    desk.click("alike");
+
+    desk.click("tempo line");
+    desk.with(|p, cx| {
+        for (j, bpm) in [(1, 126.0), (2, 128.0), (3, 131.0), (4, 129.0)] {
+            let point = p.mix.add_tempo(p.mix.clips[j].start + 20.0).unwrap();
+            p.mix.set_tempo(point, point.second, bpm);
+        }
+        p.changed(cx);
+    });
+    desk.hover((760.0, 905.0));
+    shot(&mut desk, "tempo");
+    desk.click("tempo line");
+    desk.click("mixes");
+    let place = desk.place("item Export for rekordbox…");
+    desk.hover(place);
+    shot(&mut desk, "export");
+}
+
+pub fn film() {
+    let (mut desk, demo) = open();
     desk.add("harbour");
     desk.search("");
     desk.key("escape");

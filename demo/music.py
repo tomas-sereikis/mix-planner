@@ -26,6 +26,18 @@ TRACKS = [
     ("Peak", "Tor Lindqvist", "Glass Engine", "Bm", 130, 2026, "#e0eafc #2c3e50", "ikkbpuDDDDbbko"),
     ("Closing", "Low Tide", "Last Ferry", "Dm", 127, 2024, "#667eea #2b0f3d", "iikbppDDbbkoo"),
     ("Closing", "Mira Holt", "Empty Platform", "F", 126, 2025, "#ff9a9e #40235f", "ikbbppDDDbkoo"),
+    ("Warm up", "Sable Coast", "Tin Roof Rain", "Gm", 124, 2026, "#83a4d4 #14213d", "iikbbpDDbbkoo"),
+    ("Warm up", "Juno Marsh", "Soft Machinery", "Cm", 125, 2025, "#d4a5ff #2d1b4e", "ikbbppuDDbbko"),
+    ("Warm up", "Fern & Wire", "Low Sun", "C", 124, 2024, "#ffb347 #5b1e31", "ikkbppDDbbkoo"),
+    ("Peak", "Orla Finch", "Red Line", "Em", 129, 2026, "#ff3b3b #1c0a0a", "ikbpuDDDbpuDDko"),
+    ("Peak", "Volta Kid", "Pressure Drop", "Bm", 129, 2025, "#f5f5f5 #ff3d00", "ikkbpuDDDDbbko"),
+    ("Peak", "Tor Lindqvist", "Ninth Floor", "Am", 130, 2026, "#00c6ff #001b3a", "ikbbpuDDDbpuDko"),
+    ("Peak", "Anna Velk", "Hold the Signal", "Dm", 128, 2025, "#c6ffdd #155263", "ikbpuDDDbpuDDko"),
+    ("Peak", "Sable Coast", "Overpass", "G", 128, 2024, "#fddb92 #2c5364", "ikkbpuDDDbpuDko"),
+    ("Peak", "Orla Finch", "Carbon Copy", "F#m", 130, 2026, "#e4e4e4 #111111", "ikbbppuDDDDbko"),
+    ("Closing", "Juno Marsh", "First Tram Home", "Am", 126, 2026, "#fbc2eb #3b2667", "iikbppDDbbkoo"),
+    ("Closing", "Kestrel", "Long Shadows", "Em", 127, 2024, "#d9a7c7 #1f1c2c", "ikbbppDDDbkoo"),
+    ("Closing", "Fern & Wire", "Salt Air", "C", 126, 2023, "#89f7fe #1a3a5f", "ikbppDDDbbkoo"),
 ]
 
 
