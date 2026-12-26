@@ -34,14 +34,6 @@ impl Strip<'_> {
     fn x_of(&self, second: f64) -> f64 {
         self.picture.view.x_of(self.picture.mix.to_mix(self.clip, second))
     }
-    fn lines(&self, pen: &mut Pen, seconds: impl IntoIterator<Item = f64>, alpha: f32) {
-        let width = 1.0 / pen.density();
-        for x in seconds.into_iter().map(|s| self.x_of(s)) {
-            if (self.left..=self.right).contains(&x) {
-                pen.rect([x, self.top, width, self.height], faint(WHITE, alpha));
-            }
-        }
-    }
 }
 
 impl Picture {
@@ -69,7 +61,6 @@ impl Picture {
                 return;
             };
             strip.bands(pen, wave);
-            strip.beats(pen);
             strip.numbers(pen);
             strip.volumes(pen);
         });
@@ -88,6 +79,7 @@ impl Strip<'_> {
             }
         }
     }
+    /// With the lines of the beats
     fn bands(&self, pen: &mut Pen, wave: &Arc<Wave>) {
         let step = 1.0 / pen.density();
         let scroll = self.picture.view.scroll;
@@ -116,6 +108,9 @@ impl Strip<'_> {
             let below = heights.iter().enumerate().rev().map(|(i, h)| (x(i), middle + h));
             pen.fill_path(above.chain(below), rgb(color));
         }
+        for (x, alpha) in self.beats(self.left, self.right) {
+            pen.rect([x, self.top, step, self.height], faint(WHITE, alpha));
+        }
     }
     fn middle(&self) -> f64 {
         self.top + self.height / 2.0 + 4.0
@@ -127,7 +122,11 @@ impl Strip<'_> {
         let first = n as f64 * tiles::WIDTH as f64 * step - self.picture.view.scroll;
         let heights = self.heights(wave, first, step, tiles::WIDTH + 1);
         let bands: Vec<_> = COLORS.iter().zip(heights).map(|((color, _), h)| (*color, h.into_iter().map(|h| h / step).collect())).collect();
-        tiles::paint([tiles::WIDTH, self.tile_height(step)], self.middle() / step - (self.top / step).floor(), &bands)
+        let mut picture = tiles::paint([tiles::WIDTH, self.tile_height(step)], self.middle() / step - (self.top / step).floor(), &bands);
+        for (x, alpha) in self.beats(first - step, first + tiles::WIDTH as f64 * step) {
+            tiles::line(&mut picture, ((x - first) / step).round(), alpha.into());
+        }
+        picture
     }
     /// Half of the height of each band at so many places from one on
     fn heights(&self, wave: &Wave, first: f64, step: f64, count: usize) -> [Vec<f64>; 3] {
@@ -142,22 +141,25 @@ impl Strip<'_> {
         }
         heights
     }
-    /// Lines for beats, bars and every 8 beats, as far as there is room for them
-    fn beats(&self, pen: &mut Pen) {
+    /// Lines for beats, bars and every 8 beats between two places, as far as there is room for them: where, and how bright
+    fn beats(&self, left: f64, right: f64) -> Vec<(f64, f32)> {
         let (track, beat) = (&self.clip.track, self.clip.track.beat());
         let origin = track.grid.unwrap_or(0.0);
+        let mut lines = Vec::new();
+        let mut add = |second: f64, alpha: f32| lines.push((self.x_of(second), alpha));
         if self.beat * 4.0 >= 7.0 {
             let number = |x: f64| ((self.track_second(x) - origin) / beat).ceil() as i64;
-            let (first, last) = (number(self.left), number(self.right));
-            let at = |k: i64| origin + k as f64 * beat;
-            if self.beat >= 9.0 {
-                self.lines(pen, (first..=last).filter(|k| k % 4 != 0).map(at), 0.1);
+            for k in number(left)..=number(right) {
+                if k % 4 == 0 || self.beat >= 9.0 {
+                    add(origin + k as f64 * beat, if k % 4 == 0 { 0.26 } else { 0.1 });
+                }
             }
-            self.lines(pen, (first..=last).filter(|k| k % 4 == 0).map(at), 0.26);
         }
         if self.beat * 8.0 >= 12.0 {
-            self.lines(pen, track.lines(8), 0.42);
+            track.lines(8).into_iter().for_each(|second| add(second, 0.42));
         }
+        lines.retain(|(x, _)| (left..=right).contains(x));
+        lines
     }
     fn numbers(&self, pen: &mut Pen) {
         for (i, &second) in self.clip.track.phrases().iter().enumerate() {
@@ -187,9 +189,14 @@ impl Strip<'_> {
             if to <= from {
                 continue;
             }
-            let steps = (to - from).ceil() as usize * 2;
+            // Straight but for the swap, and where two transitions meet
+            let steps = ((to - from) / 8.0).ceil() as usize;
+            let swap = view.x_of(mix.swap_second(k));
             let y = |x: f64| self.picture.lanes.volume_y(self.j, mix.gains(self.j, view.second_at(x).clamp(self.clip.start, self.clip.end))[band as usize]);
-            let line: Vec<_> = (0..=steps).map(|i| from + (to - from) * i as f64 / steps as f64).map(|x| (x, y(x))).collect();
+            let mut places: Vec<f64> = (0..=steps).map(|i| from + (to - from) * i as f64 / steps as f64).collect();
+            places.extend([swap - 0.01, swap + 0.01].iter().filter(|x| (from..=to).contains(*x)));
+            places.sort_by(f64::total_cmp);
+            let line: Vec<_> = places.into_iter().map(|x| (x, y(x))).collect();
             let silence = self.picture.lanes.volume_y(self.j, 0.0);
             pen.fill_path(line.iter().copied().chain([(to, silence), (from, silence)]), faint(color, 0.133));
             pen.line(line, 1.5, rgb(color));

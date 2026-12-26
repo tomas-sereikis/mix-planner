@@ -60,6 +60,25 @@ impl Tiles {
     }
 }
 
+/// A white line down a picture
+pub fn line(picture: &mut image::RgbaImage, x: f64, alpha: f64) {
+    if !(0.0..f64::from(picture.width())).contains(&x) {
+        return;
+    }
+    for y in 0..picture.height() {
+        over(&mut picture.get_pixel_mut(x as u32, y).0, [255.0; 3], alpha);
+    }
+}
+/// A colour laid over a pixel, blue first as the renderer wants it
+fn over(pixel: &mut [u8; 4], color: [f64; 3], share: f64) {
+    let under = f64::from(pixel[3]) / 255.0 * (1.0 - share);
+    let alpha = share + under;
+    for (channel, new) in pixel.iter_mut().zip(color) {
+        *channel = if alpha > 0.0 { ((new * share + f64::from(*channel) * under) / alpha).round() as u8 } else { 0 };
+    }
+    pixel[3] = (alpha * 255.0).round() as u8;
+}
+
 /// Bands over each other around a middle. `heights`: half of the height of every column, for each band with its colour
 pub fn paint(size: [usize; 2], middle: f64, bands: &[(u32, Vec<f64>)]) -> image::RgbaImage {
     let [width, height] = size;
@@ -82,14 +101,7 @@ pub fn paint(size: [usize; 2], middle: f64, bands: &[(u32, Vec<f64>)]) -> image:
             for y in (middle - high).max(0.0) as usize..((middle + high).ceil() as usize).min(height) {
                 let (above, below) = (y as f64 - middle, y as f64 + 1.0 - middle);
                 let share = (between(above, below) + between(-below, -above)).clamp(0.0, 1.0);
-                let pixel = &mut picture.get_pixel_mut(x as u32, y as u32).0;
-                let under = f64::from(pixel[3]) / 255.0 * (1.0 - share);
-                let alpha = share + under;
-                // The renderer wants blue first
-                for (channel, new) in pixel.iter_mut().zip([b, g, r]) {
-                    *channel = if alpha > 0.0 { ((new * share + f64::from(*channel) * under) / alpha).round() as u8 } else { 0 };
-                }
-                pixel[3] = (alpha * 255.0).round() as u8;
+                over(&mut picture.get_pixel_mut(x as u32, y as u32).0, [b, g, r], share);
             }
         }
     }
