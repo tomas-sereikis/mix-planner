@@ -41,7 +41,7 @@ impl Render for ListView {
                 p.list_top(search, cx),
                 p.headings(cx),
                 p.list.found.len(),
-                p.empty_note(),
+                p.empty_note(cx),
                 p.sound.listened_share().is_some(),
                 p.first_folder(cx),
             )
@@ -55,7 +55,7 @@ impl Render for ListView {
             if let Some(first) = first {
                 d.child(first)
             } else if let Some(note) = note {
-                d.p(px(14.0)).text_color(rgb(look::DIM)).child(note)
+                d.child(note)
             } else {
                 d.child(rows)
             }
@@ -173,15 +173,20 @@ impl Planner {
             .child(choose);
         Some(div().size_full().flex().items_center().justify_center().child(words))
     }
-    fn empty_note(&self) -> Option<&'static str> {
-        if !self.list.found.is_empty() {
+    /// Why the list is empty, and the way out
+    fn empty_note(&self, cx: &mut Context<Self>) -> Option<Div> {
+        if !self.list.found.is_empty() || self.is_reading() {
             return None;
         }
-        Some(match self.list.filters.only {
-            Some(Special::Maybe) => "Nothing is marked for this mix yet: press ⚑ on a track, or N.",
-            _ if self.tracks.is_empty() => "There is no music in these folders.",
-            _ => "No tracks. Widen the BPM range, change the key or press ALL.",
-        })
+        let here = self.count_here();
+        let words = match self.list.filters.only {
+            Some(Special::Maybe) => "Nothing is marked for this mix yet: press the flag on a track, or N.".to_string(),
+            _ if here == 0 => "There is no music in these folders.".to_string(),
+            _ => format!("{here} track{} here, but none fits the chosen filters.", if here == 1 { " is" } else { "s are" }),
+        };
+        let show = (self.list.filters.only.is_none() && here > 0)
+            .then(|| button("show all here", format!("Show all {here}"), true).on_click(cx.listener(|me, _, _, cx| me.show_all_here(cx))));
+        Some(div().size_full().flex().flex_col().items_center().justify_center().gap(px(12.0)).text_color(rgb(look::DIM)).child(words).children(show))
     }
     /// Closes a menu that belongs to a row
     fn is_track_menu(&self, file: &str) -> bool {

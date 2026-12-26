@@ -45,10 +45,10 @@ impl Pen<'_> {
         let outer = self.bounds([x - radius, y - radius, radius * 2.0, radius * 2.0]);
         self.window.paint_quad(quad(outer, px(radius as f32), color, px(2.0), rgb(0x111111), BorderStyle::Solid));
     }
-    pub fn image(&mut self, place: [f64; 4], image: &Arc<RenderImage>) {
+    pub fn image(&mut self, place: [f64; 4], radius: f32, image: &Arc<RenderImage>) {
         let bounds = self.bounds(place);
         // A picture that does not fit into the atlas is just not shown
-        let _ = self.window.paint_image(bounds, bounds, px(1.0).into(), image.clone(), 0, false);
+        let _ = self.window.paint_image(bounds, bounds, px(radius).into(), image.clone(), 0, false);
     }
     pub fn fill_path(&mut self, points: impl IntoIterator<Item = (f64, f64)>, color: Rgba) {
         self.path(PathBuilder::fill(), points, true, color);

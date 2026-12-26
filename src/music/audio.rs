@@ -39,6 +39,9 @@ fn read(path: &Path, piece: Option<(u32, u32)>) -> Result<(Pcm, Option<u64>), St
     let mut decoder = symphonia::default::get_codecs().make(&track.codec_params, &DecoderOptions::default()).map_err(err)?;
     let mut pcm = Pcm { rate: track.codec_params.sample_rate.unwrap_or(44100), data: Vec::new() };
     let frames = track.codec_params.n_frames;
+    // Room for all of it at once; what a damaged file tells is not believed beyond two hours
+    let seconds = piece.map_or(7200, |(_, seconds)| seconds);
+    pcm.data.reserve(frames.unwrap_or(0).min(u64::from(seconds) * u64::from(pcm.rate)) as usize * 2);
     let mut buffer: Option<SampleBuffer<f32>> = None;
     let wanted = piece.map(|(from, seconds)| (u64::from(from * pcm.rate), (seconds * pcm.rate) as usize));
     // A little earlier: some decoders need what was before

@@ -1,13 +1,16 @@
 use super::hit::{buttons, Button, Hit, BUTTON};
 use super::places::{edge_x, level_clip, level_second, span, Lanes, GAP, HEADER, RULER};
 use super::tempo::{places, Range};
+use super::tiles::Tiles;
 use crate::backend::Wave;
 use crate::model::{relate, usual, Edge, LevelName, Mix, EPS, LEVELS};
 use crate::planner::{Planner, Shown, View};
 use crate::ui::look::{self, clock, deck, faint, key_tone, letters};
 use crate::ui::pen::Pen;
 use gpui::{rgb, App, Bounds, Pixels, RenderImage, Window};
+use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
+use std::rc::Rc;
 use std::sync::Arc;
 
 /// Pixels between two transitions that MIX OUT of one and MIX IN of the other need
@@ -34,13 +37,14 @@ pub struct Picture {
     range: Range,
     /// Where a track carried from the list would land
     landing: Option<f64>,
+    pub tiles: Rc<RefCell<Tiles>>,
 }
 /// Where the key of a clip was painted: the clip, left and right
 pub type KeyPlace = (usize, f64, f64);
 
 impl Picture {
     /// `density`: pixels of the screen in one of ours
-    pub fn of(p: &Planner, density: f64) -> Self {
+    pub fn of(p: &Planner, density: f64, tiles: Rc<RefCell<Tiles>>) -> Self {
         // By whole pixels: at parts of one the thin peaks of a waveform would tremble as it runs along
         let mut view = p.view.clone();
         view.scroll = (view.scroll * density).round() / density;
@@ -60,12 +64,15 @@ impl Picture {
             held: p.hold.as_ref().map(|h| h.hit()),
             range: p.range,
             landing: p.carried.as_ref().and_then(|c| c.place).map(|(_, x)| x),
+            tiles,
         }
     }
 
     pub fn paint(&self, bounds: Bounds<Pixels>, window: &mut Window, cx: &mut App) -> Vec<KeyPlace> {
         let (width, height) = (self.view.width, self.view.height);
         let mut keys = Vec::new();
+        let look = [self.view.scale, f64::from(window.scale_factor()), height];
+        self.tiles.borrow_mut().begin(&self.mix, look, window, cx);
         Pen { window, cx, origin: bounds.origin }.within([0.0, 0.0, width, height], |pen| {
             pen.rect([0.0, 0.0, width, height], rgb(look::BACKGROUND));
             if self.mix.clips.is_empty() {
@@ -241,7 +248,7 @@ impl Picture {
         pen.within([from, top, to - from, HEADER], |pen| {
             let mut x = from;
             if let Some(cover) = self.covers.get(&track.file) {
-                pen.image([x, top + 2.0, 16.0, 16.0], cover);
+                pen.image([x, top + 2.0, 16.0, 16.0], 1.0, cover);
                 x += 24.0;
             }
             // Names shorten first, the artist's sooner; tempo and key stay

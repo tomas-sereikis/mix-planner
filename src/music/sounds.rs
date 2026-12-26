@@ -55,7 +55,7 @@ impl Sounds {
         }
         let me = self.clone();
         std::thread::spawn(move || {
-            if let Ok(pool) = rayon::ThreadPoolBuilder::new().num_threads(THREADS).build() {
+            if let Some(pool) = super::aside(THREADS) {
                 // One that cannot be read is left out
                 pool.install(|| jobs.par_iter().for_each(|job| drop(me.get(job))));
             }

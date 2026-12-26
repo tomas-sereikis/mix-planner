@@ -62,7 +62,7 @@ impl Unknown {
         }
         let me = self.clone();
         std::thread::spawn(move || {
-            if let Ok(pool) = rayon::ThreadPoolBuilder::new().num_threads(THREADS).build() {
+            if let Some(pool) = super::aside(THREADS) {
                 // One that cannot be read stays unknown, and is tried again the next time
                 pool.install(|| jobs.par_iter().for_each(|(file, kept)| drop(measure(file, kept))));
             }

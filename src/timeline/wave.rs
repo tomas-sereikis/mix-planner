@@ -1,12 +1,14 @@
 //! A clip's waveform with the EQ applied, its beats, bars and numbered 32s, and the lines of the shown band.
 use super::paint::Picture;
 use super::places::{span, HEADER};
+use super::tiles;
 use crate::backend::Wave;
 use crate::model::Clip;
 use crate::planner::Shown;
 use crate::ui::look::{self, faint, letters};
 use crate::ui::pen::Pen;
 use gpui::rgb;
+use std::sync::Arc;
 
 /// Low, mid, high: colour and share of the height. Painted over each other in this order
 const COLORS: [(u32, f64); 3] = [(0x2f6bff, 0.46), (0xff9a1f, 0.33), (0xf4f4f4, 0.2)];
@@ -86,11 +88,49 @@ impl Strip<'_> {
             }
         }
     }
-    fn bands(&self, pen: &mut Pen, wave: &Wave) {
+    fn bands(&self, pen: &mut Pen, wave: &Arc<Wave>) {
         let step = 1.0 / pen.density();
+        let scroll = self.picture.view.scroll;
         // On whole pixels of the content, so that the picture does not tremble while it scrolls
-        let first = ((self.left + self.picture.view.scroll) / step).floor() * step - self.picture.view.scroll;
-        let count = ((self.right - first) / step).ceil() as usize + 1;
+        let first = ((self.left + scroll) / step).floor();
+        let last = ((self.right + scroll) / step).ceil();
+        let wide = tiles::WIDTH as f64;
+        let mut pictures = Vec::new();
+        for n in (first / wide).floor() as i64..=(last / wide).floor() as i64 {
+            let picture = self.picture.tiles.borrow_mut().get((self.clip.id, Arc::as_ptr(wave) as usize, n), || self.tile(wave, n, step));
+            pictures.push(picture.map(|p| (n, p)));
+        }
+        if let Some(pictures) = pictures.into_iter().collect::<Option<Vec<_>>>() {
+            let (top, height) = ((self.top / step).floor(), self.tile_height(step) as f64);
+            for (n, picture) in pictures {
+                pen.image([n as f64 * wide * step - scroll, top * step, wide * step, height * step], 0.0, &picture);
+            }
+            return;
+        }
+        let (first, count) = (first * step - scroll, (last - first) as usize + 1);
+        let heights = self.heights(wave, first, step, count);
+        let middle = self.middle();
+        for ((color, _), heights) in COLORS.into_iter().zip(&heights) {
+            let x = |i: usize| first + i as f64 * step;
+            let above = heights.iter().enumerate().map(|(i, h)| (x(i), middle - h));
+            let below = heights.iter().enumerate().rev().map(|(i, h)| (x(i), middle + h));
+            pen.fill_path(above.chain(below), rgb(color));
+        }
+    }
+    fn middle(&self) -> f64 {
+        self.top + self.height / 2.0 + 4.0
+    }
+    fn tile_height(&self, step: f64) -> usize {
+        (self.height / step).ceil() as usize + 1
+    }
+    fn tile(&self, wave: &Wave, n: i64, step: f64) -> image::RgbaImage {
+        let first = n as f64 * tiles::WIDTH as f64 * step - self.picture.view.scroll;
+        let heights = self.heights(wave, first, step, tiles::WIDTH + 1);
+        let bands: Vec<_> = COLORS.iter().zip(heights).map(|((color, _), h)| (*color, h.into_iter().map(|h| h / step).collect())).collect();
+        tiles::paint([tiles::WIDTH, self.tile_height(step)], self.middle() / step - (self.top / step).floor(), &bands)
+    }
+    /// Half of the height of each band at so many places from one on
+    fn heights(&self, wave: &Wave, first: f64, step: f64, count: usize) -> [Vec<f64>; 3] {
         let mut heights = COLORS.map(|_| Vec::with_capacity(count));
         let (start, per_step) = (self.track_second(first) * wave.fps, (self.track_second(first + step) - self.track_second(first)) * wave.fps);
         for i in 0..count {
@@ -100,13 +140,7 @@ impl Strip<'_> {
                 heights[k].push((level(band, from, from + per_step) / 99.0).powf(1.3) * gains[k] * gains[3] * self.height * COLORS[k].1);
             }
         }
-        let middle = self.top + self.height / 2.0 + 4.0;
-        for ((color, _), heights) in COLORS.into_iter().zip(&heights) {
-            let x = |i: usize| first + i as f64 * step;
-            let above = heights.iter().enumerate().map(|(i, h)| (x(i), middle - h));
-            let below = heights.iter().enumerate().rev().map(|(i, h)| (x(i), middle + h));
-            pen.fill_path(above.chain(below), rgb(color));
-        }
+        heights
     }
     /// Lines for beats, bars and every 8 beats, as far as there is room for them
     fn beats(&self, pen: &mut Pen) {

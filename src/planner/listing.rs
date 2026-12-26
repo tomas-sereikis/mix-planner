@@ -1,7 +1,7 @@
 //! The list of what could go into the mix: what it is narrowed to, and what sounds alike.
 use super::Planner;
 use crate::backend::Collection;
-use crate::model::folders::{Root, Tags, Tree};
+use crate::model::folders::{is_in, Root, Tags, Tree};
 use crate::model::search::{search, Criteria, KeyChoice, Match, SortBy};
 use crate::model::Clip;
 use crate::music::library::Track;
@@ -256,6 +256,23 @@ impl Planner {
         self.set_filter(|f| f.all = all, cx);
     }
     /// A text search looks past the key, so it is cleared
+    /// Everything there is in the chosen folders
+    pub fn show_all_here(&mut self, cx: &mut Context<Self>) {
+        self.list.offer_after = OfferAfter::Own;
+        let folders = std::mem::take(&mut self.list.filters.folders);
+        self.list.filters = Filters { folders, key: self.list.filters.key.clone(), tolerance: self.list.filters.tolerance, ..Filters::default() };
+        self.search_anew(cx);
+    }
+    /// Tracks in the chosen folders, whatever the filters
+    pub fn count_here(&self) -> usize {
+        let chosen = &self.list.filters.folders;
+        if chosen.is_empty() {
+            return self.tracks.len();
+        }
+        // One inside another that is chosen too is counted with it
+        let inside = |path: &str| chosen.iter().any(|f| f != path && is_in(path, f));
+        chosen.iter().filter(|f| !inside(f)).filter_map(|f| self.list.tree.get(f)).map(|f| f.total).sum()
+    }
     pub fn choose_key(&mut self, key: &str, cx: &mut Context<Self>) {
         self.list.offer_after = OfferAfter::Own;
         self.list.use_key();

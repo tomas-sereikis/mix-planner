@@ -124,8 +124,14 @@ fn merge(known: &Track, tags: Track) -> Track {
 /// Every track under a folder. What the software knows comes first
 pub fn read(folder: &Path, known: &Known) -> Result<Vec<Track>, String> {
     std::fs::read_dir(folder).map_err(|e| format!("Cannot read {}: {e}", folder.display()))?;
+    // The samples of an Ableton project and its older versions are no tracks
+    let is_music = |e: &walkdir::DirEntry| {
+        let aside = e.file_type().is_dir() && (e.file_name() == "Samples" || e.file_name() == "Backup");
+        !(aside && e.path().parent().is_some_and(|p| p.join("Ableton Project Info").is_dir()))
+    };
     let files: Vec<PathBuf> = walkdir::WalkDir::new(folder)
         .into_iter()
+        .filter_entry(is_music)
         .filter_map(Result::ok)
         .filter(|e| e.file_type().is_file() && !e.file_name().to_string_lossy().starts_with("._") && is_audio(e.path()))
         .map(walkdir::DirEntry::into_path)

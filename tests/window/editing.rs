@@ -13,6 +13,7 @@ pub const ALL: &[(&str, fn())] = &[
     ("clip-buttons", clip_buttons),
     ("zoom", zoom),
     ("steady", steady),
+    ("tiles", tiles),
     ("bar", bar),
 ];
 
@@ -269,12 +270,16 @@ fn steady() {
     for scale in [6.0, 47.3] {
         desk.zoom_to(scale, second);
         let mut last = None;
-        for _ in 0..12 {
+        for step in 0..20 {
             desk.with(|p, cx| {
                 p.view.scroll += 0.37;
                 cx.emit(Moved);
             });
             let now = desk.picture();
+            // Until the pictures of the waves are made
+            if step < 8 {
+                continue;
+            }
             // The waveform of the upper track, without the title line and what stands still at the edges
             let (rows, columns) = (180..330, 600..1300);
             if let Some(last) = last.replace(now.clone()) {
@@ -307,5 +312,29 @@ fn bar() {
         assert!(f64::from(last.right()) <= f64::from(width), "{width}: the bar ends at {:?}", last.right());
         let (preview, fit) = (desk.find("preview").unwrap(), desk.find("fit").unwrap());
         assert!(preview.right() <= fit.left(), "{width}: the bar runs over itself");
+    }
+}
+
+/// The waves drawn once and moved look like those drawn anew
+fn tiles() {
+    let mut desk = Desk::with_set("tiles", 2);
+    let second = desk.mix().clips[1].start;
+    for scale in [3.3, 9.0, 47.0] {
+        desk.zoom_to(scale, second);
+        // Another scale and back: drawn anew
+        let show = |desk: &mut Desk, scale: f64| {
+            desk.with(|p, cx| {
+                p.view.scale = scale;
+                cx.emit(Moved);
+            });
+            desk.picture()
+        };
+        show(&mut desk, scale * 1.5);
+        let anew = show(&mut desk, scale);
+        (0..12).for_each(|_| drop(show(&mut desk, scale)));
+        let once = show(&mut desk, scale);
+        let far = |(a, b): (&u8, &u8)| i32::from(a.abs_diff(*b));
+        let differ = anew.iter().zip(once.iter()).filter(|p| far((p.0, p.1)) > 40).count();
+        assert_eq!(differ, 0, "at {scale}");
     }
 }

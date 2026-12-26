@@ -55,7 +55,12 @@ impl Desk {
     pub fn open(data: PathBuf, width: f32) -> Self {
         let home = PathBuf::from(std::env::var_os("HOME").unwrap());
         // What was worked out about the tracks before is used: it would take minutes
-        let cache = home.join("Library/Caches/com.tomassereikis.mixplanner");
+        let (known, cache) = (home.join("Library/Caches/com.tomassereikis.mixplanner"), data.join("cache"));
+        std::fs::create_dir_all(&cache).unwrap();
+        for kind in ["covers", "waves", "overviews", "sounds", "unknown"] {
+            std::fs::create_dir_all(known.join(kind)).unwrap();
+            let _ = std::os::unix::fs::symlink(known.join(kind), cache.join(kind));
+        }
         let backend = Backend::new(Folders { home, data: data.clone(), cache }, Kind::Pretend).unwrap();
         let text = gpui_platform::current_platform(true).text_system();
         let mut cx = HeadlessAppContext::with_platform(text, Arc::new(()), gpui_platform::current_headless_renderer);

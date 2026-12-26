@@ -106,6 +106,11 @@ fn tags() {
     desk.click("tag Energy");
     desk.click("folder Techno_Peak");
     assert!(desk.rows(|_| ()).is_empty(), "a folder and a tag have to fit both");
+    desk.shot("nothing-fits");
+    desk.click("show all here");
+    let all = desk.with(|p, _| p.count_here());
+    assert!(all > 100 && desk.rows(|_| ()).len() == all && styles(&mut desk) == set(["Techno_Peak"]));
+    desk.click("tag Mixing");
     // Taken off: the filter goes with the tag
     desk.right_click("folder Progressive");
     desk.choose("Tag…");
@@ -152,6 +157,9 @@ fn disk() {
     write_track(&usb.join("B - Two.wav"));
     let mut desk = Desk::with_folders(made_up("disk-data"), &[&music.to_string_lossy(), &usb.to_string_lossy()]);
     assert_eq!(titles(&mut desk), ["One", "Two"]);
+    // The samples of a project are left out, a track beside them is not
+    std::fs::create_dir_all(music.join("New/Ableton Project Info")).unwrap();
+    write_track(&music.join("New/Samples/Imported/kick.wav"));
     write_track(&music.join("New/C - Three.wav"));
     desk.until("a new file", |p| p.tracks.len() == 3);
     std::fs::remove_file(music.join("A - One.wav")).unwrap();

@@ -4,6 +4,7 @@ mod mouse;
 mod paint;
 mod places;
 mod tempo;
+mod tiles;
 mod wave;
 
 pub use hit::Hit;
@@ -17,14 +18,17 @@ use gpui::{
     MouseUpEvent, PinchEvent, Pixels, Render, ScrollEvent, Styled, Window,
 };
 use paint::Picture;
+use std::cell::RefCell;
+use std::rc::Rc;
+use tiles::Tiles;
 
 /// Drawn anew only when something on it has changed, or while it plays
-pub struct TimelineView(Entity<Planner>);
+pub struct TimelineView(Entity<Planner>, Rc<RefCell<Tiles>>);
 impl TimelineView {
     pub fn new(planner: Entity<Planner>, cx: &mut Context<Self>) -> Self {
         cx.observe(&planner, |_, _, cx| cx.notify()).detach();
         cx.subscribe(&planner, |_, _, _: &Moved, cx| cx.notify()).detach();
-        Self(planner)
+        Self(planner, Rc::default())
     }
 }
 impl Render for TimelineView {
@@ -32,12 +36,12 @@ impl Render for TimelineView {
         if self.0.read(cx).sound.is_playing() {
             window.request_animation_frame();
         }
-        timeline(self.0.clone())
+        timeline(self.0.clone(), self.1.clone())
     }
 }
 
 /// The element that shows the timeline and takes the mouse on it
-fn timeline(planner: Entity<Planner>) -> impl IntoElement {
+fn timeline(planner: Entity<Planner>, tiles: Rc<RefCell<Tiles>>) -> impl IntoElement {
     let shown = planner.clone();
     canvas(
         move |bounds, window, cx| {
@@ -48,7 +52,7 @@ fn timeline(planner: Entity<Planner>) -> impl IntoElement {
                 p.follow_playhead();
                 p.fit_range();
                 p.look_under_pointer();
-                Picture::of(p, f64::from(density))
+                Picture::of(p, f64::from(density), tiles)
             });
             (picture, window.insert_hitbox(bounds, HitboxBehavior::Normal))
         },
