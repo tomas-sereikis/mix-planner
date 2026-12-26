@@ -300,6 +300,19 @@
 .clip .hd > .by {
   flex-shrink: 4;
 }
+.clip .hd .key {
+  padding: 0 6px;
+  border-radius: 2px;
+  background: #3a3a3a;
+  color: #fff;
+  font-weight: 600;
+  line-height: 16px;
+  text-decoration: none;
+  cursor: pointer;
+}
+.clip .hd .key:hover {
+  background: #666;
+}
 .clip .hd .weak {
   color: var(--en);
 }

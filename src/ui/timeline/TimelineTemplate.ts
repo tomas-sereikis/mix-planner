@@ -119,13 +119,18 @@ export class TimelineTemplate {
       stretched = Math.abs(track.bpm - bpm) > 0.05,
       unsure = track.confidence !== undefined && track.confidence < UNSURE
     return (
-      `<div class="hd"><img alt="" draggable="false" src="${escapeHtml(api.coverUrl(track))}"><b>${j + 1}. ${escapeHtml(track.title)}</b><span class="by">${escapeHtml(track.artist)}</span>` +
-      `<span class="num">${track.bpm.toFixed(1)}${stretched ? ` → ${bpm.toFixed(1)}` : ''}</span><span>${escapeHtml(track.key)}</span>` +
+      `<div class="hd"><img alt="" draggable="false" src="${escapeHtml(api.coverUrl(track))}"><b>${j + 1}. ${escapeHtml(track.title)}</b>${this.#key(track.key)}<span class="by">${escapeHtml(track.artist)}</span>` +
+      `<span class="num">${track.bpm.toFixed(1)}${stretched ? ` → ${bpm.toFixed(1)}` : ''}</span>` +
       (unsure
         ? '<span class="weak" title="The analysis is not sure where the 32 starts here. Check by ear">32?</span>'
         : '') +
       '</div>'
     )
+  }
+  /** Beside the title; pressing it lists what goes with it */
+  #key(key: string): string {
+    const text = escapeHtml(key)
+    return text && `<u class="key" data-key="${text}" title="Show what goes after ${text}">${text}</u>`
   }
   #buttons(j: number): string {
     const last = this.#app.mix.clips.length - 1

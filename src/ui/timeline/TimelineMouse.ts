@@ -39,9 +39,10 @@ export class TimelineMouse {
     else this.#hold(event, index)
   }
   #act(button: HTMLElement, index: number, shift: boolean): void {
-    const { mv: places, n: direction } = button.dataset
+    const { mv: places, n: direction, key } = button.dataset
     if (places) this.#app.move(index, Number(places))
     else if (direction) this.#app.shiftGrid(index, Number(direction) * (shift ? 1 : 4))
+    else if (key) this.#app.browser.showKey(key)
     else if ('alike' in button.dataset) this.#app.findAlike(this.#app.mix.clips[index].track)
     else this.#app.remove(index)
   }

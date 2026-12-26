@@ -196,6 +196,19 @@ test('adding a track keeps the filters that were chosen', async ({ page, planner
   await expect(page.locator('.kb.c')).toHaveText('12m')
 })
 
+test('the key beside a title on the timeline is shown in the list', async ({ page, planner }) => {
+  await page.fill('#q', 'rave angel')
+  await page.keyboard.press('Enter')
+  const key = page.locator('.clip .hd .key').first(),
+    text = (await key.textContent()) ?? ''
+  await page.click('[data-k="1d"].kb')
+  await expect(page.locator('.kb.c')).toHaveText('1d')
+  await key.click()
+  await expect(page.locator('.kb.c')).toHaveText(text)
+  expect((await planner.state()).head, 'the playhead stays').toBe(0)
+  await page.screenshot({ path: 'test-results/key.png' })
+})
+
 test('one exact key, or also those that go with it', async ({ page, planner }) => {
   const keys = async () => new Set(await page.locator('#rows .kc').allTextContents())
   await page.click('[data-k="8m"].kb')
