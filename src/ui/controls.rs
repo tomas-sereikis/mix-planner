@@ -40,7 +40,7 @@ pub fn filled(button: Stateful<Div>, color: u32) -> Stateful<Div> {
 }
 
 /// Corners of buttons and fields
-pub const ROUND: f32 = 5.0;
+pub const ROUND: f32 = 2.0;
 /// Between buttons that belong together
 pub const GAP: f32 = 3.0;
 /// Buttons side by side as one
@@ -71,7 +71,7 @@ impl Render for Tip {
             .max_w(px(320.0))
             .px(px(8.0))
             .py(px(5.0))
-            .rounded(px(3.0))
+            .rounded(px(2.0))
             .bg(rgb(0x2e2e2e))
             .border_1()
             .border_color(rgb(0x4a4a4a))
