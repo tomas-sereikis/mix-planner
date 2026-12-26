@@ -11,7 +11,7 @@
 2. Folders only: simplest, loses what Traktor knows.
 3. The DJ software's collection first: useless without one, and much work for each program.
 
-Meanings for folder levels were drawn and dropped: more to set up than they give, as the tree already does it.
+Meanings for folder levels were drawn and dropped: more to set up than they give. Tags on folders do it by hand, only where wanted.
 
 ## The tree
 - A column between the filters and the list; its width can be dragged, one button folds it. Both are remembered, and so are open branches and the chosen folder.
@@ -21,10 +21,17 @@ Meanings for folder levels were drawn and dropped: more to set up than they give
 - The FOLDER drop-down and the FOLDER column go away. YEAR and ADDED stay.
 
 ## Adding and removing
-- `+ Add folder…` opens the macOS chooser; a folder can also be dropped from Finder onto the tree.
+- `+ ADD` above the tree opens the macOS chooser; a folder can also be dropped from Finder onto the tree.
 - A folder inside one already added is not added again; adding the outer one takes in the inner one. No track is listed twice.
 - Right click: Show in Finder; for an added folder also Locate… and Remove. Remove only takes it out of the app: files, ratings and mixes stay.
 - With no folders the list says "Drop your music folder here" with a button, not "The library is empty".
+
+## Tags
+- Right click on any folder, `Tag…`: type a new tag or choose one in use, e.g. Energy, Mixing. A folder can have several.
+- A tag holds for everything inside the folder: subfolders and files that come later too. Single tracks are not tagged, and files are never written to.
+- A tagged folder shows its tags as small coloured labels in the tree; folders inside it do not repeat them.
+- TAGS among the filters: pressing one shows tracks from every folder tagged so; with several chosen, tracks with any of them. It works together with the other filters, and is not shown while there are no tags.
+- A tag taken off its last folder is gone. Tags follow Locate….
 
 ## Changes on disk
 - New, renamed and deleted files show up by themselves.
@@ -35,7 +42,7 @@ Meanings for folder levels were drawn and dropped: more to set up than they give
 Found by itself, as now. A line under the tree says whether it was found; pressing it chooses another `collection.nml` or turns it off. Each program is a module of its own behind one interface, so others can be added.
 
 ## Kept in
-`settings.json`: `{ "folders": ["~/Music/MusicLibrary"], "traktor": "auto" }`, where `traktor` is `auto`, `off` or a path. An existing user's folder is carried over; no personal path stays in the code.
+`settings.json`: `{ "folders": ["~/Music/MusicLibrary"], "traktor": "auto", "tags": { "~/Music/MusicLibrary/EDM_Energy1": ["Energy"] } }`, where `traktor` is `auto`, `off` or a path. An existing user's folder is carried over; no personal path stays in the code.
 
 ## Tests
-Silent, on made-up folders: two sources, nested ones, a missing disk, Locate with a mix and its undo steps, files appearing and vanishing, carrying over the old setting, the tree's numbers and choices, the first run.
+Silent, on made-up folders: two sources, nested ones, a missing disk, Locate with a mix and its undo steps, files appearing and vanishing, carrying over the old setting, the tree's numbers and choices, tags on nested folders and on files that come later, the first run.
