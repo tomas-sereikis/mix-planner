@@ -13,16 +13,24 @@ pub fn button(id: &'static str, label: impl Into<SharedString>, on: bool) -> Sta
         .flex_none()
         .items_center()
         .justify_center()
+        .gap(px(5.0))
         .text_size(px(11.5))
         .font_weight(FontWeight::MEDIUM)
         .whitespace_nowrap()
         .cursor_pointer()
-        .map(|b| if on { filled(b, look::LIT) } else { b.bg(rgb(look::RAISED)).text_color(rgb(0xa8a8a8)).hover(|s| s.bg(rgb(0x383838))) })
-        .child(label.into())
+        .map(|b| if on { filled(b, look::LIT) } else { b.bg(rgb(look::RAISED)).text_color(rgb(look::QUIET)).hover(|s| s.bg(rgb(0x383838))) })
+        .map(|b| {
+            let label = label.into();
+            if label.is_empty() {
+                b
+            } else {
+                b.child(label)
+            }
+        })
 }
 /// A button that is on, in a colour of its own
 pub fn filled(button: Stateful<Div>, color: u32) -> Stateful<Div> {
-    button.bg(rgb(color)).text_color(rgb(0x101010))
+    button.bg(rgb(color)).text_color(rgb(look::ON_LIT))
 }
 
 /// Buttons side by side as one

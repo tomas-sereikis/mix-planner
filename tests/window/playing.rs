@@ -108,7 +108,7 @@ fn goes_on() {
     let edge = desk.edge(0, Edge::End);
     desk.drag(edge, (-4.0 * bar * scale, 0.0));
     check(&mut desk, "cutting");
-    desk.click("64");
+    desk.overlap(1, 16.0);
     check(&mut desk, "the length of a transition");
     let (place, _) = desk.level(1, LevelName::InFrom);
     desk.drag(place, (0.0, -20.0));

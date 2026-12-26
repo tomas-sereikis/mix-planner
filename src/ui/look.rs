@@ -19,6 +19,10 @@ pub const CALM: u32 = 0x6fb4ff;
 pub const BAD: u32 = 0xff5a4f;
 /// Whatever is switched on or chosen
 pub const LIT: u32 = 0x35c8f5;
+/// Letters on it
+pub const ON_LIT: u32 = 0x101010;
+/// Letters of a button that is off
+pub const QUIET: u32 = 0xa8a8a8;
 pub const PLAYHEAD: u32 = 0xff3b30;
 
 pub fn deck(j: usize) -> u32 {

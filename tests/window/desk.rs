@@ -250,6 +250,14 @@ impl Desk {
         let top = self.lane(j).0;
         self.on_timeline(clip.start + share * (clip.end - clip.start), top + down)
     }
+    /// Makes the transition into clip j so many bars long
+    pub fn overlap(&mut self, j: usize, bars: f64) {
+        self.with(|p, cx| {
+            p.mix.set_overlap(j, bars);
+            p.changed(cx);
+        });
+        self.settle();
+    }
     pub fn edge(&mut self, j: usize, edge: Edge) -> Place {
         let (x, y) = self.in_clip(j, if edge == Edge::Start { 0.0 } else { 1.0 }, 60.0);
         (if edge == Edge::Start { x + 4.0 } else { x - 4.0 }, y)

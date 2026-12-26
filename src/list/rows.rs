@@ -4,6 +4,7 @@ use crate::model::KeyRelation;
 use crate::music::library::Track;
 use crate::planner::{Menu, Planner};
 use crate::ui::controls::tip;
+use crate::ui::icons::{icon, Icon};
 use crate::ui::look::{self, faint, key_tone};
 use crate::ui::menus::{menu, Item, Look};
 use crate::ui::pen::Pen;
@@ -171,7 +172,7 @@ impl Planner {
     /// Its number; under the mouse and on marked tracks the flag
     fn mark(&self, i: usize, track: &Track, group: &str, cx: &mut Context<Self>) -> Stateful<Div> {
         let (file, marked) = (track.file.clone(), self.papers.is_maybe(&track.file));
-        let flag = div().absolute().left_0().text_size(px(17.0)).text_color(rgb(if marked { look::DECK_B } else { 0x777777 })).child("⚑");
+        let flag = div().absolute().left_0().child(icon(Icon::Flag, 14.0, rgb(if marked { look::DECK_B } else { 0x777777 })));
         let number = div().text_color(rgb(look::DIM)).child((i + 1).to_string());
         self.part("maybe", i, move |me, _, cx| me.toggle_maybe(&file, cx), cx)
             .w(px(34.0))
@@ -186,9 +187,9 @@ impl Planner {
     }
     fn cover(&self, i: usize, track: &Track, heard: bool, cx: &mut Context<Self>) -> Stateful<Div> {
         let sign = match (heard, self.sound.listened_share()) {
-            (true, Some(_)) => "■",
-            (true, None) => "…",
-            _ => "▶",
+            (true, Some(_)) => icon(Icon::Stop, 14.0, rgb(0xffffff)).into_any_element(),
+            (true, None) => "…".into_any_element(),
+            _ => icon(Icon::Play, 16.0, rgb(0xffffff)).into_any_element(),
         };
         let group = format!("cover {i}");
         let button =

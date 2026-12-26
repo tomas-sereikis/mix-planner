@@ -54,7 +54,7 @@ fn sliding() {
     assert!((moved - 1.0).abs() < 1e-6, "the swap moved by {moved} bars");
     let place = desk.in_clip(1, 0.6, 60.0);
     desk.click_at(place);
-    desk.click("64");
+    desk.overlap(1, 16.0);
     assert_eq!(desk.mix().clips[1].overlap, 16.0);
 }
 
@@ -91,7 +91,7 @@ fn cutting() {
     assert!(now.clips[1].from > mix.clips[1].from + 30.0);
     assert!((desk.with(|p, _| p.head) - now.clips[1].start).abs() < 0.01);
     into(&mut desk, 0.7);
-    desk.click("cut end");
+    desk.key("o");
     let now = desk.mix();
     assert!(now.clips[1].to < mix.clips[1].to - 20.0);
     assert!((1..4).all(|j| now.off_by(j) == 0));

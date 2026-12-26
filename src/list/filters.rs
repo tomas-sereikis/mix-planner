@@ -3,6 +3,7 @@ use crate::model::search::KeyChoice;
 use crate::model::KeyRelation;
 use crate::planner::{Menu, OfferAfter, Planner};
 use crate::ui::controls::{button, field, filled, heading, key_cap, tip};
+use crate::ui::icons::{icon, Icon};
 use crate::ui::look::{self, faint, key_tone};
 use crate::ui::menus::{menu, under, Item, Look};
 use gpui::prelude::*;
@@ -115,7 +116,7 @@ impl Planner {
             .when(set, |b| b.text_color(rgb(look::LIT)))
             .on_click(cx.listener(move |me, _, _, cx| me.toggle_menu(opens.clone(), cx)))
             .child(div().min_w_0().truncate().child(shown))
-            .child(div().text_size(px(10.0)).text_color(rgb(look::DIM)).child("▾"));
+            .child(icon(Icon::Down, 8.0, rgb(look::DIM)));
         under(face, open).into_any_element()
     }
     fn key_heading(&self, cx: &mut Context<Self>) -> Div {

@@ -17,7 +17,7 @@ fn steps() {
     let mix = desk.mix();
     let place = desk.clip_button(1, 4);
     desk.click_at(place);
-    desk.click("64");
+    desk.overlap(1, 16.0);
     desk.key("n");
     let last = desk.mix();
     assert!(!same(&last, &mix));

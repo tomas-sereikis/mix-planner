@@ -94,12 +94,6 @@ impl Planner {
         self.changed(cx);
         self.view.reveal(self.head);
     }
-    pub fn set_overlap(&mut self, bars: f64, cx: &mut Context<Self>) {
-        if self.selected < self.mix.clips.len() {
-            self.mix.set_overlap(self.selected, bars);
-            self.changed(cx);
-        }
-    }
     pub fn show(&mut self, shown: Shown, cx: &mut Context<Self>) {
         self.shown = shown;
         cx.notify();

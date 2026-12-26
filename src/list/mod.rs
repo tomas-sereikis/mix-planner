@@ -4,6 +4,7 @@ mod rows;
 
 use crate::planner::{Menu, Planner, Special};
 use crate::ui::controls::{button, field, key_cap, tip};
+use crate::ui::icons::{icon, Icon};
 use crate::ui::look;
 use crate::ui::text_input::TextInput;
 use gpui::prelude::*;
@@ -57,7 +58,7 @@ impl Planner {
                 .tooltip(tip(about))
                 .on_click(cx.listener(move |me: &mut Self, _, _, cx| me.toggle_special(special, cx)))
         };
-        let maybe = if list.maybe > 0 { format!("⚑ MAYBE {}", list.maybe) } else { "⚑ MAYBE".into() };
+        let maybe = if list.maybe > 0 { format!("MAYBE {}", list.maybe) } else { "MAYBE".into() };
         let alike = list.alike.as_ref().map(|a| {
             let about = format!("Tracks in any key that sound like {}; choose a key to narrow them. Press to see the usual list again", a.title);
             let label = div().max_w(px(260.0)).truncate().child(format!("≈ {}  ×", a.title));
@@ -79,12 +80,17 @@ impl Planner {
             .border_b_1()
             .border_color(rgb(look::BACKGROUND))
             .child(field().w(px(180.0)).child(search))
-            .child(special("maybe", Special::Maybe, maybe, "Only the tracks marked for this mix"))
+            .child(special("maybe", Special::Maybe, maybe, "Only the tracks marked for this mix").flex_row_reverse().child(icon(
+                Icon::Flag,
+                11.0,
+                rgb(if list.filters.only == Some(Special::Maybe) { look::ON_LIT } else { look::QUIET }),
+            )))
             .children(alike)
             .children(hidden)
             .child(div().flex_none().text_color(rgb(look::DIM)).text_size(px(12.0)).child(count))
             .child(
-                button("reload", "↻", false)
+                button("reload", "", false)
+                    .child(icon(Icon::Reload, 14.0, rgb(look::QUIET)))
                     .tooltip(tip("Read the music folder and Traktor again"))
                     .on_click(cx.listener(|me, _, _, cx| me.reload_library(cx))),
             )

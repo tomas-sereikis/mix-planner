@@ -1,15 +1,14 @@
 //! The bar above the timeline: the mix as a file, playing, the selected transition and the tempo.
-use crate::model::{Band, Edge};
+use crate::model::Band;
 use crate::planner::{Menu, Planner, Shown};
-use crate::ui::controls::{button, dimmed, field, filled, group, heading, tip};
+use crate::ui::controls::{button, dimmed, field, filled, group, tip};
+use crate::ui::icons::{icon, Icon};
 use crate::ui::look::{self, clock, faint};
 use crate::ui::menus::{menu, under, Item, Look};
 use crate::ui::text_input::TextInput;
 use gpui::prelude::*;
 use gpui::{div, px, relative, rgb, AnyElement, Context, Div, Entity, FontWeight, SharedString, Stateful};
 
-/// Lengths of a transition offered, in bars
-const LENGTHS: [(&str, f64); 5] = [("16", 4.0), ("32", 8.0), ("64", 16.0), ("128", 32.0), ("256", 64.0)];
 const SHOWN: [Shown; 4] = [Shown::Band(Band::Volume), Shown::Band(Band::Low), Shown::Band(Band::Mid), Shown::Band(Band::High)];
 const TEMPO_STEP: f64 = 0.5;
 pub const ZOOM_STEP: f64 = 1.8;
@@ -24,13 +23,13 @@ impl Bar {
     /// Room beside the letters of a button
     fn pad(&self) -> f32 {
         match self.width {
-            w if w > 1740.0 => 10.0,
-            w if w > 1492.0 => 6.0,
+            w if w > 1440.0 => 10.0,
+            w if w > 1200.0 => 6.0,
             _ => 4.0,
         }
     }
     fn is_narrow(&self) -> bool {
-        self.width <= 1492.0
+        self.width <= 1200.0
     }
     fn button(&self, id: &'static str, label: impl Into<SharedString>, on: bool) -> Stateful<Div> {
         button(id, label, on).px(px(self.pad()))
@@ -44,7 +43,7 @@ fn plural(count: usize, word: &str) -> String {
 impl Planner {
     /// Nothing may push the master tempo out of the window: words go first, then messages give way
     pub fn bar(&self, bar: &Bar, cx: &mut Context<Self>) -> Div {
-        let wide = bar.width > 1880.0;
+        let wide = bar.width > 1580.0;
         let gap = bar.pad().max(5.0);
         let time = self.mix.to_clock(self.head);
         let digits = div().w(px(74.0)).flex_none().font_family("Menlo").font_weight(FontWeight::BOLD).text_size(px(17.0)).text_color(rgb(0xffffff));
@@ -67,18 +66,8 @@ impl Planner {
             .child(self.play_button(bar, cx))
             .child(digits.child(format!("{}.{}", clock(time), (time * 10.0) as u64 % 10)))
             .child(self.follow_button(bar, cx))
-            .child(group([
-                bar.button("cut start", "[ CUT", false)
-                    .tooltip(tip("The track starts at the playhead, what is before it is cut (I)"))
-                    .on_click(cx.listener(|me, _, _, cx| me.cut(Edge::Start, cx)))
-                    .into_any_element(),
-                bar.button("cut end", "CUT ]", false)
-                    .tooltip(tip("The track ends at the playhead, what is after it is cut (O)"))
-                    .on_click(cx.listener(|me, _, _, cx| me.cut(Edge::End, cx)))
-                    .into_any_element(),
-            ]))
             .children(summary)
-            .children(self.decks(bar.width > 2060.0))
+            .children(self.decks(bar.width > 1760.0))
             .children(self.transition_buttons(bar, cx))
             .child(div().flex_1().min_w_0().truncate().text_size(px(12.0)).text_color(rgb(look::ENERGY)).child(self.message.clone()))
             .child(self.zoom_buttons(bar, cx))
@@ -88,7 +77,8 @@ impl Planner {
     fn file_buttons(&self, bar: &Bar, cx: &mut Context<Self>) -> Div {
         let open = matches!(self.menu, Some(Menu::Mixes { .. }));
         let mixes = bar
-            .button("mixes", if bar.is_narrow() { "▾" } else { "MIXES ▾" }, open)
+            .button("mixes", if bar.is_narrow() { "" } else { "MIXES" }, open)
+            .child(icon(Icon::Down, 8.0, rgb(if open { look::ON_LIT } else { look::QUIET })))
             .tooltip(tip("Your mixes: open, new, duplicate, delete"))
             .on_click(cx.listener(|me, _, _, cx| me.toggle_menu(Menu::Mixes { sure: false }, cx)));
         let untitled = self.papers.is_untitled();
@@ -98,7 +88,7 @@ impl Planner {
             .tooltip(tip(if untitled { "Give the mix a name and keep it (⌘S)" } else { "Every change is saved by itself (⌘S)" }))
             .on_click(cx.listener(|me, _, _, cx| me.save_wanted(cx)));
         let name = field()
-            .w(px(if bar.width > 1740.0 {
+            .w(px(if bar.width > 1440.0 {
                 130.0
             } else if bar.is_narrow() {
                 74.0
@@ -134,21 +124,23 @@ impl Planner {
     }
     fn undo_buttons(&self, bar: &Bar, cx: &mut Context<Self>) -> Div {
         let (undo, redo) = (self.papers.can_undo(), self.papers.can_redo());
+        let sign = |id: &'static str, picture: Icon, can: bool| {
+            bar.button(id, "", false).w(px(30.0)).child(icon(picture, 15.0, faint(0xffffff, if can { 0.85 } else { 0.22 })))
+        };
         group([
-            dimmed(bar.button("undo", "↶", false).tooltip(tip("Undo (⌘Z). The steps are kept with the mix")), !undo)
+            sign("undo", Icon::Undo, undo)
+                .tooltip(tip("Undo (⌘Z). The steps are kept with the mix"))
                 .on_click(cx.listener(|me, _, _, cx| me.undo(cx)))
                 .into_any_element(),
-            dimmed(bar.button("redo", "↷", false).tooltip(tip("Redo (⌘⇧Z)")), !redo).on_click(cx.listener(|me, _, _, cx| me.redo(cx))).into_any_element(),
+            sign("redo", Icon::Redo, redo).tooltip(tip("Redo (⌘⇧Z)")).on_click(cx.listener(|me, _, _, cx| me.redo(cx))).into_any_element(),
         ])
     }
     fn play_button(&self, bar: &Bar, cx: &mut Context<Self>) -> impl IntoElement {
         let playing = self.sound.is_playing();
-        let sign = match (playing, self.sound.is_active()) {
-            (true, _) => "■",
-            (_, true) => "…",
-            _ => "▶",
-        };
-        bar.button("play", sign, false)
+        let color = rgb(if playing { look::ON_LIT } else { 0xe8e8e8 });
+        let loading = !playing && self.sound.is_active();
+        bar.button("play", if loading { "…" } else { "" }, false)
+            .when(!loading, |b| b.child(icon(if playing { Icon::Stop } else { Icon::Play }, 13.0, color)))
             .w(px(34.0))
             .when(playing, |b| filled(b, look::GOOD))
             .tooltip(tip("Play / stop (Space)"))
@@ -186,24 +178,10 @@ impl Planner {
         heard.into_iter().map(deck).collect()
     }
 
-    /// Length of the selected transition, and which band the timeline shows
+    /// Which band of the transitions the timeline shows, and hearing the selected one
     fn transition_buttons(&self, bar: &Bar, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let mut parts = Vec::new();
-        let transition = self.mix.clips.get(self.selected);
-        if let Some(clip) = transition {
-            if bar.width > 1880.0 {
-                parts.push(heading(format!("{}→{}", self.selected, self.selected + 1)).into_any_element());
-            }
-            let length = |(beats, bars): (&'static str, f64)| {
-                let choose = cx.listener(move |me: &mut Self, _: &gpui::ClickEvent, _, cx| me.set_overlap(bars, cx));
-                bar.button(beats, beats, clip.overlap == bars)
-                    .px(px(if bar.is_narrow() { 6.0 } else { 9.0 }))
-                    .tooltip(tip(format!("Transition length: {beats} beats")))
-                    .on_click(choose)
-                    .into_any_element()
-            };
-            parts.push(group(LENGTHS.map(length)).into_any_element());
-        }
+        let transition = self.selected < self.mix.clips.len();
         if !self.mix.clips.is_empty() {
             let band = |shown: Shown| {
                 let (label, color) = look::band(shown);
@@ -218,10 +196,12 @@ impl Planner {
             };
             parts.push(group(SHOWN.map(band)).into_any_element());
         }
-        if transition.is_some() {
-            let label = if bar.is_narrow() { "▶" } else { "▶ PREVIEW" };
+        if transition {
+            let label = if bar.is_narrow() { "" } else { "PREVIEW" };
             parts.push(
                 bar.button("preview", label, false)
+                    .flex_row_reverse()
+                    .child(icon(Icon::Play, 9.0, rgb(look::QUIET)))
                     .tooltip(tip("Play this transition"))
                     .on_click(cx.listener(|me, _, _, cx| me.preview_transition(cx)))
                     .into_any_element(),
@@ -272,7 +252,7 @@ impl Planner {
             value.child(bar.tempo.clone())
         };
         let line = bar
-            .button("tempo line", if bar.width > 1300.0 { "TEMPO LINE" } else { "LINE" }, self.shown == Shown::Tempo)
+            .button("tempo line", if bar.width > 1240.0 { "TEMPO LINE" } else { "LINE" }, self.shown == Shown::Tempo)
             .ml(px(4.0))
             .tooltip(tip("Change the tempo along the mix: a line with points over the timeline"))
             .on_click(cx.listener(|me, _, _, cx| me.show(if me.shown == Shown::Tempo { Shown::Band(Band::Volume) } else { Shown::Tempo }, cx)));
