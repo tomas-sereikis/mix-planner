@@ -1,7 +1,7 @@
 //! The bar above the timeline: the mix as a file, playing, the selected transition and the tempo.
 use crate::model::Band;
 use crate::planner::{Menu, Planner, Shown};
-use crate::ui::controls::{button, dimmed, field, filled, group, raised, tip};
+use crate::ui::controls::{button, dimmed, field, filled, group, raised, tip, GAP};
 use crate::ui::icons::{icon, Icon};
 use crate::ui::look::{self, clock, faint};
 use crate::ui::menus::{menu, under, Item, Look};
@@ -98,7 +98,7 @@ impl Planner {
             .font_weight(FontWeight::SEMIBOLD)
             .text_color(rgb(0xffffff))
             .child(bar.name.clone());
-        div().flex().flex_none().gap(px(1.0)).child(under(mixes, open.then(|| self.mixes_menu(cx)))).child(name).child(save)
+        div().flex().flex_none().gap(px(GAP)).child(under(mixes, open.then(|| self.mixes_menu(cx)))).child(name).child(save)
     }
     fn mixes_menu(&self, cx: &mut Context<Self>) -> AnyElement {
         let sure = self.menu == Some(Menu::Mixes { sure: true });
@@ -261,8 +261,8 @@ impl Planner {
             .flex()
             .flex_none()
             .items_center()
-            .gap(px(2.0))
-            .child(faint_line)
+            .gap(px(GAP))
+            .child(faint_line.mr(px(8.0)))
             .child(step("slower", "−", -TEMPO_STEP))
             .child(value)
             .child(step("faster", "+", TEMPO_STEP))

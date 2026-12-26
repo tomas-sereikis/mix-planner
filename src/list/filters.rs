@@ -2,7 +2,7 @@ use crate::model::relate;
 use crate::model::search::KeyChoice;
 use crate::model::KeyRelation;
 use crate::planner::{Menu, OfferAfter, Planner};
-use crate::ui::controls::{button, field, filled, heading, key_cap, raised, slope, tip};
+use crate::ui::controls::{button, field, filled, heading, key_cap, raised, tip, GAP, ROUND};
 use crate::ui::icons::{icon, Icon};
 use crate::ui::look::{self, faint, key_tone};
 use crate::ui::menus::{menu, under, Item, Look};
@@ -129,14 +129,12 @@ impl Planner {
                 .flex()
                 .items_center()
                 .justify_center()
-                .rounded(px(2.0))
-                .border_1()
-                .border_color(rgb(0x121212))
+                .rounded(px(ROUND))
                 .text_size(px(12.0))
                 .font_weight(FontWeight::SEMIBOLD)
                 .cursor_pointer()
                 .map(|c| match (lit, relation) {
-                    (false, _) => c.bg(slope(0x262626, 0x1c1c1c)).text_color(rgb(0x7a7a7a)),
+                    (false, _) => c.bg(rgb(0x303030)).text_color(rgb(0x8a8a8a)),
                     (true, KeyRelation::Same) => filled(c, look::LIT),
                     (true, _) => c.bg(faint(tone, 0.2)).text_color(rgb(tone)),
                 })
@@ -144,8 +142,8 @@ impl Planner {
                 .on_click(cx.listener(move |me, _, _, cx| me.choose_key(&name, cx)))
                 .child(key)
         };
-        let row = |(from, mode): (u32, char)| div().flex().gap(px(2.0)).children((from..from + 6).map(|n| cell(format!("{n}{mode}"))).collect::<Vec<_>>());
-        div().flex().flex_col().gap(px(2.0)).children([(1, 'm'), (7, 'm'), (1, 'd'), (7, 'd')].map(row))
+        let row = |(from, mode): (u32, char)| div().flex().gap(px(GAP)).children((from..from + 6).map(|n| cell(format!("{n}{mode}"))).collect::<Vec<_>>());
+        div().flex().flex_col().gap(px(GAP)).children([(1, 'm'), (7, 'm'), (1, 'd'), (7, 'd')].map(row))
     }
     fn key_choices(&self, cx: &mut Context<Self>) -> Div {
         let chosen = !self.list.filters.all && !self.list.any_key_does();
@@ -157,8 +155,8 @@ impl Planner {
                 .tooltip(tip(about))
                 .on_click(cx.listener(move |me, _, _, cx| me.set_key_choice(choice, cx)))
         };
-        let row = |two: &[(KeyChoice, &'static str, u32, &'static str)]| div().flex().gap(px(2.0)).children(two.iter().map(choice).collect::<Vec<_>>());
-        div().flex().flex_col().gap(px(2.0)).children(CHOICES.chunks(2).map(row).collect::<Vec<_>>())
+        let row = |two: &[(KeyChoice, &'static str, u32, &'static str)]| div().flex().gap(px(GAP)).children(two.iter().map(choice).collect::<Vec<_>>());
+        div().flex().flex_col().gap(px(GAP)).children(CHOICES.chunks(2).map(row).collect::<Vec<_>>())
     }
     fn tempo_heading(&self) -> Div {
         let tolerance = self.list.filters.tolerance.filter(|_| !self.list.filters.all);
@@ -172,6 +170,6 @@ impl Planner {
             let on = !filters.all && filters.tolerance == tolerance;
             button(label, label, on).flex_1().px(px(0.0)).on_click(cx.listener(move |me: &mut Self, _, _, cx| me.set_tolerance(tolerance, cx)))
         };
-        div().flex().gap(px(2.0)).children(TOLERANCES.map(choice)).into_any_element()
+        div().flex().gap(px(GAP)).children(TOLERANCES.map(choice)).into_any_element()
     }
 }

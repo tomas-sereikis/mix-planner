@@ -128,6 +128,7 @@ impl Planner {
                 .max_w(px(70.0))
                 .truncate()
                 .px(px(4.0))
+                .rounded(px(3.0))
                 .text_size(px(9.5))
                 .font_weight(FontWeight::SEMIBOLD)
                 .bg(faint(tone, 0.22))
@@ -226,6 +227,7 @@ impl Planner {
         let tags: Vec<_> = tags.collect();
         let panel = raised(div())
             .id("tags")
+            .rounded(px(6.0))
             .w(px(260.0))
             .p(px(12.0))
             .flex()
