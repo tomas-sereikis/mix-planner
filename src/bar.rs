@@ -46,7 +46,7 @@ impl Planner {
         let wide = bar.width > 1580.0;
         let gap = bar.pad().max(5.0);
         let time = self.mix.to_clock(self.head);
-        let digits = div().w(px(74.0)).flex_none().font_weight(FontWeight::MEDIUM).text_size(px(18.0)).text_color(rgb(0xffffff));
+        let digits = div().w(px(74.0)).flex_none().font_family(look::DIGITS).font_weight(FontWeight::BOLD).text_size(px(17.0)).text_color(rgb(0xffffff));
         let count = self.mix.clips.len();
         let summary = (wide && count > 0).then(|| {
             div().flex_none().text_color(rgb(look::DIM)).child(format!("{} · {}", plural(count, "track"), clock(self.mix.to_clock(self.mix.total()))))

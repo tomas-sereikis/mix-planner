@@ -15,5 +15,4 @@ mod ui;
 /// Called once, before the window opens
 pub fn prepare(cx: &mut gpui::App) {
     ui::text_input::bind_keys(cx);
-    ui::look::load_font(cx);
 }

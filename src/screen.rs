@@ -341,7 +341,7 @@ impl Screen {
             .gap(px(8.0))
             .p(px(5.0))
             .pr(px(12.0))
-            .rounded(px(3.0))
+            .rounded(px(2.0))
             .bg(rgb(0x2a2a2a))
             .border_1()
             .border_color(rgb(look::DECK_B))

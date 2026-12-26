@@ -129,7 +129,7 @@ impl Picture {
                 break;
             }
             pen.rect([x, 5.0, 1.0, 19.0], rgb(0x444444));
-            pen.text(clock(second), [x + 5.0, 4.0, 15.0], letters(11.0, 0x8a8a8a));
+            pen.text(clock(second), [x + 5.0, 4.0, 15.0], letters(11.0, 0x8a8a8a).mono());
         }
     }
 
@@ -209,7 +209,7 @@ impl Picture {
         let (left, right) = span(&self.mix, &self.view, j);
         let (top, lane) = (self.lanes.top(j), self.lanes.lane);
         let selected = j == self.selected || j + 1 == self.selected;
-        pen.rounded([left, top, right - left, lane], 3.0, rgb(0x121212));
+        pen.rounded([left, top, right - left, lane], 2.0, rgb(0x121212));
         let key = self.header(pen, j, (left, right));
         self.wave(pen, j);
         let border = if self.held == Some(Hit::Clip(j)) {
@@ -219,7 +219,7 @@ impl Picture {
         } else {
             0x3a3a3a
         };
-        pen.frame([left, top, right - left, lane], 3.0, rgb(border));
+        pen.frame([left, top, right - left, lane], 2.0, rgb(border));
         for edge in [Edge::Start, Edge::End] {
             self.edge(pen, j, edge, edge_x((left, right), edge));
         }

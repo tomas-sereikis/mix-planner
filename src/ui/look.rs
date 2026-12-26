@@ -32,17 +32,9 @@ pub const ON_LIT: u32 = 0x0e0e0e;
 pub const QUIET: u32 = 0xc4c4c4;
 pub const PLAYHEAD: u32 = 0xff3b30;
 
-pub const FONT: &str = "Roboto";
-/// The font comes with the app
-pub fn load_font(cx: &gpui::App) {
-    let files: [&[u8]; 3] = [
-        include_bytes!("../../assets/fonts/Roboto-Regular.ttf"),
-        include_bytes!("../../assets/fonts/Roboto-Medium.ttf"),
-        include_bytes!("../../assets/fonts/Roboto-Bold.ttf"),
-    ];
-    // Without it the font of the system is used
-    let _ = cx.text_system().add_fonts(files.map(Into::into).to_vec());
-}
+pub const FONT: &str = ".SystemUIFont";
+/// For times: every sign is as wide
+pub const DIGITS: &str = "Menlo";
 
 pub fn deck(j: usize) -> u32 {
     if j % 2 == 0 {
@@ -102,11 +94,15 @@ pub struct Letters {
     pub size: f32,
     pub color: Rgba,
     pub weight: FontWeight,
+    pub mono: bool,
 }
 pub fn letters(size: f32, color: u32) -> Letters {
-    Letters { size, color: rgb(color), weight: FontWeight::NORMAL }
+    Letters { size, color: rgb(color), weight: FontWeight::NORMAL, mono: false }
 }
 impl Letters {
+    pub fn mono(self) -> Self {
+        Self { mono: true, ..self }
+    }
     pub fn semibold(self) -> Self {
         Self { weight: FontWeight::SEMIBOLD, ..self }
     }
