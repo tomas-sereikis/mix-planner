@@ -8,7 +8,7 @@ pub const ALL: &[(&str, fn())] = &[
     ("stars", stars),
     ("menu", menu),
     ("alike", alike),
-    ("folders", folders),
+    ("narrowed", narrowed),
     ("filters-stay", filters_stay),
     ("keys", keys),
     ("offers", offers),
@@ -39,7 +39,7 @@ fn search() {
     assert!((0.32..0.36).contains(&from), "from {from}");
     assert!(desk.mix().clips.is_empty());
     let wave = desk.find("wave 0").unwrap();
-    assert!(f64::from(wave.size.height) > 40.0 && f64::from(wave.size.width) > 300.0, "easy to hit: {:?}", wave.size);
+    assert!(f64::from(wave.size.height) > 40.0 && f64::from(wave.size.width) > 200.0, "easy to hit: {:?}", wave.size);
     desk.shot("listening");
     desk.click_at((f64::from(wave.left() + wave.size.width * 0.7), f64::from(wave.top()) + 5.0));
     let from = listened(&mut desk);
@@ -145,20 +145,8 @@ fn alike() {
     assert!(desk.find("alike").is_none());
 }
 
-fn folders() {
-    let mut desk = Desk::new("folders");
-    let found = |desk: &mut Desk| desk.rows(|t| t.folder.clone()).into_iter().collect::<HashSet<_>>();
-    desk.click("folders");
-    desk.choose("Techno_Peak");
-    assert_eq!(found(&mut desk), set(["Techno_Peak"]));
-    desk.choose("EDM_Energy1");
-    assert_eq!(found(&mut desk), set(["Techno_Peak", "EDM_Energy1"]));
-    desk.shot("folders");
-    desk.choose("Techno_Peak");
-    assert_eq!(found(&mut desk), set(["EDM_Energy1"]));
-    desk.choose("All");
-    assert!(found(&mut desk).len() > 3);
-    desk.key("escape");
+fn narrowed() {
+    let mut desk = Desk::new("narrowed");
     desk.click("year");
     desk.choose("Classics, up to 2010");
     assert!(desk.with(|p, _| p.menu.is_none()));
@@ -174,9 +162,7 @@ fn filters_stay() {
     desk.with(|p, cx| p.set_offer_after(OfferAfter::Playhead, cx));
     desk.click("key 4m");
     desk.click("ANY");
-    desk.click("folders");
-    desk.choose("Techno_Peak");
-    desk.key("escape");
+    desk.click("folder Techno_Peak");
     desk.keys("down", 5);
     let look = |desk: &mut Desk| desk.with(|p, _| (p.list.filters.clone(), p.list.current, p.head, p.view.scroll));
     let before = look(&mut desk);

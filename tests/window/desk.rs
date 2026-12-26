@@ -35,6 +35,12 @@ impl Desk {
     pub fn new(name: &str) -> Self {
         let data = std::env::temp_dir().join(format!("mix-planner-window-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&data);
+        Self::with_folders(data, &["~/Music/MusicLibrary"])
+    }
+    /// With other music folders
+    pub fn with_folders(data: PathBuf, folders: &[&str]) -> Self {
+        std::fs::create_dir_all(&data).unwrap();
+        std::fs::write(data.join("settings.json"), serde_json::json!({ "folders": folders }).to_string()).unwrap();
         Self::open(data, 1512.0)
     }
     /// With the first few of `SET` in the mix, all of it in view
@@ -186,6 +192,10 @@ impl Desk {
     pub fn click(&mut self, name: &str) {
         let place = self.place(name);
         self.click_at(place);
+    }
+    pub fn right_click(&mut self, name: &str) {
+        let place = self.place(name);
+        self.right_click_at(place);
     }
     /// An item of the open menu
     pub fn choose(&mut self, label: &str) {

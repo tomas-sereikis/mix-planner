@@ -1,6 +1,6 @@
 //! Measures the beatgrid analysis against Traktor's grids on the real library (read-only).
 //! cargo run --release --example check_library -- [tracks]
-use mix_planner::music::{audio, beatgrid, library};
+use mix_planner::music::{audio, beatgrid, library, traktor};
 use rayon::prelude::*;
 use std::path::{Path, PathBuf};
 
@@ -8,8 +8,7 @@ fn main() {
     let n: usize = std::env::args().nth(1).and_then(|a| a.parse().ok()).unwrap_or(90);
     let home = PathBuf::from(std::env::var_os("HOME").unwrap());
     let t0 = std::time::Instant::now();
-    let nml = library::find_collection(&home);
-    let all = library::scan(&home.join("Music/MusicLibrary"), nml.as_deref()).unwrap();
+    let all = library::read(&home.join("Music/MusicLibrary"), &traktor::find(&home).map(|c| traktor::read(&c).unwrap()).unwrap_or_default()).unwrap();
     println!(
         "{} tracks in {:.1}s, no bpm {}, no key {}, no grid {}",
         all.len(),

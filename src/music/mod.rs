@@ -7,4 +7,5 @@ pub mod sound;
 pub mod sounds;
 pub mod speed;
 pub mod tempo;
+pub mod traktor;
 pub mod unknown;

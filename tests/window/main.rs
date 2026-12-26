@@ -4,6 +4,7 @@
 mod desk;
 mod editing;
 mod files;
+mod folders;
 mod listing;
 mod playing;
 
@@ -11,7 +12,7 @@ use std::process::{Command, Stdio};
 use std::sync::Mutex;
 
 type Scenario = (&'static str, fn());
-const ALL: &[&[Scenario]] = &[editing::ALL, listing::ALL, files::ALL, playing::ALL];
+const ALL: &[&[Scenario]] = &[editing::ALL, listing::ALL, files::ALL, folders::ALL, playing::ALL];
 const AT_ONCE: usize = 5;
 
 fn main() {

@@ -8,29 +8,47 @@ use gpui::Context;
 use std::sync::Arc;
 use std::time::Duration;
 
+pub(super) const AWAY: &str = "This track is on a disk that is not connected";
 /// Between two looks at which tracks were measured meanwhile
 const MEASURED_EVERY: Duration = Duration::from_secs(2);
 
 impl Planner {
     pub fn reload_library(&mut self, cx: &mut Context<Self>) {
-        self.read_library(cx, |me, cx| me.refresh(cx));
+        self.say_on("Reading the library…", cx);
+        self.read_library(cx, |me, cx| {
+            me.say_on("", cx);
+            me.settle_library(None, cx);
+        });
+    }
+    /// The same without a word, unless something went wrong
+    pub(super) fn read_again(&mut self, wrong: Option<String>, cx: &mut Context<Self>) {
+        self.read_library(cx, |me, cx| me.settle_library(wrong, cx));
+    }
+    fn settle_library(&mut self, wrong: Option<String>, cx: &mut Context<Self>) {
+        self.refresh(cx);
+        if let Some(why) = wrong.or_else(|| self.wrong_library.clone()) {
+            self.say(why, cx);
+        }
     }
     pub(super) fn read_library(&mut self, cx: &mut Context<Self>, done: impl FnOnce(&mut Self, &mut Context<Self>) + 'static) {
-        self.say_on("Reading the library…", cx);
         self.in_background(
-            |backend| backend.library(),
+            |backend| Ok(backend.library()),
             cx,
             |me, library, cx| {
-                me.say_on(library.note.unwrap_or_default(), cx);
+                (me.wrong_library, me.has_read) = (library.note, true);
+                let highlighted = me.current_file();
                 me.texts = library.tracks.iter().map(searchable).collect();
                 me.places = library.tracks.iter().enumerate().map(|(i, t)| (t.file.clone(), i)).collect();
                 me.tracks = library.tracks;
-                me.list.library_changed(&me.tracks);
+                me.list.library_changed(&me.tracks, library.roots, &library.tags, library.traktor);
                 me.rows.forget_missing();
                 if library.measuring {
                     me.ask_for_measured(cx);
                 }
                 done(me, cx);
+                // New tracks on top do not move the highlight to another one
+                let row = highlighted.and_then(|f| me.list.found.iter().position(|m| me.tracks[m.index].file == f));
+                me.list.current = row.unwrap_or(me.list.current);
             },
         );
     }
@@ -75,6 +93,10 @@ impl Planner {
     }
     /// Says why, when a track cannot be laid on the timeline
     pub(super) fn require_playable(&mut self, file: &str, cx: &mut Context<Self>) -> Option<Track> {
+        if self.track(file).is_some_and(|t| t.away) {
+            self.say(AWAY, cx);
+            return None;
+        }
         let track = self.playable(file);
         if track.is_none() {
             let why = if self.measuring.is_some() { "is still being analysed, try again in a moment" } else { "has no tempo that could be found" };

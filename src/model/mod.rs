@@ -1,6 +1,7 @@
 //! The mix without any screen or sound.
 mod clip;
 mod edit;
+pub mod folders;
 mod keys;
 mod levels;
 mod mix;

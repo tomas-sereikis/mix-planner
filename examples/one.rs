@@ -1,10 +1,10 @@
 //! Prints the analysis of one library track: cargo run --example one -- "part of the file name"
-use mix_planner::music::{audio, beatgrid, library};
+use mix_planner::music::{audio, beatgrid, library, traktor};
 use std::path::{Path, PathBuf};
 fn main() {
     let name = std::env::args().nth(1).expect("part of a file name").to_lowercase();
     let home = PathBuf::from(std::env::var_os("HOME").unwrap());
-    let all = library::scan(&home.join("Music/MusicLibrary"), library::find_collection(&home).as_deref()).unwrap();
+    let all = library::read(&home.join("Music/MusicLibrary"), &traktor::find(&home).map(|c| traktor::read(&c).unwrap()).unwrap_or_default()).unwrap();
     for t in all.iter().filter(|t| t.file.to_lowercase().contains(&name)) {
         let x = audio::decode(Path::new(&t.file)).unwrap().mono(beatgrid::SR);
         println!("{} bpm {:?} Traktor grid {:?}", t.file, t.bpm, t.grid);

@@ -1,13 +1,13 @@
 //! Compares the tempo and key found from the sound alone with Traktor's on the real library (read-only).
 //! cargo run --release --example check_unknown -- [every nth track] [file for the notes heard, to learn key::SCALES from]
-use mix_planner::music::{audio, beatgrid, key, library, unknown::Found};
+use mix_planner::music::{audio, beatgrid, key, library, traktor, unknown::Found};
 use rayon::prelude::*;
 use std::path::{Path, PathBuf};
 
 fn main() {
     let nth: usize = std::env::args().nth(1).and_then(|a| a.parse().ok()).unwrap_or(4);
     let home = PathBuf::from(std::env::var_os("HOME").unwrap());
-    let all = library::scan(&home.join("Music/MusicLibrary"), library::find_collection(&home).as_deref()).unwrap();
+    let all = library::read(&home.join("Music/MusicLibrary"), &traktor::find(&home).map(|c| traktor::read(&c).unwrap()).unwrap_or_default()).unwrap();
     let pool: Vec<_> = all.iter().filter(|t| t.bpm.is_some() && t.grid.is_some() && !t.key.is_empty()).collect();
     let began = std::time::Instant::now();
     let r: Vec<_> = pool

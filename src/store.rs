@@ -74,8 +74,27 @@ impl Store {
         }
     }
     pub fn save(&self, mix: &Document, history: &History) -> Result<(), String> {
-        write_atomic(&self.path(&mix.id), &serde_json::to_vec_pretty(&Saved { mix, saved: now_ms() }).unwrap())?;
+        self.write(mix, history, now_ms())
+    }
+    fn write(&self, mix: &Document, history: &History, saved: u64) -> Result<(), String> {
+        write_atomic(&self.path(&mix.id), &serde_json::to_vec_pretty(&Saved { mix, saved }).unwrap())?;
         write_atomic(&self.history_path(&mix.id), &serde_json::to_vec(history).unwrap())
+    }
+    /// Music files were moved: every mix and its steps point to the new places
+    pub fn move_files(&self, new: &impl Fn(&str) -> Option<String>) -> Result<(), String> {
+        for id in self.list().into_iter().map(|m| m.id) {
+            let (mut mix, mut history) = (self.load(&id)?, self.history(&id)?);
+            let before = (mix.clone(), history.clone());
+            mix.mix.move_files(new);
+            history.move_files(new);
+            if before != (mix.clone(), history.clone()) {
+                self.write(&mix, &history, self.saved_at(&id))?;
+            }
+        }
+        Ok(())
+    }
+    fn saved_at(&self, id: &str) -> u64 {
+        fs::read(self.path(id)).ok().and_then(|b| serde_json::from_slice::<Glance>(&b).ok()).map_or(0, |g| g.saved)
     }
     pub fn delete(&self, id: &str) -> Result<(), String> {
         fs::rename(self.path(id), self.dir.join("deleted").join(format!("{id}-{}.json", now_ms()))).map_err(|e| format!("Cannot delete the mix: {e}"))

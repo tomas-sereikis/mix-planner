@@ -1,6 +1,6 @@
 //! Measures the key lock on real tracks: kick timing, attack sharpness, pitch and speed.
 //! cargo run --release --example keylock -- [rate] [anything: made-up sounds only]
-use mix_planner::music::{audio, library};
+use mix_planner::music::{audio, library, traktor};
 use rayon::prelude::*;
 use signalsmith_stretch::Stretch;
 use std::path::{Path, PathBuf};
@@ -27,7 +27,7 @@ fn pct(v: &mut [f32], p: f64) -> f32 {
 fn main() {
     let rate: f64 = std::env::args().nth(1).and_then(|a| a.parse().ok()).unwrap_or(1.03);
     let home = PathBuf::from(std::env::var_os("HOME").unwrap());
-    let all = library::scan(&home.join("Music/MusicLibrary"), library::find_collection(&home).as_deref()).unwrap();
+    let all = library::read(&home.join("Music/MusicLibrary"), &traktor::find(&home).map(|c| traktor::read(&c).unwrap()).unwrap_or_default()).unwrap();
     let some: Vec<_> = all.iter().filter(|t| t.bpm.is_some()).step_by(all.len() / 6).take(6).collect();
     let made: Vec<Kind> = vec![
         ("default", |r| Stretch::preset_default(2, r)),

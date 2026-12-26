@@ -1,11 +1,11 @@
 //! How often the analysis alone finds Traktor's "one", and how often drops start on it (read-only).
-use mix_planner::music::{audio, beatgrid, library};
+use mix_planner::music::{audio, beatgrid, library, traktor};
 use rayon::prelude::*;
 use std::path::{Path, PathBuf};
 fn main() {
     let home = PathBuf::from(std::env::var_os("HOME").unwrap());
-    let all = library::scan(&home.join("Music/MusicLibrary"), library::find_collection(&home).as_deref()).unwrap();
-    let pool: Vec<_> = all.iter().filter(|t| t.folder != "OldLibrary" && !t.file.ends_with("mp3") && t.bpm.is_some_and(|b| b > 118.0)).collect();
+    let all = library::read(&home.join("Music/MusicLibrary"), &traktor::find(&home).map(|c| traktor::read(&c).unwrap()).unwrap_or_default()).unwrap();
+    let pool: Vec<_> = all.iter().filter(|t| !t.file.contains("/OldLibrary/") && !t.file.ends_with("mp3") && t.bpm.is_some_and(|b| b > 118.0)).collect();
     // (has grid, beat agrees, one agrees, drops on the one, drops elsewhere, drops on a 32 line)
     let r: Vec<_> = pool
         .par_iter()

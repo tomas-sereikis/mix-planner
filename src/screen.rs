@@ -3,8 +3,9 @@ use crate::backend::Backend;
 use crate::bar::{Bar, ZOOM_STEP};
 use crate::list::ListView;
 use crate::model::Edge;
-use crate::planner::{Moved, Planner};
+use crate::planner::{Menu, Moved, Planner};
 use crate::timeline::TimelineView;
+use crate::ui::controls::raised;
 use crate::ui::look;
 use crate::ui::menus::curtain;
 use crate::ui::text_input::{TextInput, Typed};
@@ -26,6 +27,7 @@ pub struct Screen {
     search: Entity<TextInput>,
     name: Entity<TextInput>,
     tempo: Entity<TextInput>,
+    tag: Entity<TextInput>,
     focus: FocusHandle,
     /// The line under the timeline is held: height of the timeline and place of the mouse when it was taken
     split: Option<(f64, f64)>,
@@ -37,6 +39,7 @@ enum Typing {
     Search,
     Name,
     Tempo,
+    Tag,
 }
 
 impl Screen {
@@ -44,6 +47,7 @@ impl Screen {
         let search = cx.new(|cx| TextInput::new("Search", cx));
         let name = cx.new(|cx| TextInput::new("Name this mix", cx));
         let tempo = cx.new(|cx| TextInput::new("", cx).centered());
+        let tag = cx.new(|cx| TextInput::new("New tag, e.g. Energy", cx));
         let timeline = cx.new(|cx| TimelineView::new(planner.clone(), cx));
         let list = cx.new(|cx| ListView::new(planner.clone(), search.clone(), cx));
         cx.subscribe(&planner, |_, _, _: &Moved, cx| cx.notify()).detach();
@@ -79,7 +83,7 @@ impl Screen {
         .detach();
         let focus = cx.focus_handle();
         focus.focus(window, cx);
-        Self { planner, timeline, list, search, name, tempo, focus, split: None }
+        Self { planner, timeline, list, search, name, tempo, tag, focus, split: None }
     }
     pub fn open(backend: Backend, window: &mut Window, cx: &mut gpui::App) -> Entity<Self> {
         let planner = cx.new(|cx| Planner::new(backend, cx));
@@ -90,15 +94,15 @@ impl Screen {
     }
 
     fn typing(&self, window: &Window, cx: &gpui::App) -> Typing {
-        let fields = [(&self.search, Typing::Search), (&self.name, Typing::Name), (&self.tempo, Typing::Tempo)];
+        let fields = [(&self.search, Typing::Search), (&self.name, Typing::Name), (&self.tempo, Typing::Tempo), (&self.tag, Typing::Tag)];
         fields.into_iter().find(|(field, _)| field.focus_handle(cx).is_focused(window)).map_or(Typing::Nowhere, |f| f.1)
     }
     fn planner_changed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let typing = self.typing(window, cx);
-        let (name, tempo, text, wants_name) = self.planner.update(cx, |p, _| {
+        let (name, tempo, text, wants_name, wants_tag) = self.planner.update(cx, |p, _| {
             let name = if p.papers.is_untitled() { String::new() } else { p.papers.name().to_string() };
             let tempo = if p.mix.clips.is_empty() && p.mix.tempo.is_none() { String::new() } else { format!("{:.1}", p.mix.bpm()) };
-            (name, tempo, p.list.filters.text.clone(), std::mem::take(&mut p.wants_name))
+            (name, tempo, p.list.filters.text.clone(), std::mem::take(&mut p.wants_name), std::mem::take(&mut p.wants_tag))
         });
         self.search.update(cx, |i, cx| i.set_text(&text, cx));
         if typing != Typing::Name {
@@ -106,6 +110,12 @@ impl Screen {
         }
         if typing != Typing::Tempo {
             self.tempo.update(cx, |i, cx| i.set_text(&tempo, cx));
+        }
+        if wants_tag {
+            self.tag.update(cx, |i, cx| {
+                i.set_text("", cx);
+                i.start(window, cx);
+            });
         }
         if wants_name {
             self.name.update(cx, |i, cx| i.start(window, cx));
@@ -128,6 +138,7 @@ impl Screen {
             Typing::Search => &self.search,
             Typing::Name => &self.name,
             Typing::Tempo => &self.tempo,
+            Typing::Tag => &self.tag,
         };
         if !field.read(cx).is_at(event.position) {
             self.leave_fields(window, cx);
@@ -140,6 +151,16 @@ impl Screen {
                 p.rename(&name, cx);
             }
         });
+    }
+    /// The panel stays open for another one
+    fn take_tag(&mut self, cx: &mut Context<Self>) {
+        let tag = self.tag.read(cx).text().to_string();
+        self.planner.update(cx, |p, cx| {
+            if let Some(Menu::Tags(path, _)) = p.menu.clone() {
+                p.tag_folder(&path, &tag, true, cx);
+            }
+        });
+        self.tag.update(cx, |i, cx| i.set_text("", cx));
     }
     /// Anything out of range returns to the tempo of the first track
     fn take_tempo(&mut self, cx: &mut Context<Self>) {
@@ -162,6 +183,11 @@ impl Screen {
             self.command(key, stroke.modifiers.shift, typing, window, cx)
         } else if stroke.modifiers.alt {
             false
+        } else if typing == Typing::Tag {
+            if key == "enter" {
+                self.take_tag(cx);
+            }
+            key == "enter"
         } else if matches!(typing, Typing::Name | Typing::Tempo) {
             // Leaving the field takes what is in it
             if key == "enter" {
@@ -259,10 +285,12 @@ impl Screen {
             .flex()
             .items_center()
             .justify_center()
-            .bg(rgb(look::BAR))
+            .map(raised)
+            .border_b_1()
+            .border_color(rgb(look::EDGE))
             .cursor(CursorStyle::ResizeUpDown)
             .on_mouse_down(MouseButton::Left, press)
-            .child(div().w(px(44.0)).h(px(3.0)).rounded(px(2.0)).bg(rgb(0x4a4a4a)).group_hover("splitter", |s| s.bg(rgb(0x999999))))
+            .child(div().w(px(44.0)).h(px(3.0)).rounded(px(1.0)).bg(rgb(0x0c0c0c)).group_hover("splitter", |s| s.bg(rgb(look::LIT))))
     }
     /// Watches the mouse all over the window while something is held
     fn watch_mouse(&self, cx: &mut Context<Self>) -> impl IntoElement {
@@ -279,7 +307,10 @@ impl Screen {
                 if phase == DispatchPhase::Capture && e.button == MouseButton::Left {
                     screen.update(cx, |me, cx| {
                         me.split = None;
-                        me.planner.update(cx, |p, cx| p.let_go(e.click_count, cx));
+                        me.planner.update(cx, |p, cx| {
+                            p.tree_edge = None;
+                            p.let_go(e.click_count, cx);
+                        });
                     });
                 }
             });
@@ -290,7 +321,10 @@ impl Screen {
         if let Some((height, from)) = self.split {
             self.planner.update(cx, |p, cx| p.set_timeline_height(height + f64::from(event.position.y) - from, cx));
         }
-        self.planner.update(cx, |p, cx| p.carry(event.position, cx));
+        self.planner.update(cx, |p, cx| {
+            p.stretch_tree(event.position.x, cx);
+            p.carry(event.position, cx);
+        });
     }
     /// The track that is carried from the list, beside the pointer
     fn ghost(&self, cx: &gpui::App) -> Option<AnyElement> {
@@ -325,9 +359,10 @@ impl Render for Screen {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let size = window.viewport_size();
         let bar = Bar { name: self.name.clone(), tempo: self.tempo.clone(), width: f32::from(size.width) };
-        let (top, curtain, playing, height) = self.planner.update(cx, |p, cx| {
+        let tag = self.tag.clone();
+        let (top, curtain, tags, playing, height) = self.planner.update(cx, |p, cx| {
             p.follow_sound(cx);
-            (p.bar(&bar, cx), curtain(p.menu.as_ref(), cx), p.sound.is_playing(), p.timeline_height())
+            (p.bar(&bar, cx), curtain(p.menu.as_ref(), cx), p.tag_panel(tag, cx), p.sound.is_playing(), p.timeline_height())
         });
         if playing {
             window.request_animation_frame();
@@ -350,6 +385,7 @@ impl Render for Screen {
             .child(div().flex_1().min_h_0().child(gpui::AnyView::from(self.list.clone()).cached(StyleRefinement::default().size_full())))
             .child(self.watch_mouse(cx))
             .children(curtain)
+            .children(tags)
             .children(self.ghost(cx))
     }
 }

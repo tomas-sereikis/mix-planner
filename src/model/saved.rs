@@ -98,6 +98,16 @@ pub struct History {
     pub undo: Vec<Step>,
     pub redo: Vec<Step>,
 }
+impl History {
+    pub fn move_files(&mut self, new: &impl Fn(&str) -> Option<String>) {
+        for step in self.undo.iter_mut().chain(&mut self.redo) {
+            step.mix.move_files(new);
+            if let Some(grid) = &mut step.grid {
+                grid.file = new(&grid.file).unwrap_or_else(|| std::mem::take(&mut grid.file));
+            }
+        }
+    }
+}
 /// Steps hold their mix as JSON inside a text
 mod as_text {
     use super::Snapshot;
@@ -139,6 +149,11 @@ impl SavedLevels {
 impl Snapshot {
     pub fn of(name: &str, maybe: &[String], mix: &Mix) -> Self {
         Self { name: name.into(), tempo: mix.tempo, clips: mix.clips.iter().map(SavedClip::of).collect(), maybe: maybe.to_vec() }
+    }
+    /// `new`: where a file is now, if it was moved
+    pub fn move_files(&mut self, new: &impl Fn(&str) -> Option<String>) {
+        let files = self.clips.iter_mut().map(|c| &mut c.file).chain(&mut self.maybe);
+        files.for_each(|f| *f = new(f).unwrap_or_else(|| std::mem::take(f)));
     }
     /// Clips whose file is gone are left out and returned
     pub fn load(&self, find: impl Fn(&str) -> Option<Track>) -> (Mix, Vec<SavedClip>) {

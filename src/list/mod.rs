@@ -1,38 +1,50 @@
 //! What could go into the mix: the filters on the left, the tracks on the right.
 mod filters;
 mod rows;
+mod tree;
 
 use crate::planner::{Menu, Planner, Special};
-use crate::ui::controls::{button, field, key_cap, tip};
+use crate::ui::controls::{button, field, key_cap, raised, tip};
 use crate::ui::icons::{icon, Icon};
 use crate::ui::look;
 use crate::ui::text_input::TextInput;
 use gpui::prelude::*;
-use gpui::{div, px, rgb, uniform_list, AnyElement, Context, Div, Entity, ScrollStrategy, UniformListScrollHandle, Window};
+use gpui::{div, px, rgb, uniform_list, AnyElement, Context, Div, Entity, ExternalPaths, FontWeight, ScrollStrategy, UniformListScrollHandle, Window};
 
 /// Drawn anew only when something it shows has changed, not at every step of the playhead
 pub struct ListView {
     planner: Entity<Planner>,
     search: Entity<TextInput>,
     scroll: UniformListScrollHandle,
+    folders: UniformListScrollHandle,
 }
 
 impl ListView {
     pub fn new(planner: Entity<Planner>, search: Entity<TextInput>, cx: &mut Context<Self>) -> Self {
         cx.observe(&planner, |_, _, cx| cx.notify()).detach();
         cx.observe(&search, |_, _, cx| cx.notify()).detach();
-        Self { planner, search, scroll: UniformListScrollHandle::new() }
+        Self { planner, search, scroll: UniformListScrollHandle::new(), folders: UniformListScrollHandle::new() }
     }
 }
 
 impl Render for ListView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let (search, scroll) = (self.search.clone(), &self.scroll);
-        let (side, top, headings, count, note, listening) = self.planner.update(cx, |p, cx| {
+        let folders = self.folders.clone();
+        let (side, tree, top, headings, count, note, listening, first) = self.planner.update(cx, |p, cx| {
             if std::mem::take(&mut p.list.reveal) {
                 scroll.scroll_to_item(p.list.current, ScrollStrategy::Nearest);
             }
-            (p.filter_panel(cx), p.list_top(search, cx), p.headings(cx), p.list.found.len(), p.empty_note(), p.sound.listened_share().is_some())
+            (
+                p.filter_panel(cx).into_any_element(),
+                p.folder_tree(&folders, cx),
+                p.list_top(search, cx),
+                p.headings(cx),
+                p.list.found.len(),
+                p.empty_note(),
+                p.sound.listened_share().is_some(),
+                p.first_folder(cx),
+            )
         });
         if listening {
             window.request_animation_frame();
@@ -40,13 +52,30 @@ impl Render for ListView {
         let planner = self.planner.clone();
         let rows = uniform_list("rows", count, move |range, _, cx| planner.update(cx, |p, cx| p.track_rows(range, cx))).track_scroll(&self.scroll).size_full();
         let list = div().flex_1().min_w_0().flex().flex_col().child(top).child(headings).child(div().flex_1().min_h_0().map(|d| {
-            if let Some(note) = note {
+            if let Some(first) = first {
+                d.child(first)
+            } else if let Some(note) = note {
                 d.p(px(14.0)).text_color(rgb(look::DIM)).child(note)
             } else {
                 d.child(rows)
             }
         }));
-        div().size_full().flex().bg(rgb(look::PANEL)).text_size(px(13.0)).text_color(rgb(look::TEXT)).child(side).child(list)
+        let dropped = cx.listener(|me: &mut Self, paths: &ExternalPaths, _, cx| me.planner.update(cx, |p, cx| p.add_folders(paths.paths().to_vec(), cx)));
+        let line = div().absolute().inset_0().border_2().border_color(rgb(look::LIT)).invisible().group_drag_over::<ExternalPaths>("music", |s| s.visible());
+        div()
+            .id("music")
+            .group("music")
+            .relative()
+            .size_full()
+            .flex()
+            .bg(rgb(look::WELL))
+            .text_size(px(13.0))
+            .text_color(rgb(look::TEXT))
+            .on_drop(dropped)
+            .child(side)
+            .child(tree)
+            .child(list)
+            .child(line)
     }
 }
 
@@ -78,7 +107,8 @@ impl Planner {
             .gap(px(8.0))
             .px(px(10.0))
             .border_b_1()
-            .border_color(rgb(look::BACKGROUND))
+            .border_color(rgb(look::EDGE))
+            .map(raised)
             .child(field().w(px(180.0)).child(search))
             .child(special("maybe", Special::Maybe, maybe, "Only the tracks marked for this mix").flex_row_reverse().child(icon(
                 Icon::Flag,
@@ -122,13 +152,34 @@ impl Planner {
         let line = div().flex().flex_none().items_center().gap(px(3.0)).children(help);
         div().flex_1().min_w_0().overflow_hidden().flex().text_size(px(12.0)).text_color(rgb(look::DIM)).whitespace_nowrap().child(line)
     }
+    /// What a new user sees instead of tracks
+    fn first_folder(&self, cx: &mut Context<Self>) -> Option<Div> {
+        if self.is_reading() || !self.list.tree.folders.is_empty() {
+            return None;
+        }
+        let choose = button("first folder", "Choose folder…", true).on_click(cx.listener(|me, _, _, cx| me.ask_for_folder(cx)));
+        let words = div()
+            .flex()
+            .flex_col()
+            .items_center()
+            .gap(px(10.0))
+            .px(px(80.0))
+            .py(px(40.0))
+            .border_2()
+            .border_dashed()
+            .border_color(rgb(0x4a4a4a))
+            .child(div().text_size(px(18.0)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(0xffffff)).child("Drop your music folder here"))
+            .child(div().mb(px(8.0)).text_color(rgb(look::DIM)).child("Your files are only read, never changed"))
+            .child(choose);
+        Some(div().size_full().flex().items_center().justify_center().child(words))
+    }
     fn empty_note(&self) -> Option<&'static str> {
         if !self.list.found.is_empty() {
             return None;
         }
         Some(match self.list.filters.only {
             Some(Special::Maybe) => "Nothing is marked for this mix yet: press ⚑ on a track, or N.",
-            _ if self.tracks.is_empty() => "The library is empty.",
+            _ if self.tracks.is_empty() => "There is no music in these folders.",
             _ => "No tracks. Widen the BPM range, change the key or press ALL.",
         })
     }

@@ -1,12 +1,32 @@
-use super::look::{self, faint};
+use super::look::{self, faint, lighter};
 use gpui::prelude::*;
-use gpui::{div, px, rgb, AnyElement, AnyView, App, Div, FontWeight, SharedString, Stateful, Window};
+use gpui::{
+    div, linear_color_stop, linear_gradient, point, px, rgb, AnyElement, AnyView, App, Background, BoxShadow, Div, FontWeight, SharedString, Stateful, Window,
+};
 
-/// A flat button, filled with colour while it is on; `id` also names it for the tests
-pub fn button(id: &'static str, label: impl Into<SharedString>, on: bool) -> Stateful<Div> {
+/// Lighter above: the light falls from there
+pub fn slope(above: u32, below: u32) -> Background {
+    linear_gradient(180.0, linear_color_stop(rgb(above), 0.0), linear_color_stop(rgb(below), 1.0))
+}
+/// The ground of a panel that stands out of the window
+pub fn raised<E: Styled>(element: E) -> E {
+    element.bg(slope(0x383838, 0x2c2c2c))
+}
+/// Light on the upper edge of something raised
+pub fn lip() -> Div {
+    div().absolute().top_0().left_0().right_0().h(px(1.0)).bg(faint(0xffffff, 0.09))
+}
+/// Light on the lower edge of something set into a panel
+fn sunk() -> Vec<BoxShadow> {
+    vec![BoxShadow { color: faint(0xffffff, 0.1).into(), offset: point(px(0.0), px(1.0)), blur_radius: px(0.0), spread_radius: px(0.0), inset: false }]
+}
+
+/// A key set into the panel, alight while it is on; `id` also names it for the tests
+pub fn button(id: impl Into<SharedString>, label: impl Into<SharedString>, on: bool) -> Stateful<Div> {
+    let (id, label) = (id.into(), label.into());
     div()
-        .id(id)
-        .debug_selector(|| id.into())
+        .id(id.clone())
+        .debug_selector(|| id.to_string())
         .h(px(26.0))
         .px(px(10.0))
         .flex()
@@ -14,23 +34,24 @@ pub fn button(id: &'static str, label: impl Into<SharedString>, on: bool) -> Sta
         .items_center()
         .justify_center()
         .gap(px(5.0))
+        .rounded(px(2.0))
+        .border_1()
+        .border_color(rgb(0x121212))
+        .shadow(sunk())
         .text_size(px(11.5))
         .font_weight(FontWeight::MEDIUM)
         .whitespace_nowrap()
         .cursor_pointer()
-        .map(|b| if on { filled(b, look::LIT) } else { b.bg(rgb(look::RAISED)).text_color(rgb(look::QUIET)).hover(|s| s.bg(rgb(0x383838))) })
-        .map(|b| {
-            let label = label.into();
-            if label.is_empty() {
-                b
-            } else {
-                b.child(label)
-            }
-        })
+        .hover(|s| s.opacity(0.82))
+        .active(|s| s.opacity(0.6))
+        .map(|b| if on { filled(b, look::LIT) } else { b.bg(slope(0x2a2a2a, 0x1d1d1d)).text_color(rgb(look::QUIET)) })
+        .when(!label.is_empty(), |b| b.child(label))
 }
-/// A button that is on, in a colour of its own
+/// A button that is on, in a colour of its own: it shines on what is around it
 pub fn filled(button: Stateful<Div>, color: u32) -> Stateful<Div> {
-    button.bg(rgb(color)).text_color(rgb(look::ON_LIT))
+    let glow = BoxShadow { color: faint(color, 0.4).into(), offset: point(px(0.0), px(0.0)), blur_radius: px(7.0), spread_radius: px(0.0), inset: false };
+    let bright = slope(lighter(color, 0.3), lighter(color, -0.18));
+    button.bg(bright).border_color(rgb(lighter(color, -0.35))).shadow(vec![glow]).text_color(rgb(look::ON_LIT))
 }
 
 /// Buttons side by side as one
@@ -79,7 +100,17 @@ pub fn tip(text: impl Into<SharedString>) -> impl Fn(&mut Window, &mut App) -> A
 
 /// The ground of a field to type in or to choose from
 pub fn field() -> Div {
-    div().h(px(26.0)).px(px(8.0)).flex().items_center().border_1().border_color(rgb(look::LINE)).bg(rgb(0x0f0f0f)).text_size(px(13.0))
+    div()
+        .h(px(26.0))
+        .px(px(8.0))
+        .flex()
+        .items_center()
+        .rounded(px(2.0))
+        .border_1()
+        .border_color(rgb(0x050505))
+        .bg(slope(0x090909, 0x131313))
+        .shadow(sunk())
+        .text_size(px(13.0))
 }
 /// Dims what cannot be used now
 pub fn dimmed(element: Stateful<Div>, off: bool) -> Stateful<Div> {

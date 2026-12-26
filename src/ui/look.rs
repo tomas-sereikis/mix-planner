@@ -4,10 +4,6 @@ use crate::planner::Shown;
 use gpui::{rgb, rgba, FontWeight, Rgba};
 
 pub const BACKGROUND: u32 = 0x0b0b0b;
-pub const BAR: u32 = 0x0c0c0c;
-pub const PANEL: u32 = 0x1b1b1b;
-pub const RAISED: u32 = 0x2a2a2a;
-pub const LINE: u32 = 0x323232;
 pub const TEXT: u32 = 0xd6d6d6;
 pub const DIM: u32 = 0x7d7d7d;
 pub const DECK_A: u32 = 0x3d9bff;
@@ -17,6 +13,12 @@ pub const ENERGY: u32 = 0xe2c044;
 pub const MOOD: u32 = 0xc58bff;
 pub const CALM: u32 = 0x6fb4ff;
 pub const BAD: u32 = 0xff5a4f;
+/// The ground of lists, deeper than the panels around them
+pub const WELL: u32 = 0x161616;
+/// Between two panels
+pub const EDGE: u32 = 0x080808;
+/// The row that is chosen
+pub const CHOSEN: u32 = 0x1a4a63;
 /// Whatever is switched on or chosen
 pub const LIT: u32 = 0x35c8f5;
 /// Letters on it
@@ -51,6 +53,30 @@ pub fn band(shown: Shown) -> (&'static str, u32) {
         Shown::Band(Band::High) => ("HIGH", 0xffffff),
         Shown::Tempo => ("BPM", 0x7ee0a1),
     }
+}
+/// `by` 0..1 towards white; below 0 towards black
+pub fn lighter(color: u32, by: f32) -> u32 {
+    let part = |shift: u32| {
+        let c = (color >> shift & 0xff) as f32;
+        let to = if by > 0.0 { 255.0 } else { 0.0 };
+        ((c + (to - c) * by.abs()).round() as u32) << shift
+    };
+    part(16) | part(8) | part(0)
+}
+/// A colour for each of these words: mostly the same one whatever the others are, and different ones while there are enough
+pub fn tag_tones(tags: &[String]) -> Vec<u32> {
+    const TONES: [u32; 7] = [0xff9a1f, 0x46c46e, 0xc58bff, 0xe2c044, 0xff6f91, 0x4fd1c5, 0x8fb0ff];
+    let mut taken = [false; TONES.len()];
+    let mut tone = |tag: &String| {
+        let first = tag.to_lowercase().bytes().fold(5381usize, |h, b| (h ^ usize::from(b)).wrapping_mul(16_777_619)) >> 7;
+        if taken.iter().all(|t| *t) {
+            taken = [false; TONES.len()];
+        }
+        let i = (first..first + TONES.len()).map(|i| i % TONES.len()).find(|&i| !taken[i]).unwrap_or(0);
+        taken[i] = true;
+        TONES[i]
+    };
+    tags.iter().map(&mut tone).collect()
 }
 /// `alpha` 0..1
 pub fn faint(color: u32, alpha: f32) -> Rgba {

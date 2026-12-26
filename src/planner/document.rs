@@ -117,7 +117,9 @@ impl Planner {
             self.keep_grid(track, cx);
         }
         let old = std::mem::take(&mut self.mix);
-        self.restore();
+        let missing = self.restore();
+        let new = missing.into_iter().filter(|c| !self.papers.missing.contains(c)).collect::<Vec<_>>();
+        self.papers.missing.extend(new);
         self.mix.take_ids(&old);
         self.hold = None;
         self.save_soon(cx);

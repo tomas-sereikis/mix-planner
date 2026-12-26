@@ -2,7 +2,7 @@ use crate::model::relate;
 use crate::model::search::KeyChoice;
 use crate::model::KeyRelation;
 use crate::planner::{Menu, OfferAfter, Planner};
-use crate::ui::controls::{button, field, filled, heading, key_cap, tip};
+use crate::ui::controls::{button, field, filled, heading, key_cap, raised, slope, tip};
 use crate::ui::icons::{icon, Icon};
 use crate::ui::look::{self, faint, key_tone};
 use crate::ui::menus::{menu, under, Item, Look};
@@ -45,11 +45,6 @@ impl Planner {
         let years = years();
         let year = years.iter().find(|y| y.0 == filters.year).map_or(filters.year.to_string(), |y| y.1.clone());
         let added = ADDED.iter().find(|a| a.0 == filters.added).map_or("", |a| a.1);
-        let folders = match &filters.folders[..] {
-            [] => "All".to_string(),
-            [one] => one.clone(),
-            [first, rest @ ..] => format!("{first} +{}", rest.len()),
-        };
         let choices = |items: Vec<Item>, stays: bool, cx: &mut Context<Self>| menu(items, Look { width: WIDTH - 25.0, stays, at: None }, cx);
         let after_menu = |cx: &mut Context<Self>| {
             let item = |(after, label): (OfferAfter, &'static str)| {
@@ -67,31 +62,20 @@ impl Planner {
         let added_menu = |cx: &mut Context<Self>| {
             choices(ADDED.map(|(days, label)| Item::new(label, move |me: &mut Self, cx| me.set_added(days, cx)).on(days == filters.added)).into(), false, cx)
         };
-        let folder_menu = |cx: &mut Context<Self>| {
-            let mark = |on: bool| if on { "✓" } else { "" };
-            let none = filters.folders.is_empty();
-            let folder = |name: &String| {
-                let (on, name) = (filters.folders.contains(name), name.clone());
-                Item::new(name.clone(), move |me: &mut Self, cx| me.toggle_folder(Some(&name), cx)).on(on).note(mark(on))
-            };
-            let all = Item::new("All", |me: &mut Self, cx| me.toggle_folder(None, cx)).on(none).note(mark(none));
-            // It stays open for the next one
-            choices([all].into_iter().chain(self.list.folders.iter().map(folder)).collect(), true, cx)
-        };
         let open = |menu: Menu| self.menu.as_ref() == Some(&menu);
         let after =
             Self::dropdown("after", after.into(), self.list.offer_after != OfferAfter::Playhead, Menu::After, open(Menu::After).then(|| after_menu(cx)), cx);
         let year = Self::dropdown("year", year.into(), filters.year != 0, Menu::Year, open(Menu::Year).then(|| year_menu(cx)), cx);
         let added = Self::dropdown("added", added.into(), filters.added != 0, Menu::Added, open(Menu::Added).then(|| added_menu(cx)), cx);
-        let folders = Self::dropdown("folders", folders.into(), !filters.folders.is_empty(), Menu::Folders, open(Menu::Folders).then(|| folder_menu(cx)), cx);
-        div()
+        let tags = self.tag_filter(cx);
+        raised(div())
             .id("filters")
             .w(px(WIDTH))
             .flex_none()
             .h_full()
             .overflow_y_scroll()
             .border_r_1()
-            .border_color(rgb(0))
+            .border_color(rgb(look::EDGE))
             .px(px(12.0))
             .py(px(10.0))
             .flex()
@@ -100,9 +84,9 @@ impl Planner {
             .child(part(heading("GOES AFTER"), after))
             .child(part(self.key_heading(cx), div().flex().flex_col().gap(px(6.0)).child(self.key_grid(cx)).child(self.key_choices(cx)).into_any_element()))
             .child(part(self.tempo_heading(), self.tolerances(cx)))
+            .children(tags.map(|t| part(heading("TAGS"), t.into_any_element())))
             .child(part(heading("YEAR"), year))
             .child(part(heading("ADDED"), added))
-            .child(part(heading("FOLDER"), folders))
     }
 
     fn dropdown(id: &'static str, shown: SharedString, set: bool, opens: Menu, open: Option<AnyElement>, cx: &mut Context<Self>) -> AnyElement {
@@ -112,7 +96,7 @@ impl Planner {
             .w_full()
             .justify_between()
             .cursor_pointer()
-            .hover(|s| s.border_color(rgb(0x555555)))
+            .hover(|s| s.border_color(rgb(0x4a4a4a)))
             .when(set, |b| b.text_color(rgb(look::LIT)))
             .on_click(cx.listener(move |me, _, _, cx| me.toggle_menu(opens.clone(), cx)))
             .child(div().min_w_0().truncate().child(shown))
@@ -145,12 +129,15 @@ impl Planner {
                 .flex()
                 .items_center()
                 .justify_center()
+                .rounded(px(2.0))
+                .border_1()
+                .border_color(rgb(0x121212))
                 .text_size(px(12.0))
                 .font_weight(FontWeight::SEMIBOLD)
                 .cursor_pointer()
                 .map(|c| match (lit, relation) {
-                    (false, _) => c.bg(rgb(0x232323)).text_color(rgb(0x707070)),
-                    (true, KeyRelation::Same) => c.bg(rgb(look::LIT)).text_color(rgb(0x101010)),
+                    (false, _) => c.bg(slope(0x262626, 0x1c1c1c)).text_color(rgb(0x7a7a7a)),
+                    (true, KeyRelation::Same) => filled(c, look::LIT),
                     (true, _) => c.bg(faint(tone, 0.2)).text_color(rgb(tone)),
                 })
                 .hover(|s| s.opacity(0.8))

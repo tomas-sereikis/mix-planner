@@ -1,12 +1,15 @@
 # Mix Planner
 
-A macOS app for putting a DJ mix together before the set: it reads the Traktor collection, offers what fits next by key and
+A macOS app for putting a DJ mix together before the set: it reads your music folders, offers what fits next by key and
 tempo, and lays tracks on a timeline in sync, with the 32-beat phrases marked and the bass swapped where you want it.
 
-It only reads the music and Traktor's collection; it never writes to them.
+It only reads the music and Traktor's collection; it never writes to them. Traktor is not needed: BPM and key come from the files' tags, or are worked out from the sound.
 
 ## Use
 
+- **Folders:** `ADD`, or drop a folder from Finder: any number of them, shown as a tree with everything inside. Press one to see only its tracks, with `⌘` several; the first number is how many fit the filters now. New and deleted files show up by themselves. The tracks of a disk that is not connected stay in the list, dim. Right mouse button: show in Finder, locate a folder that was moved (mixes, ratings and tags follow), remove.
+- **Tags:** right mouse button on a folder, `Tag…`: a tag such as Energy holds for every track inside, also for those that come later. `TAGS` among the filters shows the tracks of all folders with it.
+- **Traktor:** beat grids, ratings and plays are taken from its newest collection; the line under the folders chooses another one or none.
 - **Find:** the list shows what goes after the track at the playhead (or after the last one, `GOES AFTER`): by key, and around the master tempo of that place. `P` or a click on the cover listens to a track without adding it, a click on its waveform plays from there, the arrow keys flip through. A key you choose yourself, there or by pressing it in the list, stays until `GOES AFTER` is set back. `EXACT` shows only the chosen key, `MATCHING` also those that go with it; `SMOOTH`, `ENERGY ↑`, `ENERGY ↓` and `MOOD` one kind of change each.
 - **Maybe:** `⚑` or `N` marks a track as a candidate for this mix; `⚑ MAYBE` shows only those. Each mix has its own.
 - **Right mouse button** on a track: everything that can be done with it.
@@ -39,14 +42,14 @@ cargo run                             # MIXPLANNER_DATA=/some/folder leaves your
 | `src/model/`            | the mix itself: positions, snapping to the 32s, EQ, search, file formats                  |
 | `src/planner/`          | the open mix, the list and everything that can be done to them; saving and undo           |
 | `src/timeline/`         | the timeline: painting, what is under the pointer, dragging                               |
-| `src/list/`             | the filters and the track list                                                            |
+| `src/list/`             | the filters, the folder tree and the track list                                                        |
 | `src/bar.rs`            | the bar at the top                                                                        |
 | `src/screen.rs`         | the window: puts the parts together, keys                                                 |
 | `src/ui/`               | buttons, menus, text fields, colours                                                      |
 | `src/play/`             | everything that is heard: loading, key lock, EQ, mixing, limiter, sound card              |
-| `src/music/`            | Traktor's collection, sound files, tempo, key, 32-beat phrases, what sounds alike         |
-| `src/backend/`          | what is worked out once and kept: grids, waveforms, marks                                 |
+| `src/music/`            | the files, Traktor's collection, tempo, key, 32-beat phrases, what sounds alike         |
+| `src/backend/`          | settings, the library, and what is worked out once and kept                                |
 
 `cargo run --release --example downbeat` measures the analysis against Traktor's own grids, `keylock` the key lock, `check_unknown` the tempo and key found from the sound alone. No source file may pass 600 lines.
 
-Mixes are in `~/Library/Application Support/com.tomassereikis.mixplanner`. Another music folder: `{"music": "/path"}` in `settings.json` there.
+Mixes are in `~/Library/Application Support/com.tomassereikis.mixplanner`. Music folders, their tags and the choice of Traktor are in `settings.json` there.

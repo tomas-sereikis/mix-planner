@@ -230,7 +230,8 @@ fn kicks_in_a_curve() {
 fn long() {
     let mut desk = Desk::new("long");
     let files: Vec<String> = desk.with(|p, _| {
-        let fits = |t: &&mix_planner::music::library::Track| t.bpm.is_some_and(|b| b > 135.0 && b < 150.0) && !t.key.is_empty() && t.folder != "OldLibrary";
+        let fits =
+            |t: &&mix_planner::music::library::Track| t.bpm.is_some_and(|b| b > 135.0 && b < 150.0) && !t.key.is_empty() && !t.file.contains("/OldLibrary/");
         p.tracks.iter().filter(fits).take(20).map(|t| t.file.clone()).collect()
     });
     for (i, file) in files.iter().enumerate() {

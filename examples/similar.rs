@@ -1,6 +1,6 @@
 //! Does "similar sound" mean anything? Checks it on the real library (read-only).
 //! cargo run --release --example similar -- /tmp/sounds.json
-use mix_planner::music::{audio, beatgrid, library, sound};
+use mix_planner::music::{audio, beatgrid, library, sound, traktor};
 use rayon::prelude::*;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -8,10 +8,15 @@ use std::path::{Path, PathBuf};
 /// Places of the same recording and of another version, share of the artist and its chance, share of the folder and its chance
 type Result = (Option<usize>, Option<usize>, Option<(f64, f64)>, f64, f64);
 
+/// The first folder inside the library
+fn style(t: &library::Track) -> &str {
+    t.file.split("/MusicLibrary/").nth(1).and_then(|rest| rest.split('/').next()).unwrap_or_default()
+}
+
 fn main() {
     let cache = std::env::args().nth(1).expect("where to keep what was measured");
     let home = PathBuf::from(std::env::var_os("HOME").unwrap());
-    let all = library::scan(&home.join("Music/MusicLibrary"), library::find_collection(&home).as_deref()).unwrap();
+    let all = library::read(&home.join("Music/MusicLibrary"), &traktor::find(&home).map(|c| traktor::read(&c).unwrap()).unwrap_or_default()).unwrap();
     let known: HashMap<String, sound::Sound> = std::fs::read(&cache).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_else(|| {
         let began = std::time::Instant::now();
         let pool = rayon::ThreadPoolBuilder::new().num_threads(8).build().unwrap();
@@ -51,8 +56,8 @@ fn main() {
                     same,
                     version,
                     has.then(|| (top(&|x| artist(&x.artist) == a, 10), chance)),
-                    top(&|x| x.folder == t.folder, 10),
-                    o.iter().filter(|x| x.1.folder == t.folder).count() as f64 / o.len() as f64,
+                    top(&|x| style(x) == style(t), 10),
+                    o.iter().filter(|x| style(x.1) == style(t)).count() as f64 / o.len() as f64,
                 )
             })
             .collect();
@@ -97,6 +102,6 @@ fn main() {
         let mut o: Vec<_> = tracks.iter().filter(|o| o.0.file != t.file).map(|o| (near(s, o.1, [1.0; 4]) / 4.0, o.0)).collect();
         o.sort_by(|a, b| a.0.total_cmp(&b.0));
         println!("like {} - {}:", t.artist, t.title);
-        o[..8].iter().for_each(|(d, x)| println!("   {d:.2} {} - {} [{}] {:.0}", x.artist, x.title, x.folder, x.bpm.unwrap()));
+        o[..8].iter().for_each(|(d, x)| println!("   {d:.2} {} - {} [{}] {:.0}", x.artist, x.title, style(x), x.bpm.unwrap()));
     }
 }

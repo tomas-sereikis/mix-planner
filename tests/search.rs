@@ -10,7 +10,6 @@ fn track(title: &str, change: impl FnOnce(&mut Track)) -> Track {
         artist: "Tiësto".into(),
         bpm: Some(150.0),
         key: "8m".into(),
-        folder: "Trance".into(),
         added: 1000,
         year: Some(2024),
         ..Track::default()
@@ -23,7 +22,7 @@ fn library() -> Vec<Track> {
         track("Same", |t| t.stars = 2),
         track("Near tempo", |t| t.bpm = Some(148.0)),
         track("Neighbour", |t| (t.key, t.year, t.stars) = ("9m".into(), Some(2005), 5)),
-        track("Other mode", |t| (t.bpm, t.key, t.folder) = (Some(151.0), "8d".into(), "House".into())),
+        track("Other mode", |t| (t.bpm, t.key) = (Some(151.0), "8d".into())),
         track("Boost", |t| (t.key, t.added) = ("10m".into(), 9000)),
         track("Clash", |t| t.key = "3m".into()),
         track("Too slow", |t| t.bpm = Some(128.0)),
@@ -41,7 +40,6 @@ fn usual<'a>() -> Criteria<'a> {
         text: "",
         year: 0,
         since: 0,
-        folders: &[],
         only: None,
         alike: None,
         used: HashSet::new(),
@@ -93,15 +91,12 @@ fn year_date_folder_and_used_tracks() {
     assert_eq!(names(&Criteria { year: -2010, ..usual() }), ["Neighbour"]);
     assert!(!names(&Criteria { year: 2020, ..usual() }).contains(&"Neighbour".into()));
     assert_eq!(names(&Criteria { since: 5000, ..usual() }), ["Boost"]);
-    assert_eq!(names(&Criteria { folders: &["House".into()], ..usual() }), ["Other mode"]);
-    assert_eq!(names(&Criteria { folders: &["House".into(), "Trance".into()], ..usual() }).len(), 5);
     assert!(!names(&Criteria { used: HashSet::from(["/music/Same.flac"]), ..usual() }).contains(&"Same".into()));
 }
 #[test]
 fn marked_tracks_show_whatever_the_filters() {
     let marked = |t: &Track| ["Clash", "Too slow", "Same"].contains(&t.title.as_str());
-    let house = ["House".to_string()];
-    assert_eq!(names(&Criteria { only: Some(&marked), folders: &house, ..usual() }), ["Same", "Too slow", "Clash"]);
+    assert_eq!(names(&Criteria { only: Some(&marked), ..usual() }), ["Same", "Too slow", "Clash"]);
     assert_eq!(names(&Criteria { only: Some(&marked), used: HashSet::from(["/music/Same.flac"]), ..usual() }), ["Too slow", "Clash"]);
     assert_eq!(names(&Criteria { only: Some(&marked), text: "slow", ..usual() }), ["Too slow"]);
 }

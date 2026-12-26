@@ -10,6 +10,11 @@ pub enum Icon {
     Stop,
     Reload,
     Flag,
+    Folder,
+    Tracks,
+    Add,
+    Fold,
+    Right,
     /// Opens a menu
     Down,
 }
@@ -21,6 +26,11 @@ pub fn icon(icon: Icon, size: f32, color: Rgba) -> Svg {
         Icon::Stop => include_bytes!("../../assets/icons/stop.svg"),
         Icon::Reload => include_bytes!("../../assets/icons/reload.svg"),
         Icon::Flag => include_bytes!("../../assets/icons/flag.svg"),
+        Icon::Folder => include_bytes!("../../assets/icons/folder.svg"),
+        Icon::Tracks => include_bytes!("../../assets/icons/tracks.svg"),
+        Icon::Add => include_bytes!("../../assets/icons/add.svg"),
+        Icon::Fold => include_bytes!("../../assets/icons/fold.svg"),
+        Icon::Right => include_bytes!("../../assets/icons/right.svg"),
         Icon::Down => include_bytes!("../../assets/icons/down.svg"),
     };
     svg().data(picture).size(px(size)).flex_none().text_color(color)

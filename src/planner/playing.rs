@@ -1,3 +1,4 @@
+use super::tracks::AWAY;
 use super::Planner;
 use crate::music::speed::SpeedCurve;
 use crate::play::{Part, Player, Request, Start, Status};
@@ -100,6 +101,9 @@ impl Planner {
     }
     /// Quick listening takes over from the mix. `share`: 0..1 of the track
     pub fn listen(&mut self, file: &str, share: Option<f64>, cx: &mut Context<Self>) {
+        if self.track(file).is_some_and(|t| t.away) {
+            return self.say(AWAY, cx);
+        }
         let file = file.to_string();
         self.sound.state = Sound::Listening { file: file.clone(), loading: true };
         let parts = vec![Part { file: file.clone(), speed: SpeedCurve::constant(1.0), at: 0.0, from: 0.0, to: None, fades: Vec::new() }];

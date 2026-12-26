@@ -1,5 +1,7 @@
 //! The list of what could go into the mix: what it is narrowed to, and what sounds alike.
 use super::Planner;
+use crate::backend::Collection;
+use crate::model::folders::{Root, Tags, Tree};
 use crate::model::search::{search, Criteria, KeyChoice, Match, SortBy};
 use crate::model::Clip;
 use crate::music::library::Track;
@@ -50,11 +52,14 @@ pub struct Filters {
     pub year: i32,
     /// In the last so many days; 0: any time
     pub added: i64,
+    /// Paths; empty: all
     pub folders: Vec<String>,
+    /// Tracks in folders with any of these; empty: all
+    pub tags: Vec<String>,
 }
 impl Default for Filters {
     fn default() -> Self {
-        Self { all: true, key: "1m".into(), tolerance: Some(6.0), only: None, text: String::new(), year: 0, added: 0, folders: Vec::new() }
+        Self { all: true, key: "1m".into(), tolerance: Some(6.0), only: None, text: String::new(), year: 0, added: 0, folders: Vec::new(), tags: Vec::new() }
     }
 }
 
@@ -82,7 +87,9 @@ pub struct Listing {
     pub alike: Option<AlikeTo>,
     /// The track whose likes were narrowed to a key by hand
     keyed_for: Option<String>,
-    pub folders: Vec<String>,
+    pub tree: Tree,
+    roots: Vec<Root>,
+    pub traktor: Collection,
     /// How many tracks are marked for this mix and not in it yet, and how many are hidden
     pub maybe: usize,
     pub hidden: usize,
@@ -101,15 +108,35 @@ impl Listing {
             after: None,
             alike: None,
             keyed_for: None,
-            folders: Vec::new(),
+            tree: Tree::default(),
+            roots: Vec::new(),
+            traktor: Collection::default(),
             maybe: 0,
             hidden: 0,
         }
     }
-    pub(super) fn library_changed(&mut self, tracks: &[Track]) {
-        let folders: HashSet<&String> = tracks.iter().map(|t| &t.folder).filter(|f| !f.is_empty()).collect();
-        self.folders = folders.into_iter().cloned().collect();
-        self.folders.sort();
+    pub(super) fn library_changed(&mut self, tracks: &[Track], roots: Vec<Root>, tags: &Tags, traktor: Collection) {
+        (self.roots, self.traktor) = (roots, traktor);
+        self.set_tags(tags, tracks);
+    }
+    pub(super) fn set_tags(&mut self, tags: &Tags, tracks: &[Track]) {
+        self.tree = Tree::new(&self.roots, tags, tracks.iter().map(|t| t.file.as_str()));
+    }
+    /// The tree tells how many there are in each folder, also in those that are not chosen
+    fn narrow_to_folders(&mut self, found: &mut Vec<Match>) {
+        let Filters { folders, tags, only, .. } = &mut self.filters;
+        // One that is gone would hide everything
+        folders.retain(|f| self.tree.get(f).is_some());
+        let known = self.tree.tags();
+        tags.retain(|t| known.contains(t));
+        let everywhere = only.is_some();
+        if !everywhere && !tags.is_empty() {
+            self.tree.keep(found, |f| f.tags.iter().any(|t| tags.contains(t)));
+        }
+        self.tree.show_found(found);
+        if !everywhere && !folders.is_empty() {
+            self.tree.keep(found, |f| folders.contains(&f.path));
+        }
     }
     /// What sounds alike is looked for in every key, until a key is chosen for it
     pub fn any_key_does(&self) -> bool {
@@ -159,13 +186,14 @@ impl Planner {
             text: &filters.text,
             year: filters.year,
             since: if filters.added > 0 { (crate::store::now_ms() / 1000) as i64 - filters.added * DAY } else { 0 },
-            folders: &filters.folders,
             only,
             alike: list.alike.as_ref().map(|a| &a.known),
             used,
             sort: list.sort,
         };
-        self.list.found = search(&self.tracks, &self.texts, &criteria);
+        let mut found = search(&self.tracks, &self.texts, &criteria);
+        self.list.narrow_to_folders(&mut found);
+        self.list.found = found;
         self.list.current = self.list.current.min(self.list.found.len().saturating_sub(1));
         cx.notify();
     }
@@ -259,23 +287,13 @@ impl Planner {
     pub fn set_tolerance(&mut self, tolerance: Option<f64>, cx: &mut Context<Self>) {
         self.set_filter(|f| f.tolerance = tolerance, cx);
     }
-    /// These three hold also while looking at everything
+    /// These two hold also while looking at everything
     pub fn set_year(&mut self, year: i32, cx: &mut Context<Self>) {
         self.list.filters.year = year;
         self.search_anew(cx);
     }
     pub fn set_added(&mut self, days: i64, cx: &mut Context<Self>) {
         self.list.filters.added = days;
-        self.search_anew(cx);
-    }
-    /// None: all of them
-    pub fn toggle_folder(&mut self, folder: Option<&str>, cx: &mut Context<Self>) {
-        let chosen = &mut self.list.filters.folders;
-        match folder {
-            None => chosen.clear(),
-            Some(f) if chosen.iter().any(|c| c == f) => chosen.retain(|c| c != f),
-            Some(f) => chosen.push(f.into()),
-        }
         self.search_anew(cx);
     }
     pub fn toggle_special(&mut self, special: Special, cx: &mut Context<Self>) {

@@ -46,7 +46,6 @@ pub enum SortBy {
     Plays,
     Year,
     Added,
-    Folder,
 }
 
 pub struct Criteria<'a> {
@@ -64,9 +63,7 @@ pub struct Criteria<'a> {
     pub year: i32,
     /// Unix seconds
     pub since: i64,
-    /// Empty: any
-    pub folders: &'a [String],
-    /// Shows just these, whatever the key, tempo, year and folder
+    /// Shows just these, whatever the key, tempo and year
     pub only: Option<&'a dyn Fn(&Track) -> bool>,
     /// Only tracks it knows, the nearest first
     pub alike: Option<&'a HashMap<String, Alike>>,
@@ -123,7 +120,7 @@ impl Criteria<'_> {
             (from, Some(year)) if from > 0 => year >= from,
             (to, Some(year)) => year <= -to,
         };
-        !track.hidden && year && track.added >= self.since && (self.folders.is_empty() || self.folders.contains(&track.folder))
+        !track.hidden && year && track.added >= self.since
     }
     fn fits(&self, relation: KeyRelation, distance: f64) -> bool {
         (self.key.is_none() || self.any_key || self.key_choice.offers(relation)) && self.tolerance.is_none_or(|most| distance <= most)
@@ -142,7 +139,6 @@ impl Criteria<'_> {
             },
             SortBy::Title => found.sort_by_cached_key(text(|t| &t.title)),
             SortBy::Artist => found.sort_by_cached_key(text(|t| &t.artist)),
-            SortBy::Folder => found.sort_by_cached_key(text(|t| &t.folder)),
             SortBy::Key => found.sort_by_key(|m| key_order(&of(m).key)),
             SortBy::Bpm => found.sort_by(|a, b| falling(of(a).bpm.unwrap_or(0.0), of(b).bpm.unwrap_or(0.0))),
             SortBy::Stars => found.sort_by_key(|m| Reverse(of(m).stars)),

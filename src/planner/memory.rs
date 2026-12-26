@@ -1,6 +1,6 @@
 //! What the window remembers from one time to the next. No part of a mix: undo leaves it alone.
 use super::listing::{Filters, OfferAfter};
-use super::{Planner, Shown};
+use super::{Planner, Shown, TreeView};
 use crate::backend::Backend;
 use crate::model::search::{KeyChoice, SortBy};
 use crate::store;
@@ -21,6 +21,7 @@ pub struct Memory {
     pub offer_after: OfferAfter,
     /// Left, top, width and height of the window
     pub window: Option<[f32; 4]>,
+    pub tree: TreeView,
     pub views: HashMap<String, Kept>,
 }
 impl Default for Memory {
@@ -32,6 +33,7 @@ impl Default for Memory {
             key_choice: KeyChoice::default(),
             offer_after: OfferAfter::default(),
             window: None,
+            tree: TreeView::default(),
             views: HashMap::new(),
         }
     }

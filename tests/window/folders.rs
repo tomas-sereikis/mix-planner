@@ -1,0 +1,213 @@
+//! The folder tree, on the user's own library and on small made-up ones.
+use crate::desk::Desk;
+use gpui::{ExternalPaths, FileDropEvent};
+use mix_planner::backend::Collection;
+use mix_planner::music::audio::Pcm;
+use std::collections::HashSet;
+use std::path::{Path, PathBuf};
+
+pub const ALL: &[(&str, fn())] = &[("tree", tree), ("tree-tags", tags), ("first-run", first_run), ("disk", disk), ("moved", moved)];
+
+/// The folders under the library that the rows are from
+fn styles(desk: &mut Desk) -> HashSet<String> {
+    desk.rows(|t| t.file.split("/MusicLibrary/").nth(1).unwrap().split('/').next().unwrap().to_string()).into_iter().collect()
+}
+fn set<const N: usize>(names: [&str; N]) -> HashSet<String> {
+    names.map(String::from).into()
+}
+/// Clicks so many seconds long at 140 BPM
+fn write_track(path: &Path) {
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    let data = (0..44_100 * 25).flat_map(|i| [if i % 18_900 < 2000 { ((i % 18_900) as f32 * 0.01).sin() * 0.8 } else { 0.0 }; 2]).collect();
+    std::fs::write(path, Pcm { rate: 44_100, data }.wav()).unwrap();
+}
+fn made_up(name: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("mix-planner-music-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    dir
+}
+fn titles(desk: &mut Desk) -> Vec<String> {
+    let mut all = desk.rows(|t| t.title.clone());
+    all.sort();
+    all
+}
+
+fn tree() {
+    let mut desk = Desk::new("tree");
+    let all = desk.rows(|_| ()).len();
+    desk.click("folder Techno_Peak");
+    assert_eq!(styles(&mut desk), set(["Techno_Peak"]));
+    let shown = desk.with(|p, _| p.list.tree.folders.iter().find(|f| f.name == "Techno_Peak").map(|f| (f.fits, f.path.clone())).unwrap());
+    assert_eq!(desk.rows(|_| ()).len(), shown.0);
+    desk.with(|p, cx| {
+        let house = p.list.tree.folders.iter().find(|f| f.name == "House").unwrap().path.clone();
+        p.choose_folder(&house, true, cx);
+    });
+    assert_eq!(styles(&mut desk), set(["Techno_Peak", "House"]));
+    desk.click("folder House");
+    assert_eq!(styles(&mut desk), set(["House"]));
+    desk.click("folder House");
+    assert_eq!(desk.rows(|_| ()).len(), all, "once more on the only one: all of them");
+    // Deeper, together with the other filters
+    assert!(desk.find("folder 2026-Q4").is_none());
+    desk.click("turn Trance_138");
+    desk.click("folder 2026-Q4");
+    desk.click("key 4m");
+    assert!(desk.rows(|t| t.file.contains("/Trance_138/2026-Q4/")).into_iter().all(|x| x) && !desk.rows(|_| ()).is_empty());
+    desk.shot("folders");
+    let edge = desk.place("tree edge");
+    desk.drag(edge, (60.0, 0.0));
+    assert_eq!(desk.with(|p, _| p.tree_view().width), 330.0);
+    let left = desk.with(|p, _| (p.tree_view().clone(), p.list.filters.clone()));
+    desk.click("folder all");
+    desk.add("rave angel");
+    desk.with(|p, cx| p.choose_folder(&shown.1, false, cx));
+    desk.click("fold tree");
+    let mut desk = desk.reopen();
+    assert!(desk.find("folder all").is_none(), "folded");
+    desk.click("fold tree");
+    assert_eq!(desk.with(|p, _| p.tree_view().clone()), left.0);
+    assert_eq!(styles(&mut desk), set(["Techno_Peak"]), "the chosen folder is remembered with the mix");
+    desk.click("folder all");
+    desk.right_click("folder House");
+    assert!(desk.find("item Remove from the app").is_none(), "only what was added can be taken out");
+    desk.key("escape");
+    desk.click("traktor");
+    desk.choose("Do without Traktor");
+    desk.until("reading without Traktor", |p| p.list.traktor == Collection::Off);
+    assert!(desk.rows(|t| t.plays).into_iter().all(|n| n == 0));
+}
+
+fn tags() {
+    let mut desk = Desk::new("tree-tags");
+    let tag = |desk: &mut Desk, folder: &str, word: &str| {
+        desk.right_click(&format!("folder {folder}"));
+        desk.choose("Tag…");
+        desk.type_text(word);
+        desk.key("enter");
+        let word = word.to_lowercase();
+        desk.until("tagging", |p| p.list.tree.folders.iter().any(|f| f.name == folder && f.tags.iter().any(|t| t.to_lowercase() == word)));
+        desk.settle();
+    };
+    assert!(desk.find("tag Energy").is_none());
+    tag(&mut desk, "EDM_Energy1", "Energy");
+    desk.key("escape");
+    tag(&mut desk, "Techno_Peak", "energy");
+    desk.key("escape");
+    tag(&mut desk, "Progressive", "Mixing");
+    desk.shot("tag-panel");
+    desk.key("escape");
+    assert_eq!(desk.with(|p, _| p.list.tree.tags()), ["Energy", "Mixing"], "the same word is one tag");
+    desk.click("tag Energy");
+    assert_eq!(styles(&mut desk), set(["EDM_Energy1", "Techno_Peak"]));
+    desk.click("tag Mixing");
+    assert_eq!(styles(&mut desk), set(["EDM_Energy1", "Techno_Peak", "Progressive"]));
+    desk.shot("tags");
+    desk.click("tag Energy");
+    desk.click("folder Techno_Peak");
+    assert!(desk.rows(|_| ()).is_empty(), "a folder and a tag have to fit both");
+    // Taken off: the filter goes with the tag
+    desk.right_click("folder Progressive");
+    desk.choose("Tag…");
+    desk.with(|p, cx| {
+        let path = p.list.tree.folders.iter().find(|f| f.name == "Progressive").unwrap().path.clone();
+        p.tag_folder(&path, "Mixing", false, cx);
+    });
+    desk.until("taking a tag off", |p| p.list.tree.tags().len() == 1);
+    assert_eq!(styles(&mut desk), set(["Techno_Peak"]));
+    let mut desk = desk.reopen();
+    assert_eq!(desk.with(|p, _| p.list.tree.tags()), ["Energy"]);
+}
+
+fn first_run() {
+    let music = made_up("first");
+    write_track(&music.join("Gigs/Artist - One.wav"));
+    let mut desk = Desk::with_folders(made_up("first-data"), &[]);
+    assert!(desk.find("first folder").is_some());
+    desk.shot("first-run");
+    let position = gpui::point(gpui::px(900.0), gpui::px(700.0));
+    desk.send(FileDropEvent::Entered { position, paths: ExternalPaths([music.clone()].into_iter().collect()) });
+    desk.send(FileDropEvent::Submit { position });
+    desk.until("reading the folder", |p| !p.tracks.is_empty());
+    desk.settle();
+    assert_eq!(titles(&mut desk), ["One"]);
+    assert!(desk.find("first folder").is_none() && desk.find("folder Gigs").is_some());
+    // The same again, one inside it, and something that is no folder
+    for (path, why) in [(music.clone(), "already here"), (music.join("Gigs"), "inside a folder"), (music.join("Gigs/Artist - One.wav"), "not a folder")] {
+        desk.with(|p, cx| p.add_folders(vec![path], cx));
+        desk.until(why, |p| p.message.contains(why));
+    }
+    let root = music.file_name().unwrap().to_string_lossy().to_string();
+    desk.right_click(&format!("folder {root}"));
+    desk.choose("Remove from the app");
+    desk.until("removing", |p| p.tracks.is_empty());
+    assert!(music.join("Gigs/Artist - One.wav").exists());
+    let _ = std::fs::remove_dir_all(music);
+}
+
+/// Files that come and go, and a disk that is taken out
+fn disk() {
+    let (music, usb) = (made_up("disk"), made_up("usb"));
+    write_track(&music.join("A - One.wav"));
+    write_track(&usb.join("B - Two.wav"));
+    let mut desk = Desk::with_folders(made_up("disk-data"), &[&music.to_string_lossy(), &usb.to_string_lossy()]);
+    assert_eq!(titles(&mut desk), ["One", "Two"]);
+    write_track(&music.join("New/C - Three.wav"));
+    desk.until("a new file", |p| p.tracks.len() == 3);
+    std::fs::remove_file(music.join("A - One.wav")).unwrap();
+    desk.until("a deleted file", |p| p.tracks.len() == 2);
+    let out = usb.with_extension("out");
+    std::fs::rename(&usb, &out).unwrap();
+    desk.until("the disk is out", |p| p.tracks.iter().any(|t| t.away));
+    desk.settle();
+    assert_eq!(titles(&mut desk), ["Three", "Two"]);
+    let file = usb.join("B - Two.wav").to_string_lossy().to_string();
+    desk.with(|p, cx| p.listen(&file, None, cx));
+    assert!(desk.with(|p, _| p.sound.listened().is_none() && p.message.contains("not connected")));
+    desk.shot("offline");
+    std::fs::rename(&out, &usb).unwrap();
+    desk.until("the disk is back", |p| p.tracks.iter().all(|t| !t.away));
+    let _ = (std::fs::remove_dir_all(music), std::fs::remove_dir_all(usb));
+}
+
+/// A moved folder keeps its ratings, tags and mixes with their steps
+fn moved() {
+    let (old, new) = (made_up("old"), made_up("new"));
+    write_track(&old.join("X/A - One.wav"));
+    write_track(&old.join("X/B - Two.wav"));
+    let mut desk = Desk::with_folders(made_up("moved-data"), &[&old.to_string_lossy()]);
+    desk.until("measuring", |p| p.tracks.iter().all(|t| t.bpm.is_some()));
+    desk.add("one");
+    desk.add("two");
+    let (folder, file) = (old.join("X").to_string_lossy().to_string(), old.join("X/A - One.wav").to_string_lossy().to_string());
+    desk.with(|p, cx| {
+        p.rate(&file, 4, cx);
+        p.tag_folder(&folder, "Energy", true, cx);
+        p.choose_folder(&folder, false, cx);
+    });
+    desk.until("tagging", |p| !p.list.tree.tags().is_empty());
+    desk.skip(1.5);
+    std::fs::rename(&old, &new).unwrap();
+    desk.until("the folder is gone", |p| p.tracks.iter().all(|t| t.away));
+    let from = old.to_string_lossy().to_string();
+    desk.with(|p, cx| p.move_folder(&from, &std::env::temp_dir().join("nowhere"), cx));
+    assert!(desk.with(|p, _| p.message.contains("not a folder")));
+    desk.with(|p, cx| p.move_folder(&from, &new, cx));
+    desk.until("moved", |p| p.tracks.len() == 2 && p.tracks.iter().all(|t| !t.away) && p.mix.clips.len() == 2);
+    let new_file = new.join("X/A - One.wav").to_string_lossy().to_string();
+    let check = |desk: &mut Desk| {
+        assert_eq!(
+            desk.with(|p, _| (p.mix.clips[0].track.file.clone(), p.track(&new_file).unwrap().stars, p.list.tree.tags())),
+            (new_file.clone(), 4, vec!["Energy".to_string()])
+        );
+    };
+    check(&mut desk);
+    assert_eq!(desk.with(|p, _| p.list.filters.folders.clone()), [new.join("X").to_string_lossy().to_string()]);
+    desk.key("cmd-z");
+    assert_eq!(desk.mix().clips.len(), 1);
+    desk.key("cmd-shift-z");
+    assert_eq!(desk.mix().clips.len(), 2);
+    let mut desk = desk.reopen();
+    check(&mut desk);
+    let _ = std::fs::remove_dir_all(new);
+}

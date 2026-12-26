@@ -1,7 +1,7 @@
 //! The bar above the timeline: the mix as a file, playing, the selected transition and the tempo.
 use crate::model::Band;
 use crate::planner::{Menu, Planner, Shown};
-use crate::ui::controls::{button, dimmed, field, filled, group, tip};
+use crate::ui::controls::{button, dimmed, field, filled, group, raised, tip};
 use crate::ui::icons::{icon, Icon};
 use crate::ui::look::{self, clock, faint};
 use crate::ui::menus::{menu, under, Item, Look};
@@ -58,9 +58,9 @@ impl Planner {
             .items_center()
             .gap(px(gap))
             .px(px(gap))
-            .bg(rgb(look::BAR))
+            .map(raised)
             .border_b_1()
-            .border_color(rgb(0))
+            .border_color(rgb(look::EDGE))
             .child(self.file_buttons(bar, cx))
             .child(self.undo_buttons(bar, cx))
             .child(self.play_button(bar, cx))

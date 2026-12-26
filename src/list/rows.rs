@@ -3,7 +3,7 @@ use crate::model::search::{Match, SortBy};
 use crate::model::KeyRelation;
 use crate::music::library::Track;
 use crate::planner::{Menu, Planner};
-use crate::ui::controls::tip;
+use crate::ui::controls::{raised, tip};
 use crate::ui::icons::{icon, Icon};
 use crate::ui::look::{self, faint, key_tone};
 use crate::ui::menus::{menu, Item, Look};
@@ -28,7 +28,6 @@ const STARS: f32 = 92.0;
 const PLAYS: f32 = 58.0;
 const YEAR: f32 = 54.0;
 const ADDED: f32 = 104.0;
-const FOLDER: f32 = 104.0;
 const HIDE: f32 = 24.0;
 
 fn cell(width: f32) -> Div {
@@ -75,9 +74,9 @@ impl Planner {
             .flex()
             .items_center()
             .px(px(10.0))
-            .bg(rgb(0x222222))
+            .map(raised)
             .border_b_1()
-            .border_color(rgb(0))
+            .border_color(rgb(look::EDGE))
             .text_size(px(10.5))
             .font_weight(FontWeight::SEMIBOLD)
             .text_color(rgb(look::DIM))
@@ -92,7 +91,6 @@ impl Planner {
             .child(right(PLAYS).child(link("PLAYS", SortBy::Plays)))
             .child(right(YEAR).child(link("YEAR", SortBy::Year)))
             .child(cell(ADDED).child(link("ADDED", SortBy::Added)))
-            .child(cell(FOLDER).child(link("FOLDER", SortBy::Folder)))
             .child(div().w(px(HIDE)).flex_none())
     }
 
@@ -106,10 +104,11 @@ impl Planner {
         let track = &self.tracks[found.index];
         let (current, heard) = (i == self.list.current, self.sound.listened() == Some(&track.file));
         let ground = match (current, i % 2) {
-            (true, _) => 0x16333f,
-            (_, 0) => 0x181818,
-            _ => look::PANEL,
+            (true, _) => look::CHOSEN,
+            (_, 0) => look::WELL,
+            _ => 0x1b1b1b,
         };
+        let quiet = rgb(if current { 0xa9c6d3 } else { look::DIM });
         let (file, menu_file, hovered) = (track.file.clone(), track.file.clone(), track.file.clone());
         let group = format!("row {i}");
         div()
@@ -129,7 +128,7 @@ impl Planner {
             .whitespace_nowrap()
             .cursor_pointer()
             // Without a tempo it can only be listened to
-            .when(track.bpm.is_none(), |r| r.opacity(0.45))
+            .when(track.bpm.is_none() || track.away, |r| r.opacity(0.45))
             .on_hover(cx.listener(move |me, on: &bool, _, _| {
                 if *on {
                     me.rows.hovered = Some(hovered.clone());
@@ -150,10 +149,9 @@ impl Planner {
             .child(cell(BPM).text_right().child(track.bpm.map_or("NO BPM".into(), |b| format!("{b:.1}"))))
             .child(self.key(i, track, found.relation, cx))
             .child(self.stars(i, track, cx))
-            .child(cell(PLAYS).text_right().text_color(rgb(look::DIM)).child(if track.plays > 0 { track.plays.to_string() } else { String::new() }))
-            .child(cell(YEAR).text_right().text_color(rgb(look::DIM)).child(track.year.map(|y| y.to_string()).unwrap_or_default()))
-            .child(cell(ADDED).text_color(rgb(look::DIM)).child(date(track.added)))
-            .child(cell(FOLDER).text_color(rgb(look::DIM)).child(track.folder.clone()))
+            .child(cell(PLAYS).text_right().text_color(quiet).child(if track.plays > 0 { track.plays.to_string() } else { String::new() }))
+            .child(cell(YEAR).text_right().text_color(quiet).child(track.year.map(|y| y.to_string()).unwrap_or_default()))
+            .child(cell(ADDED).text_color(quiet).child(date(track.added)))
             .child(self.hide_button(i, track, &group, cx))
             .children(self.is_track_menu(&track.file).then(|| self.track_menu(track, cx)))
     }
@@ -305,7 +303,7 @@ impl Planner {
             self.part(&format!("star {n} of"), i, move |me, _, cx| me.rate(&file, n, cx), cx)
                 .py(px(8.0))
                 .pr(px(2.0))
-                .text_color(rgb(if n <= track.stars { GOLD } else { 0x3a3a3a }))
+                .text_color(if n <= track.stars { rgb(GOLD) } else { faint(0xffffff, 0.16) })
                 .hover(|s| s.text_color(rgb(0xffd35c)))
                 .child("★")
         };

@@ -1,5 +1,5 @@
 //! The whole backend on a made-up home folder with real audio files.
-use mix_planner::backend::{Backend, Folders};
+use mix_planner::backend::{Backend, Collection, Folders};
 use mix_planner::model::{Document, GridState, History, Snapshot, Step, Track};
 use mix_planner::music::audio::Pcm;
 use mix_planner::music::library;
@@ -19,6 +19,8 @@ impl Home {
         static N: AtomicU32 = AtomicU32::new(0);
         let dir = std::env::temp_dir().join(format!("mix-planner-test-{}-{}", std::process::id(), N.fetch_add(1, Ordering::Relaxed)));
         std::fs::create_dir_all(dir.join("Music/MusicLibrary/Techno/2026")).unwrap();
+        std::fs::create_dir_all(dir.join("data")).unwrap();
+        std::fs::write(dir.join("data/settings.json"), r#"{ "folders": ["~/Music/MusicLibrary"] }"#).unwrap();
         Self(dir)
     }
     /// Each is the app opened anew
@@ -75,11 +77,11 @@ fn library_joins_traktor_and_plain_files() {
     std::fs::write(h.file("notes.txt"), b"x").unwrap();
     std::fs::write(h.file("broken.flac"), b"not audio").unwrap();
     h.traktor(&known, GRID);
-    let library = h.backend().library().unwrap();
+    let library = h.backend().library();
     assert_eq!((library.tracks.len(), library.note), (3, None));
     let find = |n: &str| library.tracks.iter().find(|t| t.title == n).unwrap_or_else(|| panic!("{n} is missing"));
     let k = find("Known");
-    assert_eq!((k.stars, k.plays, k.key.as_str(), k.grid, k.folder.as_str()), (5, 3, "8m", Some(0.2), "Techno"));
+    assert_eq!((k.stars, k.plays, k.key.as_str(), k.grid), (5, 3, "8m", Some(0.2)));
     assert_eq!((find("Song").artist.as_str(), find("Song").bpm), ("Artist", None));
 }
 
@@ -91,7 +93,7 @@ fn own_stars_and_hidden_tracks_are_kept_and_traktor_is_left_alone() {
     let nml = h.0.join("Documents/Native Instruments/Traktor 3.11.1/collection.nml");
     let before = std::fs::read(&nml).unwrap();
     let first = |backend: &Backend| {
-        let t = backend.library().unwrap().tracks.remove(0);
+        let t = backend.library().tracks.remove(0);
         (t.stars, t.hidden)
     };
     let (backend, file) = (h.backend(), f.to_string_lossy());
@@ -114,7 +116,7 @@ fn a_track_moved_to_another_folder_is_still_known() {
     // The same name but other music
     std::fs::write(h.file("Tiësto - Moved.wav"), Pcm { rate: 44100, data: vec![0.1; 44100 * 20] }.wav()).unwrap();
     let backend = h.backend();
-    let tracks = backend.library().unwrap().tracks;
+    let tracks = backend.library().tracks;
     let t = tracks.iter().find(|t| t.file == *new.to_string_lossy()).unwrap();
     assert_eq!((t.bpm, t.stars, t.grid), (Some(140.0), 5, Some(0.2)));
     assert!(backend.overview(&t.file, false).unwrap().is_some());
@@ -124,18 +126,11 @@ fn a_track_moved_to_another_folder_is_still_known() {
 fn a_damaged_or_missing_collection_still_shows_the_music() {
     let h = Home::new();
     let f = h.track("A - B.wav", 44100);
-    let library = h.backend().library().unwrap();
-    assert!(library.tracks.len() == 1 && library.note.unwrap().contains("Traktor"));
+    let library = h.backend().library();
+    assert_eq!((library.tracks.len(), library.traktor, library.note), (1, Collection::Missing, None), "not everybody has Traktor");
     h.traktor(&f, "<OOPS");
-    let library = h.backend().library().unwrap();
-    assert!(library.tracks.len() == 1 && library.note.is_some());
-}
-
-#[test]
-fn a_missing_music_folder_is_an_error_not_a_crash() {
-    let h = Home::new();
-    std::fs::remove_dir_all(h.0.join("Music")).unwrap();
-    assert!(h.backend().library().err().unwrap().contains("MusicLibrary"));
+    let library = h.backend().library();
+    assert!(library.tracks.len() == 1 && library.traktor == Collection::Damaged && library.note.is_some());
 }
 
 #[test]
@@ -144,7 +139,7 @@ fn analysis_is_right_cached_and_correctable() {
     let f = h.track("a b.wav", 48000);
     h.traktor(&f, GRID);
     let backend = h.backend();
-    let t = backend.library().unwrap().tracks.remove(0);
+    let t = backend.library().tracks.remove(0);
     let (found, wave) = backend.analyse(Track::of(&t).unwrap(), 140.0, t.grid).unwrap();
     assert_eq!(found.bpm, 140.0);
     // The bar may be chosen anew, the beat may not move
@@ -187,7 +182,7 @@ fn unreadable_audio_and_covers_answer_with_an_error() {
     let h = Home::new();
     std::fs::write(h.file("bad.flac"), b"fLaC nonsense").unwrap();
     let (backend, f) = (h.backend(), h.file("bad.flac"));
-    let t = backend.library().unwrap().tracks.remove(0);
+    let t = backend.library().tracks.remove(0);
     assert!(Track::of(&t).is_none(), "without a tempo it cannot be laid on the timeline");
     let f = f.to_string_lossy();
     assert_eq!(backend.cover(&f), None);
@@ -319,7 +314,7 @@ fn tracks_with_the_same_kick_and_bass_are_alike() {
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join("collection.nml"), format!(r#"<?xml version="1.0"?><NML><COLLECTION>{nml}</COLLECTION></NML>"#)).unwrap();
     let backend = h.backend();
-    let tracks = backend.library().unwrap().tracks;
+    let tracks = backend.library().tracks;
     let this = tracks.iter().find(|t| t.file.ends_with("a.wav")).unwrap();
     let ask = || backend.similar(this.clone(), tracks.clone()).unwrap().alike;
     let mut alike = ask();
@@ -348,7 +343,7 @@ fn a_track_nobody_analysed_gets_a_tempo_and_key() {
     std::fs::write(&f, Pcm { rate: 44100, data }.wav()).unwrap();
     std::fs::write(h.file("sample.wav"), Pcm { rate: 44100, data: vec![0.1; 44100] }.wav()).unwrap();
     let backend = h.backend();
-    let library = backend.library().unwrap();
+    let library = backend.library();
     assert!(library.measuring);
     let mut found = backend.measured(library.tracks.clone());
     while found.1 {
@@ -360,6 +355,6 @@ fn a_track_nobody_analysed_gets_a_tempo_and_key() {
     assert_eq!((t.bpm, t.key.as_str()), (Some(132.0), "1m"));
     assert_eq!(analysed(&backend, &t).bpm, 132.0);
     // Kept for the next time, also that a sample has none
-    let again = h.backend().library().unwrap();
+    let again = h.backend().library();
     assert_eq!((again.measuring, find(&again.tracks).bpm), (false, Some(132.0)));
 }

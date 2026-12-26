@@ -1,19 +1,26 @@
 //! The files behind the app: the library with the user's own marks, saved mixes, and what the analysis found out.
 //! Everything here may take a while, so it is called away from the window.
+mod library;
+mod settings;
+mod watch;
 mod waves;
 
 use crate::model::{Document, History, Track};
+use crate::music::library::{cover, Track as Listed};
 use crate::music::sounds::{Alike, Sounds};
-use crate::music::unknown::{self, Unknown};
-use crate::music::{audio, beatgrid, library};
+use crate::music::unknown::Unknown;
+use crate::music::{audio, beatgrid};
 use crate::play::{Kind, Player};
 use crate::store::{self, MixSummary, Store};
+pub use library::{Collection, Library};
 use serde::{Deserialize, Serialize};
+pub use settings::{Settings, Traktor};
 use std::collections::hash_map::DefaultHasher;
 use std::collections::HashMap;
 use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Condvar, Mutex};
+use watch::Watch;
 pub use waves::{Bands, Wave};
 
 /// Raise when the analysis changes, so old cached results are not used
@@ -35,8 +42,11 @@ pub struct Folders {
 #[derive(Clone)]
 pub struct Backend(Arc<Inside>);
 struct Inside {
-    music: PathBuf,
     folders: Folders,
+    settings: Mutex<Settings>,
+    watch: Mutex<Watch>,
+    /// The library is being read
+    reading: Mutex<()>,
     mixes: Store,
     grids: Mutex<HashMap<String, Correction>>,
     marks: Mutex<HashMap<String, Mark>>,
@@ -59,19 +69,6 @@ struct Mark {
     stars: Option<u8>,
     #[serde(default)]
     hidden: bool,
-}
-#[derive(Default, Deserialize)]
-struct Settings {
-    /// Another music folder
-    music: Option<PathBuf>,
-}
-
-pub struct Library {
-    pub tracks: Vec<library::Track>,
-    /// What is wrong with Traktor's collection, if anything
-    pub note: Option<String>,
-    /// The tempo or key of some is being worked out: ask for `measured`
-    pub measuring: bool,
 }
 pub struct Similar {
     /// Of the tracks measured so far, the most alike first
@@ -103,13 +100,14 @@ fn read<T: serde::de::DeserializeOwned + Default>(path: &Path) -> T {
 
 impl Backend {
     pub fn new(folders: Folders, output: Kind) -> Result<Self, String> {
-        for kind in ["covers", "waves", "overviews", "sounds", "unknown"] {
+        for kind in ["covers", "waves", "overviews", "sounds", "unknown", "folders"] {
             let dir = folders.cache.join(kind);
             std::fs::create_dir_all(&dir).map_err(|e| format!("Cannot create {}: {e}", dir.display()))?;
         }
-        let settings: Settings = read(&folders.data.join("settings.json"));
         Ok(Self(Arc::new(Inside {
-            music: settings.music.unwrap_or_else(|| folders.home.join("Music/MusicLibrary")),
+            settings: Mutex::new(Settings::read(&folders.data.join("settings.json"), &folders.home)),
+            watch: Mutex::default(),
+            reading: Mutex::default(),
             mixes: Store::new(folders.data.join("mixes"))?,
             grids: Mutex::new(read(&folders.data.join("grids.json"))),
             marks: Mutex::new(read(&folders.data.join("marks.json"))),
@@ -128,43 +126,8 @@ impl Backend {
         self.0.folders.data.join("window.json")
     }
 
-    /* ---------- library ---------- */
+    /* ---------- tracks ---------- */
 
-    pub fn library(&self) -> Result<Library, String> {
-        let me = &self.0;
-        let collection = library::find_collection(&me.folders.home);
-        // Without Traktor's file the music still shows, with a note why ratings and grids are missing
-        let (mut tracks, note) = match library::scan(&me.music, collection.as_deref()) {
-            Ok(t) if collection.is_some() => (t, None),
-            Ok(t) => (t, Some("Traktor's collection was not found".to_string())),
-            Err(e) => (library::scan(&me.music, None).map_err(|_| e.clone())?, Some(e)),
-        };
-        let marks = me.marks.lock().unwrap();
-        for t in &mut tracks {
-            let kept = self.kept_unknown(&t.file);
-            unknown::complete(t, &kept);
-            if let Some(mark) = marks.get(&t.file) {
-                t.stars = mark.stars.map_or(t.stars, |n| n.min(5));
-                t.hidden = mark.hidden;
-            }
-        }
-        drop(marks);
-        me.unknown.measure(tracks.iter().filter(|t| !t.measured && !unknown::is_known(t)).map(|t| (t.file.clone(), self.kept_unknown(&t.file))).collect());
-        Ok(Library { tracks, note, measuring: me.unknown.busy() })
-    }
-    fn kept_unknown(&self, file: &str) -> PathBuf {
-        self.cached("unknown", file, UNKNOWN)
-    }
-    /// The given tracks whose tempo or key was worked out meanwhile, and whether more are under way
-    pub fn measured(&self, unknown: Vec<library::Track>) -> (Vec<library::Track>, bool) {
-        let busy = self.0.unknown.busy();
-        let complete = |mut t: library::Track| {
-            let kept = self.kept_unknown(&t.file);
-            unknown::complete(&mut t, &kept);
-            t.measured.then_some(t)
-        };
-        (unknown.into_iter().filter_map(complete).collect(), busy)
-    }
     fn cached(&self, kind: &str, file: &str, extra: impl Hash) -> PathBuf {
         let mut h = DefaultHasher::new();
         let modified = Path::new(file).metadata().and_then(|m| m.modified()).ok();
@@ -175,7 +138,7 @@ impl Backend {
     pub fn cover(&self, file: &str) -> Option<Vec<u8>> {
         let p = self.cached("covers", file, 1);
         let bytes = std::fs::read(&p).unwrap_or_else(|_| {
-            let cover = library::cover(Path::new(file)).unwrap_or_default();
+            let cover = cover(Path::new(file)).unwrap_or_default();
             let _ = store::write_atomic(&p, &cover);
             cover
         });
@@ -185,7 +148,10 @@ impl Backend {
     fn mark(&self, file: &str, change: impl FnOnce(&mut Mark)) -> Result<(), String> {
         let mut marks = self.0.marks.lock().unwrap();
         change(marks.entry(file.to_string()).or_default());
-        store::write_atomic(&self.0.folders.data.join("marks.json"), &serde_json::to_vec_pretty(&*marks).unwrap())
+        self.write_marks(&marks)
+    }
+    fn write_marks(&self, marks: &HashMap<String, Mark>) -> Result<(), String> {
+        store::write_atomic(&self.0.folders.data.join("marks.json"), &serde_json::to_vec_pretty(marks).unwrap())
     }
     pub fn rate(&self, file: &str, stars: u8) -> Result<(), String> {
         self.mark(file, |m| m.stars = Some(stars.min(5)))
@@ -201,17 +167,20 @@ impl Backend {
             Some(grid) => drop(grids.insert(track.file.clone(), Correction { grid, phrases: track.phrases.clone() })),
             None => drop(grids.remove(&track.file)),
         }
-        store::write_atomic(&self.0.folders.data.join("grids.json"), &serde_json::to_vec_pretty(&*grids).unwrap())
+        self.write_grids(&grids)
+    }
+    fn write_grids(&self, grids: &HashMap<String, Correction>) -> Result<(), String> {
+        store::write_atomic(&self.0.folders.data.join("grids.json"), &serde_json::to_vec_pretty(grids).unwrap())
     }
 
     /// Tracks that sound like this one. The first time a library is measured in the background: ask again while `busy`
-    pub fn similar(&self, this: library::Track, all: Vec<library::Track>) -> Result<Similar, String> {
-        let job = |t: library::Track| {
+    pub fn similar(&self, this: Listed, all: Vec<Listed>) -> Result<Similar, String> {
+        let job = |t: Listed| {
             let kept = self.cached("sounds", &t.file, (SOUND, t.bpm.map(f64::to_bits), t.grid.map(f64::to_bits)));
             (t, kept)
         };
         let this = job(this);
-        self.0.sounds.measure_all(all.into_iter().filter(|t| t.bpm.is_some()).map(job).collect());
+        self.0.sounds.measure_all(all.into_iter().filter(|t| t.bpm.is_some() && !t.away).map(job).collect());
         let busy = self.0.sounds.busy();
         Ok(Similar { alike: self.0.sounds.alike(&this)?, busy })
     }

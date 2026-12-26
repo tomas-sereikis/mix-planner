@@ -3,6 +3,7 @@
 mod carrying;
 mod commands;
 mod document;
+mod folders;
 mod listing;
 mod memory;
 mod playing;
@@ -23,6 +24,7 @@ use std::time::Duration;
 
 pub use carrying::Carried;
 pub use document::Papers;
+pub use folders::TreeView;
 pub use listing::{Filters, Listing, OfferAfter, Special};
 pub use memory::window_place;
 pub use playing::{Sound, REDRAW_EVERY};
@@ -45,7 +47,11 @@ pub enum Menu {
     After,
     Year,
     Added,
-    Folders,
+    /// Of a folder of the tree, by its path
+    Folder(String, Point<Pixels>),
+    /// Its tags
+    Tags(String, Point<Pixels>),
+    Traktor,
     /// Of a track of the list, by its file, at a place of the window
     Track(String, Point<Pixels>),
 }
@@ -95,6 +101,15 @@ pub struct Planner {
     pub wave_column: (Pixels, Pixels),
     /// SAVE was pressed on a mix without a name: the cursor goes to the field
     pub wants_name: bool,
+    /// The tags of a folder were opened: the cursor goes to their field
+    pub wants_tag: bool,
+    /// The edge of the folder tree is held: its width less the place of the mouse when it was taken
+    pub tree_edge: Option<f32>,
+    watching: Option<Task<()>>,
+    /// What was wrong when the library was read last
+    wrong_library: Option<String>,
+    /// It was read at least once
+    has_read: bool,
 }
 
 /// Something changed that only the timeline and the bar show: the list need not be drawn anew
@@ -138,10 +153,18 @@ impl Planner {
             carried: None,
             wave_column: Default::default(),
             wants_name: false,
+            wants_tag: false,
+            tree_edge: None,
+            watching: None,
+            wrong_library: None,
+            has_read: false,
         };
         planner.view.follow = planner.memory.follow;
         planner.keep_watching(cx);
+        planner.watch_folders(cx);
+        planner.say_on("Reading the library…", cx);
         planner.read_library(cx, |me, cx| {
+            me.say_on(me.wrong_library.clone().unwrap_or_default(), cx);
             me.mixes = me.backend.mixes();
             let known = |id: &String| me.mixes.iter().any(|m| m.id == *id);
             match me.memory.mix.clone().filter(known).or(me.mixes.first().map(|m| m.id.clone())) {
@@ -186,6 +209,10 @@ impl Planner {
         self.message = message.into();
         self.hushing = None;
         cx.notify();
+    }
+
+    pub fn is_reading(&self) -> bool {
+        !self.has_read
     }
 
     /// Opens a menu, or closes it if it is open
