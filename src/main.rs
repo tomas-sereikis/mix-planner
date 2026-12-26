@@ -2,6 +2,7 @@ use gpui::{px, size, App, Bounds, KeyBinding, Menu, MenuItem, OsAction, Pixels, 
 use mix_planner::backend::{Backend, Folders};
 use mix_planner::planner::window_place;
 use mix_planner::play::Kind;
+use mix_planner::report;
 use mix_planner::screen::Screen;
 use std::path::PathBuf;
 
@@ -27,7 +28,15 @@ fn place(kept: Option<[f32; 4]>, cx: &App) -> Bounds<Pixels> {
 }
 
 fn open(cx: &mut App) -> Result<(), String> {
-    let backend = Backend::new(folders()?, Kind::Speakers)?;
+    let folders = folders()?;
+    let data = folders.data.clone();
+    report::watch(&data);
+    cx.on_app_quit(move |_| {
+        report::quit_well(&data);
+        async {}
+    })
+    .detach();
+    let backend = Backend::new(folders, Kind::Speakers)?;
     let options = WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(place(window_place(&backend), cx))),
         titlebar: Some(TitlebarOptions { title: Some("Mix Planner".into()), ..TitlebarOptions::default() }),

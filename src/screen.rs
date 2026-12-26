@@ -6,6 +6,7 @@ use crate::model::Edge;
 use crate::planner::{Menu, Moved, Planner};
 use crate::timeline::TimelineView;
 use crate::ui::controls::raised;
+use crate::ui::crash::{Answer, Crash};
 use crate::ui::look;
 use crate::ui::menus::curtain;
 use crate::ui::text_input::{TextInput, Typed};
@@ -14,6 +15,7 @@ use gpui::{
     canvas, deferred, div, img, px, rgb, AnyElement, Context, CursorStyle, DispatchPhase, Entity, FocusHandle, Focusable, KeyDownEvent, MouseButton,
     MouseDownEvent, MouseMoveEvent, MouseUpEvent, StyleRefinement, Window,
 };
+use std::path::PathBuf;
 
 const SPLIT: f32 = 7.0;
 /// The timeline is no lower than this, and leaves the list so much
@@ -28,6 +30,8 @@ pub struct Screen {
     name: Entity<TextInput>,
     tempo: Entity<TextInput>,
     tag: Entity<TextInput>,
+    /// The last run crashed: nothing else can be done until that is answered
+    crash: Option<Entity<Crash>>,
     focus: FocusHandle,
     /// The line under the timeline is held: height of the timeline and place of the mouse when it was taken
     split: Option<(f64, f64)>,
@@ -43,7 +47,7 @@ enum Typing {
 }
 
 impl Screen {
-    pub fn new(planner: Entity<Planner>, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub fn new(planner: Entity<Planner>, data: PathBuf, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let search = cx.new(|cx| TextInput::new("Search", cx));
         let name = cx.new(|cx| TextInput::new("Name this mix", cx));
         let tempo = cx.new(|cx| TextInput::new("", cx).centered());
@@ -83,11 +87,23 @@ impl Screen {
         .detach();
         let focus = cx.focus_handle();
         focus.focus(window, cx);
-        Self { planner, timeline, list, search, name, tempo, tag, focus, split: None }
+        let crash = Crash::ask(data, window, cx);
+        if let Some(crash) = &crash {
+            cx.subscribe_in(crash, window, |me, _, answer: &Answer, window, cx| {
+                if matches!(answer, Answer::Closed) {
+                    me.crash = None;
+                }
+                me.focus.focus(window, cx);
+                cx.notify();
+            })
+            .detach();
+        }
+        Self { planner, timeline, list, search, name, tempo, tag, crash, focus, split: None }
     }
     pub fn open(backend: Backend, window: &mut Window, cx: &mut gpui::App) -> Entity<Self> {
+        let data = backend.data().to_path_buf();
         let planner = cx.new(|cx| Planner::new(backend, cx));
-        cx.new(|cx| Self::new(planner, window, cx))
+        cx.new(|cx| Self::new(planner, data, window, cx))
     }
     pub fn planner(&self) -> &Entity<Planner> {
         &self.planner
@@ -174,6 +190,14 @@ impl Screen {
 
     fn key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         let stroke = &event.keystroke;
+        if let Some(crash) = self.crash.clone() {
+            match stroke.key.as_str() {
+                "enter" => crash.update(cx, Crash::send),
+                "escape" => crash.update(cx, Crash::close),
+                _ => return,
+            }
+            return cx.stop_propagation();
+        }
         let (key, typing) = (stroke.key.as_str(), self.typing(window, cx));
         let command = stroke.modifiers.platform || stroke.modifiers.control;
         let done = if key == "escape" {
@@ -388,5 +412,6 @@ impl Render for Screen {
             .children(curtain)
             .children(tags)
             .children(self.ghost(cx))
+            .children(self.crash.clone())
     }
 }

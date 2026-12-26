@@ -7,6 +7,7 @@ pub mod model;
 pub mod music;
 pub mod planner;
 pub mod play;
+pub mod report;
 pub mod score;
 pub mod screen;
 pub mod store;

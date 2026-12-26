@@ -1,7 +1,7 @@
 use crate::desk::Desk;
 use crate::editing::same;
 
-pub const ALL: &[(&str, fn())] = &[("steps", steps), ("as-left", as_left), ("naming", naming), ("export", export)];
+pub const ALL: &[(&str, fn())] = &[("steps", steps), ("as-left", as_left), ("naming", naming), ("export", export), ("crash", crash)];
 const NAME: &str = "qa <b>set</b>";
 
 /// Undo and redo outlive closing the app
@@ -116,4 +116,51 @@ fn export() {
         }
         assert!(std::path::Path::new(std::str::from_utf8(&bytes).unwrap()).exists(), "{place}");
     }
+}
+
+/// After a crash the report is offered once, and goes out only when asked to
+fn crash() {
+    use std::io::{Read, Write};
+    let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    std::env::set_var("MIXPLANNER_REPORTS", format!("http://{}/", server.local_addr().unwrap()));
+    let post = std::thread::spawn(move || {
+        let (mut stream, _) = server.accept().unwrap();
+        let mut got = String::new();
+        let mut piece = [0; 4096];
+        while !got.contains("the+end") && !got.contains("the%20end") {
+            let n = stream.read(&mut piece).unwrap();
+            assert!(n > 0, "{got}");
+            got += &String::from_utf8_lossy(&piece[..n]);
+        }
+        stream.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n").unwrap();
+        got
+    });
+    let desk = Desk::with_set("crash", 1);
+    let report = "Mix Planner 1.0.0, macOS 15.6, aarch64\nsrc/play/mixer.rs:120: index out of bounds\n  mix_planner::play::mixer::Mixer::render\n  the end";
+    std::fs::write(desk.data.join("crash-before.txt"), report).unwrap();
+    let mut desk = desk.reopen();
+    assert!(desk.find("crash").is_some());
+    // The keys belong to the question
+    desk.type_text("moved a track");
+    assert!(desk.with(|p, _| !p.sound.is_active()) && desk.mix().clips.len() == 1);
+    desk.shot("crash");
+    desk.click("crash show");
+    desk.shot("crash-shown");
+    desk.click("crash send");
+    for _ in 0..100 {
+        desk.wait(0.05);
+        if desk.find("crash close").is_some() {
+            break;
+        }
+    }
+    let got = post.join().unwrap();
+    assert!(got.starts_with("POST") && got.contains("moved") && got.contains("mixer.rs"), "{got}");
+    assert!(!desk.data.join("crash-before.txt").exists());
+    desk.shot("crash-sent");
+    desk.key("enter");
+    assert!(desk.find("crash").is_none());
+    desk.key("space");
+    assert!(desk.with(|p, _| p.sound.is_playing()));
+    let mut desk = desk.reopen();
+    assert!(desk.find("crash").is_none(), "asked once");
 }
