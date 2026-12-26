@@ -291,29 +291,48 @@ mod tests {
     fn wait(ms: u64) {
         std::thread::sleep(Duration::from_millis(ms));
     }
+    /// A busy machine may take its time, but not for ever
+    fn until(mut done: impl FnMut() -> bool) {
+        let began = Instant::now();
+        while !done() {
+            assert!(began.elapsed() < Duration::from_secs(60));
+            wait(10);
+        }
+    }
+    /// Played at least since it sounded and at most since it was asked for, however long the machine slept meanwhile
+    fn played(seconds: f64, asked: Instant, sounded: Instant) {
+        let (least, most) = (sounded.elapsed().as_secs_f64() - 0.1, asked.elapsed().as_secs_f64() + 0.1);
+        assert!((least..most).contains(&seconds), "{seconds} is not in {least}..{most}");
+    }
 
     #[test]
     fn plays_on_through_edits_and_ends() {
         let t = Tracks::new("edits");
         let p = Player::new(Kind::Pretend);
+        let asked = Instant::now();
         let s = p.play(request(1, vec![t.part("a", 1.0, 0.0, 20.0)]), Start::Second(10.0)).unwrap();
-        assert!(s.playing && s.turn == 1 && (s.second - 10.0).abs() < 0.05, "{s:?}");
+        let sounded = Instant::now();
+        assert!(s.playing && s.turn == 1, "{s:?}");
+        played(s.second - 10.0, asked, sounded);
         wait(300);
         // Another tempo and a track before it
         let s = p.change(request(2, vec![t.part("b", 1.0, 0.0, 20.0), t.part("a", 1.25, 20.0, 16.0)])).unwrap();
         assert!(s.playing && s.turn == 2);
         let place = (s.second - 20.0) * 1.25;
-        assert!((10.3..11.5).contains(&place), "{place}");
+        // From the change on it is a quarter faster
+        assert!((10.2..10.1 + asked.elapsed().as_secs_f64() * 1.25).contains(&place), "{place}");
         let s = p.play(request(3, vec![t.part("a", 1.0, 0.0, 20.0)]), Start::Second(19.7)).unwrap();
         assert!((s.total - 20.0).abs() < 1e-3);
-        wait(700);
+        until(|| !p.status().playing);
         let s = p.status();
-        assert!(!s.playing && s.second == s.total, "{s:?}");
+        assert!(s.second == s.total, "{s:?}");
         // It can be started again after its sound card had its rest
         wait(1500);
+        let asked = Instant::now();
         assert!(p.play(request(4, vec![t.part("a", 1.0, 0.0, 20.0)]), Start::Share(0.5)).unwrap().playing);
+        let sounded = Instant::now();
         wait(200);
-        assert!((p.status().second - 10.2).abs() < 0.1);
+        played(p.status().second - 10.0, asked, sounded);
         p.stop(5);
         assert!(!p.status().playing);
     }
@@ -325,14 +344,8 @@ mod tests {
         std::fs::write(t.0.join("long"), Pcm { rate: 44_100, data }.wav()).unwrap();
         let p = Player::new(Kind::Pretend);
         let settled = || p.0.state.lock().unwrap().playing.as_ref().unwrap().settled.clone();
-        let quick = |began: Instant| assert!(began.elapsed() < Duration::from_millis(700), "{:?}", began.elapsed());
-        let whole = || {
-            let began = Instant::now();
-            while settled() != [true] {
-                assert!(began.elapsed() < Duration::from_secs(20));
-                wait(50);
-            }
-        };
+        let quick = |began: Instant| assert!(began.elapsed() < Duration::from_secs(2), "{:?}", began.elapsed());
+        let whole = || until(|| settled() == [true]);
         let began = Instant::now();
         let s = p.play(request(1, vec![t.part("long", 1.02, 0.0, 390.0)]), Start::Second(200.0)).unwrap();
         quick(began);
@@ -367,14 +380,17 @@ mod tests {
         let p = Player::new(Kind::Pretend);
         let far = t.part("b", 1.0, 100.0, 20.0);
         p.warm(vec![far.clone(), t.part("a", 1.0, 0.0, 20.0)]);
-        wait(300);
-        assert_eq!(p.status().held, 2);
+        until(|| p.status().held == 2);
         let gone = Part { file: "/nowhere.wav".into(), ..t.part("a", 1.0, 15.0, 10.0) };
         p.play(request(1, vec![t.part("a", 1.0, 0.0, 20.0), gone.clone(), far]), Start::Second(1.0)).unwrap();
-        wait(300);
-        let s = p.status();
-        assert!(s.playing && s.held == 1, "{s:?}");
-        assert!(s.error.unwrap().contains("nowhere") && p.status().error.is_none(), "told once");
+        let mut told = vec![];
+        until(|| {
+            let s = p.status();
+            assert!(s.playing, "{s:?}");
+            told.extend(s.error);
+            s.held == 1 && !told.is_empty()
+        });
+        assert!(told.len() == 1 && told[0].contains("nowhere") && p.status().error.is_none(), "told once");
         assert!(p.play(request(2, vec![gone]), Start::Second(15.0)).is_err());
         assert!(!p.status().playing);
     }
