@@ -235,6 +235,8 @@ impl Planner {
             .gap(px(9.0))
             .border_1()
             .border_color(rgb(0x4a4a4a))
+            // Drawn after the rest, so the field takes no colour from the list
+            .text_color(rgb(look::TEXT))
             .shadow_lg()
             .occlude()
             .child(div().flex().gap(px(6.0)).child(heading("TAGS OF")).child(div().min_w_0().truncate().text_size(px(11.0)).child(folder.name.clone())))
