@@ -47,5 +47,5 @@
       }
     }
   ],
-  "files": { "includes": ["**", "!dist", "!src-tauri", "!.superpowers"] }
+  "files": { "includes": ["**", "!dist", "!src-tauri", "!native", "!.superpowers"] }
 }
