@@ -1,8 +1,9 @@
 //! Plays a score: loads what is needed, keeps loading ahead of the playhead, and lets edits in without a break.
-use super::mixer::{Order, Program};
+use super::mixer::{Order, Program, Sound};
 use super::output::{Kind, Output};
 use super::prepared::Prepared;
 use super::score::{follow, Part};
+use std::collections::HashMap;
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
@@ -66,10 +67,6 @@ struct Inside {
 }
 pub struct Player(Arc<Inside>);
 
-fn at(parts: &[Part], second: f64) -> Vec<&Part> {
-    parts.iter().filter(|p| p.at <= second + 0.5 && p.end() > second).collect()
-}
-
 impl Player {
     pub fn new(kind: Kind) -> Self {
         let inside = Arc::new(Inside { state: Default::default(), changed: Condvar::new(), prepared: Default::default(), output: Output::new(kind) });
@@ -84,24 +81,22 @@ impl Player {
         if !me.take(turn) {
             return Ok(me.status());
         }
-        // Where a share of the whole lies is known once it is loaded
-        let second = if let Start::Second(s) = start { s } else { 0.0 };
-        let needed = at(&parts, second);
-        if needed.iter().any(|p| me.prepared.ready(p).is_none()) {
-            me.silence(turn);
-        }
-        if let Err(e) = me.get_ready(turn, &needed) {
-            me.silence(turn);
-            return Err(e);
-        }
+        let second = match start {
+            Start::Second(s) => s,
+            Start::Share(share) => share.clamp(0.0, 1.0) * parts.first().and_then(Prepared::seconds).unwrap_or(0.0),
+        };
+        let sounds = match me.get_ready(turn, &parts, second) {
+            Ok(sounds) => sounds,
+            Err(e) => {
+                me.silence(turn);
+                return Err(e);
+            }
+        };
         me.output.open()?;
         if matches!(start, Start::Second(_)) {
             me.state.lock().unwrap().warm = Default::default();
         }
-        me.hand_over(turn, parts, |program| {
-            let from = if let Start::Share(s) = start { s.clamp(0.0, 1.0) * program.seconds() } else { second };
-            Order::Play(program.from(from))
-        });
+        me.hand_over(turn, parts, &sounds, |program| Order::Play(program.from(second)));
         Ok(me.status())
     }
 
@@ -114,8 +109,8 @@ impl Player {
         };
         let (Some(old), true) = (old, me.take(turn)) else { return Ok(me.status()) };
         let (second, _) = follow(&old, me.output.heard().second(), &parts);
-        me.get_ready(turn, &at(&parts, second))?;
-        me.hand_over(turn, parts, Order::Change);
+        let sounds = me.get_ready(turn, &parts, second)?;
+        me.hand_over(turn, parts, &sounds, Order::Change);
         Ok(me.status())
     }
 
@@ -150,7 +145,7 @@ impl Player {
     /// The first part alone, all of it, as the mixer makes it: for measuring
     pub fn render(parts: Vec<Part>) -> Result<Vec<f32>, String> {
         let prepared = Prepared::default();
-        prepared.get_all(&parts.iter().collect::<Vec<_>>())?;
+        parts.iter().try_for_each(|p| prepared.get(p).map(drop))?;
         let parts = Arc::new(parts);
         let mut program = Program::new(0, parts.clone(), |i| prepared.ready(&parts[i]));
         let mut out = vec![0.0; (program.seconds() * f64::from(super::RATE)) as usize * 2];
@@ -173,15 +168,24 @@ impl Inside {
             self.output.send(Order::Stop);
         }
     }
-    fn get_ready(&self, turn: u64, parts: &[&Part]) -> Result<(), String> {
+    /// The parts heard at a second: whole if they are, or else a piece while the whole is being made
+    fn get_ready(&self, turn: u64, parts: &[Part], second: f64) -> Result<HashMap<usize, Sound>, String> {
+        let needed: Vec<(usize, &Part)> = parts.iter().enumerate().filter(|(_, p)| p.at <= second + 0.5 && p.end() > second).collect();
         let mut state = self.state.lock().unwrap();
         if state.turn == turn {
-            state.coming = parts.iter().map(|p| (*p).clone()).collect();
+            state.coming = needed.iter().map(|(_, p)| (*p).clone()).collect();
         }
         drop(state);
-        self.prepared.get_all(parts)
+        std::thread::scope(|s| {
+            let pieces: Vec<_> =
+                needed.iter().map(|&(i, part)| (i, s.spawn(move || self.prepared.piece(part, second).map_or_else(|| self.prepared.get(part), Ok)))).collect();
+            let done = |(i, sound): (usize, std::thread::ScopedJoinHandle<Result<Sound, String>>)| {
+                Ok((i, sound.join().unwrap_or_else(|_| Err("This track could not be prepared".into()))?))
+            };
+            pieces.into_iter().map(done).collect()
+        })
     }
-    fn hand_over(&self, turn: u64, parts: Vec<Part>, order: impl FnOnce(Box<Program>) -> Order) {
+    fn hand_over(self: &Arc<Self>, turn: u64, parts: Vec<Part>, sounds: &HashMap<usize, Sound>, order: impl FnOnce(Box<Program>) -> Order) {
         let mut state = self.state.lock().unwrap();
         if state.turn != turn {
             return;
@@ -189,10 +193,15 @@ impl Inside {
         let parts = Arc::new(parts);
         let mut settled = vec![];
         let program = Program::new(turn, parts.clone(), |i| {
-            let sound = self.prepared.ready(&parts[i]);
-            settled.push(sound.is_some());
-            sound
+            let whole = self.prepared.ready(&parts[i]);
+            settled.push(whole.is_some());
+            whole.or_else(|| sounds.get(&i).cloned())
         });
+        // Those heard as a piece are needed first, and all of them at once
+        for i in sounds.keys().filter(|&&i| !settled[i]) {
+            let (me, part) = (self.clone(), parts[*i].clone());
+            std::thread::spawn(move || me.prepared.get(&part).map(drop));
+        }
         state.playing = Some(Playing { id: turn, parts, settled });
         state.error = None;
         state.coming.clear();
@@ -308,19 +317,35 @@ mod tests {
         p.stop(5);
         assert!(!p.status().playing);
     }
-    /// Getting a long track ready takes longer than it takes until the memory is tidied up
+    /// The whole of it takes a second or two
     #[test]
-    fn a_track_at_another_tempo_sounds_at_once_when_it_is_ready() {
-        let t = Tracks::new("tempo");
+    fn a_long_track_plays_at_once_and_its_whole_follows() {
+        let t = Tracks::new("long");
         let data = (0..44_100 * 2 * 400).map(|i: i32| (i.wrapping_mul(7919) % 1000) as f32 / 10_000.0).collect();
         std::fs::write(t.0.join("long"), Pcm { rate: 44_100, data }.wav()).unwrap();
         let p = Player::new(Kind::Pretend);
-        p.play(request(1, vec![t.part("long", 1.0, 0.0, 400.0)]), Start::Second(10.0)).unwrap();
+        let settled = || p.0.state.lock().unwrap().playing.as_ref().unwrap().settled.clone();
+        let quick = |began: Instant| assert!(began.elapsed() < Duration::from_millis(700), "{:?}", began.elapsed());
+        let whole = || {
+            let began = Instant::now();
+            while settled() != [true] {
+                assert!(began.elapsed() < Duration::from_secs(20));
+                wait(50);
+            }
+        };
+        let began = Instant::now();
+        let s = p.play(request(1, vec![t.part("long", 1.02, 0.0, 390.0)]), Start::Second(200.0)).unwrap();
+        quick(began);
+        assert!(s.playing && s.turn == 1 && settled() == [false], "{s:?}");
+        whole();
+        // The same at another tempo: what is made ready is not thrown out meanwhile
         let began = Instant::now();
         let s = p.change(request(2, vec![t.part("long", 1.05, 0.0, 380.0)])).unwrap();
-        assert!(began.elapsed() > LOOK_EVERY, "it has to be long for this: {:?}", began.elapsed());
+        quick(began);
         assert!(s.playing && s.turn == 2);
-        assert_eq!(p.0.state.lock().unwrap().playing.as_ref().unwrap().settled, [true], "it has its sound");
+        whole();
+        let s = p.play(request(3, vec![Part { to: None, ..t.part("long", 1.0, 0.0, 0.0) }]), Start::Share(0.5)).unwrap();
+        assert!((s.total - 400.0).abs() < 1e-3 && (s.second - 200.0).abs() < 0.3, "{s:?}");
     }
     #[test]
     fn an_older_request_changes_nothing() {

@@ -7,8 +7,28 @@ use std::sync::mpsc::{Receiver, Sender};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-/// A track at the speed it is played at, interleaved stereo
-pub type Sound = Arc<Vec<f32>>;
+/// A track at the speed it is played at, or a piece of it that was ready sooner
+#[derive(Clone)]
+pub struct Sound {
+    /// Interleaved stereo
+    pub data: Arc<Vec<f32>>,
+    /// The frame of the track it begins at, and how many the whole track has
+    pub first: i64,
+    pub total: i64,
+}
+impl Sound {
+    pub fn whole(data: Vec<f32>) -> Self {
+        Self { first: 0, total: (data.len() / 2) as i64, data: Arc::new(data) }
+    }
+    /// From a frame on; nothing where it does not reach
+    fn at(&self, frame: i64, out: &mut [f32]) {
+        let (skip, from) = ((self.first - frame).max(0) as usize * 2, (frame - self.first).max(0) as usize * 2);
+        out.fill(0.0);
+        if let (Some(out), Some(data)) = (out.get_mut(skip..), self.data.get(from..)) {
+            out.iter_mut().zip(data).for_each(|(y, x)| *y = *x);
+        }
+    }
+}
 
 /// Frames over which one sound goes over into another, 8 ms, and in which one begins or ends, 2 ms
 const CROSS: usize = 352;
@@ -20,6 +40,10 @@ fn frames(seconds: f64) -> i64 {
 
 struct Deck {
     sound: Option<Sound>,
+    /// The piece that was heard until the whole came, and how many frames of the change-over are left.
+    /// It stays till the end: nothing may be freed here
+    piece: Option<Sound>,
+    left: usize,
     /// Added to the frame of the mix it gives the frame of the track
     offset: i64,
     start: i64,
@@ -29,14 +53,16 @@ struct Deck {
 
 impl Deck {
     fn new(part: &Part, sound: Option<Sound>) -> Self {
-        let mut deck = Self { sound: None, offset: frames(part.from - part.at), start: frames(part.at), end: frames(part.end()), eq: Eq::default() };
+        let mut deck =
+            Self { sound: None, piece: None, left: 0, offset: frames(part.from - part.at), start: frames(part.at), end: frames(part.end()), eq: Eq::default() };
         deck.fill(sound);
         deck
     }
     fn fill(&mut self, sound: Option<Sound>) {
         if let Some(sound) = sound {
-            self.end = self.end.min((sound.len() / 2) as i64 - self.offset);
-            self.sound = Some(sound);
+            self.end = self.end.min(sound.total - self.offset);
+            self.piece = self.sound.replace(sound);
+            self.left = if self.piece.is_some() { CROSS } else { 0 };
         }
     }
     fn add(&mut self, part: &Part, from: i64, out: &mut [f32]) {
@@ -45,8 +71,19 @@ impl Deck {
         if first >= last {
             return;
         }
-        let place = |frame: i64| (frame + self.offset).clamp(0, (sound.len() / 2) as i64) as usize * 2;
-        let input = &sound[place(first)..place(last)];
+        let mut input = [0.0; BLOCK * 2];
+        let input = &mut input[..(last - first) as usize * 2];
+        sound.at(first + self.offset, input);
+        if let Some(piece) = self.piece.as_ref().filter(|_| self.left > 0) {
+            let mut old = [0.0; BLOCK * 2];
+            piece.at(first + self.offset, &mut old[..input.len()]);
+            for (y, x) in input.as_chunks_mut::<2>().0.iter_mut().zip(old.as_chunks::<2>().0) {
+                let share = self.left as f32 / CROSS as f32;
+                y[0] += (x[0] - y[0]) * share;
+                y[1] += (x[1] - y[1]) * share;
+                self.left = self.left.saturating_sub(1);
+            }
+        }
         let out = &mut out[(first - from) as usize * 2..][..input.len()];
         self.eq.add(input, part.knobs(first as f64 / f64::from(RATE)), out);
         // A track cut in the middle of a sound does not click
@@ -271,7 +308,7 @@ mod tests {
     }
     /// A sound that says where it is: rising through a track of ten seconds
     fn ramp() -> Sound {
-        Arc::new((0..SECOND * 10).flat_map(|i| [i as f32 / (SECOND * 10) as f32 * 0.9; 2]).collect())
+        Sound::whole((0..SECOND * 10).flat_map(|i| [i as f32 / (SECOND * 10) as f32 * 0.9; 2]).collect())
     }
     fn program(id: u64, parts: Vec<Part>) -> Box<Program> {
         Program::new(id, Arc::new(parts), |_| Some(ramp()))
@@ -350,13 +387,27 @@ mod tests {
         let mut r = rig();
         let parts = Arc::new(vec![part("a", 0.0, 0.0, 3.0), part("b", 1.0, 0.0, 5.0)]);
         let mut only_first = Program::new(7, parts, |i| (i == 0).then(ramp));
-        only_first.decks[0].sound = Some(Arc::new(vec![0.0; SECOND * 20]));
+        only_first.decks[0].sound = Some(Sound::whole(vec![0.0; SECOND * 20]));
         r.orders.send(Order::Play(only_first)).unwrap();
         assert!(r.hear(SECOND * 2).iter().all(|v| *v == 0.0));
         r.orders.send(Order::Fill(6, 1, ramp())).unwrap();
         r.orders.send(Order::Fill(7, 1, ramp())).unwrap();
         let out = r.hear(SECOND);
         assert!((place(out[5000]) - 1.0 - (5000 - limiter::AHEAD) as f64 / SECOND as f64).abs() < 1e-3);
+    }
+    #[test]
+    fn the_whole_track_takes_over_from_a_piece_unheard() {
+        let mut r = rig();
+        let Sound { data, total, .. } = ramp();
+        let piece = Sound { data: Arc::new(data[SECOND * 2 * 4..SECOND * 2 * 6].to_vec()), first: SECOND as i64 * 4, total };
+        let program = Program::new(1, Arc::new(vec![part("a", 0.0, 0.0, 10.0)]), |_| Some(piece.clone()));
+        assert_eq!(program.seconds(), 10.0);
+        r.orders.send(Order::Play(program.from(4.5))).unwrap();
+        let mut out = r.hear(SECOND);
+        r.orders.send(Order::Fill(1, 0, ramp())).unwrap();
+        out.extend(r.hear(SECOND * 2));
+        assert!((place(out[SECOND * 3 - 1]) - 7.5).abs() < 0.01);
+        assert!(out[limiter::AHEAD + EDGE..].windows(2).all(|w| (w[1] - w[0] - 0.9 / (SECOND * 10) as f32).abs() < 1e-5), "not a frame missing");
     }
     #[test]
     fn the_fades_of_the_score_are_heard() {

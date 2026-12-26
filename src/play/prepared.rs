@@ -3,10 +3,13 @@ use super::mixer::Sound;
 use super::score::Part;
 use super::{resample, RATE};
 use crate::music::audio;
+use crate::music::speed::{SpeedCurve, SpeedPoint};
 use std::collections::HashMap;
 use std::path::Path;
 use std::sync::{Arc, Mutex, OnceLock};
 
+/// Seconds of a piece: long enough for the whole to be ready before it ends, and made in less than a tenth of a second
+const PIECE: u32 = 8;
 /// Room for peaks that stretching raises and for two tracks at once; the limiter does the rest
 const LEVEL: f32 = 0.8;
 
@@ -35,12 +38,24 @@ impl Prepared {
         }
         sound
     }
-    /// All at the same time
-    pub fn get_all(&self, parts: &[&Part]) -> Result<(), String> {
-        std::thread::scope(|s| {
-            let loading: Vec<_> = parts.iter().map(|p| s.spawn(|| self.get(p).map(drop))).collect();
-            loading.into_iter().try_for_each(|l| l.join().unwrap_or_else(|_| Err("This track could not be prepared".into())))
-        })
+    /// How long a part is when it is played to its end
+    pub fn seconds(part: &Part) -> Option<f64> {
+        let (pcm, frames) = audio::decode_piece(Path::new(&part.file), 0, 1).ok()?;
+        Some(part.at - part.from + part.speed.time_of(frames? as f64 / f64::from(pcm.rate)))
+    }
+    /// What is heard from `second` of the score on, at once; none: only the whole of it will do
+    pub fn piece(&self, part: &Part, second: f64) -> Option<Sound> {
+        if let Some(whole) = self.ready(part) {
+            return Some(whole);
+        }
+        // From a whole second, so that both rates have a frame there; a little earlier for the stretching to settle
+        let from = (part.speed.place_at((second - part.at).max(0.0) + part.from) - 0.5).max(0.0) as u32;
+        let (pcm, frames) = audio::decode_piece(Path::new(&part.file), from, PIECE).ok()?;
+        let whole = part.speed.time_of(frames? as f64 / f64::from(pcm.rate));
+        let points = part.speed.points().iter().map(|p| SpeedPoint { x: p.x - f64::from(from), ..*p }).collect();
+        let data = stretched(pcm, &SpeedCurve::new(points));
+        let frame = |second: f64| (second * f64::from(RATE)).round() as i64;
+        Some(Sound { data: Arc::new(data), first: frame(part.speed.time_of(from.into())), total: frame(whole) })
     }
     pub fn keep_only<'a>(&self, parts: impl Iterator<Item = &'a Part>) {
         let wanted: Vec<_> = parts.map(key).collect();
@@ -49,7 +64,42 @@ impl Prepared {
 }
 
 fn prepare(part: &Part) -> Result<Sound, String> {
-    let pcm = audio::decode(Path::new(&part.file))?;
+    Ok(Sound::whole(stretched(audio::decode(Path::new(&part.file))?, &part.speed)))
+}
+fn stretched(pcm: audio::Pcm, speed: &SpeedCurve) -> Vec<f32> {
     let data = resample::whole(pcm.data, pcm.rate, RATE);
-    Ok(Arc::new(audio::Pcm { rate: RATE, data }.quieter(LEVEL).at_speed(&part.speed).data))
+    audio::Pcm { rate: RATE, data }.quieter(LEVEL).at_speed(speed).data
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A click every half a second, at 48 000 frames a second
+    #[test]
+    fn a_piece_lies_exactly_where_the_whole_has_it() {
+        let file = std::env::temp_dir().join(format!("mix-planner-piece-{}.wav", std::process::id()));
+        let click = |i: usize| if i % 24_000 < 480 { (i as f32 * 0.4).sin() * 0.8 } else { 0.0 };
+        std::fs::write(&file, audio::Pcm { rate: 48_000, data: (0..48_000 * 60).flat_map(|i| [click(i); 2]).collect() }.wav()).unwrap();
+        let curve = SpeedCurve::new([(0.0, 0.95), (60.0, 1.1)].map(|(x, speed)| SpeedPoint { x, speed }).to_vec());
+        for speed in [SpeedCurve::constant(1.0), SpeedCurve::constant(1.06), curve] {
+            let part = Part { file: file.to_string_lossy().into(), speed, at: 5.0, from: 0.0, to: None, fades: vec![] };
+            let made = Prepared::default();
+            let piece = made.piece(&part, 35.0).unwrap();
+            let whole = made.get(&part).unwrap();
+            assert!((piece.total - whole.total).abs() <= 1, "{} {}", piece.total, whole.total);
+            // Where each click begins in the first five seconds that are heard
+            let clicks = |s: &Sound| {
+                let from = i64::from(RATE) * 30;
+                let sound: Vec<f32> = (0..i64::from(RATE) * 5).map(|i| s.data[((from + i - s.first) * 2) as usize].abs()).collect();
+                let quiet = RATE as usize / 5;
+                let begins = |&i: &usize| sound[i] > 0.2 && sound[i.saturating_sub(quiet)..i].iter().all(|v| *v <= 0.2);
+                (quiet..sound.len()).filter(begins).collect::<Vec<_>>()
+            };
+            let (a, b) = (clicks(&piece), clicks(&whole));
+            assert!(a.len() >= 9 && a.len() == b.len(), "{a:?} {b:?}");
+            assert!(a.iter().zip(&b).all(|(a, b)| a.abs_diff(*b) < RATE as usize / 250), "within 4 ms: {a:?} {b:?}");
+        }
+        let _ = std::fs::remove_file(file);
+    }
 }

@@ -6,7 +6,7 @@ use std::path::Path;
 use symphonia::core::audio::SampleBuffer;
 use symphonia::core::codecs::{DecoderOptions, CODEC_TYPE_NULL};
 use symphonia::core::errors::Error;
-use symphonia::core::formats::FormatOptions;
+use symphonia::core::formats::{FormatOptions, SeekMode, SeekTo};
 use symphonia::core::io::MediaSourceStream;
 use symphonia::core::meta::MetadataOptions;
 use symphonia::core::probe::Hint;
@@ -18,6 +18,13 @@ pub struct Pcm {
 }
 
 pub fn decode(path: &Path) -> Result<Pcm, String> {
+    read(path, None).map(|r| r.0)
+}
+/// So many whole seconds of a file from a second on, without what is before, and the frames of all of it if the file tells
+pub fn decode_piece(path: &Path, from: u32, seconds: u32) -> Result<(Pcm, Option<u64>), String> {
+    read(path, Some((from, seconds)))
+}
+fn read(path: &Path, piece: Option<(u32, u32)>) -> Result<(Pcm, Option<u64>), String> {
     let err = |e: Error| format!("{}: {e}", path.display());
     let file = File::open(path).map_err(|e| format!("{}: {e}", path.display()))?;
     let stream = MediaSourceStream::new(Box::new(file), Default::default());
@@ -31,7 +38,17 @@ pub fn decode(path: &Path) -> Result<Pcm, String> {
     let id = track.id;
     let mut decoder = symphonia::default::get_codecs().make(&track.codec_params, &DecoderOptions::default()).map_err(err)?;
     let mut pcm = Pcm { rate: track.codec_params.sample_rate.unwrap_or(44100), data: Vec::new() };
+    let frames = track.codec_params.n_frames;
     let mut buffer: Option<SampleBuffer<f32>> = None;
+    let wanted = piece.map(|(from, seconds)| (u64::from(from * pcm.rate), (seconds * pcm.rate) as usize));
+    // A little earlier: some decoders need what was before
+    if let Some((first, _)) = wanted.filter(|w| w.0 > 0) {
+        let ts = first.saturating_sub(u64::from(pcm.rate) / 4);
+        format.seek(SeekMode::Accurate, SeekTo::TimeStamp { ts, track_id: id }).map_err(err)?;
+        decoder.reset();
+    }
+    // Where the first decoded frame is in the file
+    let mut began = None;
     // The end of the file; a damaged tail keeps what was decoded before it
     while let Ok(packet) = format.next_packet() {
         if packet.track_id() != id {
@@ -42,6 +59,7 @@ pub fn decode(path: &Path) -> Result<Pcm, String> {
             Err(Error::DecodeError(_)) => continue,
             Err(e) => return Err(err(e)),
         };
+        began.get_or_insert(packet.ts());
         let spec = *decoded.spec();
         pcm.rate = spec.rate;
         let need = decoded.capacity();
@@ -55,11 +73,19 @@ pub fn decode(path: &Path) -> Result<Pcm, String> {
             1 => pcm.data.extend(buf.samples().iter().flat_map(|&s| [s, s])),
             n => pcm.data.extend(buf.samples().chunks_exact(n).flat_map(|c| [c[0], c[1]])),
         }
+        if wanted.is_some_and(|(first, long)| pcm.data.len() / 2 >= (first.saturating_sub(began.unwrap_or(0))) as usize + long) {
+            break;
+        }
+    }
+    if let (Some((first, long)), Some(began)) = (wanted, began) {
+        let before = first.checked_sub(began).ok_or("the place could not be found")? as usize;
+        pcm.data.drain(..(before * 2).min(pcm.data.len()));
+        pcm.data.truncate(long * 2);
     }
     if pcm.data.is_empty() {
         return Err(format!("{}: no audio could be decoded", path.display()));
     }
-    Ok(pcm)
+    Ok((pcm, frames))
 }
 
 impl Pcm {
