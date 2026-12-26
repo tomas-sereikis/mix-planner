@@ -3274,7 +3274,7 @@ dependencies = [
 
 [[package]]
 name = "mix-planner"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "access",
  "base64 0.22.1",
