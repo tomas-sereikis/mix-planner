@@ -22,4 +22,5 @@ cat > "$app/Contents/Info.plist" <<'P'
 <key>NSHighResolutionCapable</key><true/>
 </dict></plist>
 P
-codesign --force --sign - "$app"
+# macOS ties the permission to read Documents to this requirement: by the name alone it holds from one build to the next
+codesign --force --sign - -r='designated => identifier "com.tomassereikis.mixplanner"' "$app"
