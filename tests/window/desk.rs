@@ -132,6 +132,11 @@ impl Desk {
     pub fn rows<T>(&mut self, of: impl Fn(&mix_planner::music::library::Track) -> T) -> Vec<T> {
         self.with(|p, _| p.list.found.iter().map(|m| of(&p.tracks[m.index])).collect())
     }
+    /// What is on the screen, a row of pixels after another
+    pub fn picture(&mut self) -> image::RgbaImage {
+        self.frame();
+        self.cx.capture_screenshot(self.window).unwrap()
+    }
     pub fn shot(&mut self, name: &str) {
         self.frame();
         let folder = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("target/pictures");

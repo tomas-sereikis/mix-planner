@@ -28,6 +28,7 @@ pub struct Picture {
     covers: HashMap<String, Arc<RenderImage>>,
     selected: usize,
     head: f64,
+    head_x: f64,
     hover: Hit,
     held: Option<Hit>,
     range: Range,
@@ -38,10 +39,16 @@ pub struct Picture {
 pub type KeyPlace = (usize, f64, f64);
 
 impl Picture {
-    pub fn of(p: &Planner) -> Self {
+    /// `density`: pixels of the screen in one of ours
+    pub fn of(p: &Planner, density: f64) -> Self {
+        // By whole pixels: at parts of one the thin peaks of a waveform would tremble as it runs along
+        let mut view = p.view.clone();
+        view.scroll = (view.scroll * density).round() / density;
         Self {
             mix: p.mix.clone(),
-            view: p.view.clone(),
+            // It stands still in the middle, so it does not take the steps of the rest
+            head_x: p.view.x_of(p.head),
+            view,
             lanes: Lanes::of(p.view.height),
             shown: p.shown,
             waves: p.waves.clone(),
@@ -329,7 +336,7 @@ impl Picture {
         }
     }
     fn playhead(&self, pen: &mut Pen) {
-        let x = self.view.x_of(self.head);
+        let x = self.head_x;
         pen.rect([x, 0.0, 1.0, self.view.height], rgb(look::PLAYHEAD));
         pen.fill_path([(x - 4.5, 0.0), (x + 5.5, 0.0), (x + 0.5, 7.0)], rgb(look::PLAYHEAD));
         if self.mix.tempo_points().iter().any(|p| p.second >= EPS) {

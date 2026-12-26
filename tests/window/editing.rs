@@ -12,6 +12,7 @@ pub const ALL: &[(&str, fn())] = &[
     ("tempo", tempo),
     ("clip-buttons", clip_buttons),
     ("zoom", zoom),
+    ("steady", steady),
     ("bar", bar),
 ];
 
@@ -257,6 +258,36 @@ fn zoom() {
             .collect();
         times.sort_by(f64::total_cmp);
         print!("{scale} px/s: {:.1} ms, at worst {:.1}; ", times[30], times[58]);
+    }
+}
+
+/// While the view runs along the picture only moves: waves and lines go by whole pixels and all together
+fn steady() {
+    let mut desk = Desk::with_set("steady", 2);
+    desk.hover((700.0, 700.0));
+    let second = desk.mix().clips[1].start;
+    for scale in [6.0, 47.3] {
+        desk.zoom_to(scale, second);
+        let mut last = None;
+        for _ in 0..12 {
+            desk.with(|p, cx| {
+                p.view.scroll += 0.37;
+                cx.emit(Moved);
+            });
+            let now = desk.picture();
+            // The waveform of the upper track, without the title line and what stands still at the edges
+            let (rows, columns) = (180..330, 600..1300);
+            if let Some(last) = last.replace(now.clone()) {
+                let off = |shift: u32| -> usize {
+                    rows.clone()
+                        .flat_map(|y| columns.clone().map(move |x| (x, y)))
+                        .filter(|&(x, y)| now.get_pixel(x, y) != last.get_pixel(x + shift, y))
+                        .count()
+                };
+                let least = (0..4).map(off).min().unwrap();
+                assert_eq!(least, 0, "at {scale} px/s {least} pixels changed");
+            }
+        }
     }
 }
 

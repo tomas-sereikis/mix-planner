@@ -60,8 +60,12 @@ impl Screen {
         })
         .detach();
         cx.observe_window_bounds(window, |me, window, cx| {
-            let b = window.inner_window_bounds().get_bounds();
-            let place = [b.origin.x, b.origin.y, b.size.width, b.size.height].map(f32::from);
+            if window.is_fullscreen() {
+                return;
+            }
+            // The place is that of the whole window, the size without the title bar: so it is opened again
+            let (origin, size) = (window.bounds().origin, window.viewport_size());
+            let place = [origin.x, origin.y, size.width, size.height].map(f32::from);
             me.planner.update(cx, |p, _| p.window_moved(place));
         })
         .detach();

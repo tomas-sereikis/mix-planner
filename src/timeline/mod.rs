@@ -41,13 +41,14 @@ fn timeline(planner: Entity<Planner>) -> impl IntoElement {
     let shown = planner.clone();
     canvas(
         move |bounds, window, cx| {
+            let density = window.scale_factor();
             let picture = shown.update(cx, |p, _| {
                 p.view.origin = bounds.origin;
                 (p.view.width, p.view.height) = (f64::from(bounds.size.width), f64::from(bounds.size.height));
                 p.follow_playhead();
                 p.fit_range();
                 p.look_under_pointer();
-                Picture::of(p)
+                Picture::of(p, f64::from(density))
             });
             (picture, window.insert_hitbox(bounds, HitboxBehavior::Normal))
         },
