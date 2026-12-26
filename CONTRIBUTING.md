@@ -15,7 +15,7 @@ git config core.hooksPath .githooks   # once: the checks run before every commit
 - Rust only, no `unsafe`, no file above 600 lines.
 - Every frame counts: the window has to stay smooth and the sound must never break up.
 - The app only reads music files and the collections of DJ software.
-- Tests make no sound. The window tests need music in `~/Music/MusicLibrary` and are skipped without it; most of them look for tracks of the author, so say in the pull request if you could not run them.
+- Tests make no sound. The window tests make up a small music library of their own and drive the whole app with it, on your computer and on GitHub. `MIXPLANNER_MADE_UP=1` has the author's computer do the same.
 
 Good places to start: another DJ program next to `src/music/traktor.rs`, another format in `src/export.rs`.
 

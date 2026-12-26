@@ -69,7 +69,7 @@ cargo run                             # MIXPLANNER_DATA=/some/folder leaves your
 ./check.sh                            # format, Clippy, file sizes and all tests
 ```
 
-`cargo test --test window` drives the whole window with tracks of `~/Music/MusicLibrary`, without a screen or a sound; `-- zoom` runs one scenario. Its pictures are in `target/pictures`. `demo/film.sh` makes the film above, with music made up by `demo/music.py`.
+`cargo test --test window` drives the whole window with a made-up music library, without a screen or a sound; `-- zoom` runs one scenario. Its pictures are in `target/pictures`. `demo/film.sh` makes the film above, with music made up by `demo/music.py`.
 
 A new version: *Actions → Release → Run workflow* on GitHub, and choose which part of the number goes up. It runs the checks, builds the app for both kinds of Mac and puts it on the [releases page](https://github.com/tomas-sereikis/mix-planner/releases). Notes in `docs/releases/v0.2.1.md` are used if they are there, else the list of changes.
 

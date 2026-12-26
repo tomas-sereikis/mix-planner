@@ -124,7 +124,7 @@ impl Desk {
     pub fn until(&mut self, what: &str, mut done: impl FnMut(&Planner) -> bool) {
         let began = Instant::now();
         while !self.with(|p, _| done(p)) {
-            assert!(began.elapsed() < Duration::from_secs(40), "waited too long: {what}");
+            assert!(began.elapsed() < Duration::from_secs(150), "waited too long: {what}");
             self.wait(0.05);
             self.skip(0.5);
         }

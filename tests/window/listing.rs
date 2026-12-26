@@ -164,6 +164,8 @@ fn filters_stay() {
     desk.click("ANY");
     desk.click("folder Techno_Peak");
     desk.keys("down", 5);
+    // The new track starts in view, however long the first one is
+    desk.zoom_to(2.0, 0.0);
     let look = |desk: &mut Desk| desk.with(|p, _| (p.list.filters.clone(), p.list.current, p.head, p.view.scroll));
     let before = look(&mut desk);
     desk.key("enter");
