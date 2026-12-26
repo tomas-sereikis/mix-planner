@@ -107,12 +107,21 @@ impl Backend {
 
     /// Something changed in the folders since the library was read
     pub fn changed_on_disk(&self) -> bool {
+        self.permit(&self.0.settings.lock().unwrap().clone());
         self.0.watch.lock().unwrap().changed()
+    }
+    fn permit(&self, settings: &Settings) {
+        let collection = match &settings.traktor {
+            Traktor::File(path) => Some(path.clone()),
+            _ => None,
+        };
+        self.0.permits.lock().unwrap().over(&settings.folders.iter().cloned().chain(collection).collect::<Vec<_>>());
     }
     /// A folder that cannot be read keeps the tracks it had the last time
     pub fn library(&self) -> Library {
         let _one_at_a_time = self.0.reading.lock().unwrap();
         let settings = self.0.settings.lock().unwrap().clone();
+        self.permit(&settings);
         let file = match &settings.traktor {
             Traktor::Auto => traktor::find(&self.0.folders.home),
             Traktor::Off => None,

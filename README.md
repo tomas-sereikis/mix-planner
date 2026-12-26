@@ -19,8 +19,7 @@ It is free, works without an account, and never changes your music files or Trak
 ## Install
 
 1. [Download the app](https://github.com/tomas-sereikis/mix-planner/releases/latest/download/Mix-Planner.zip), open the zip and move **Mix Planner** to Applications.
-2. Open it. macOS stops it the first time, because the app is not notarized by Apple: press **Done**.
-3. Go to **System Settings → Privacy & Security**, scroll down and press **Open Anyway**. macOS asks this once.
+2. Open it. Apple has checked it, so macOS only asks whether you want to open an app from the internet.
 
 Runs on macOS 12 and later, on Apple silicon and Intel.
 
@@ -71,7 +70,7 @@ cargo run                             # MIXPLANNER_DATA=/some/folder leaves your
 
 `cargo test --test window` drives the whole window with a made-up music library, without a screen or a sound; `-- zoom` runs one scenario. Its pictures are in `target/pictures`. `demo/film.sh` makes the film above, with music made up by `demo/music.py`.
 
-A new version: *Actions → Release → Run workflow* on GitHub, and choose which part of the number goes up. It runs the checks, builds the app for both kinds of Mac and puts it on the [releases page](https://github.com/tomas-sereikis/mix-planner/releases). Notes in `docs/releases/v0.2.1.md` are used if they are there, else the list of changes.
+A new version: *Actions → Release → Run workflow* on GitHub, and choose which part of the number goes up. It runs the checks, builds the app for both kinds of Mac and puts it on the [releases page](https://github.com/tomas-sereikis/mix-planner/releases). `./release.sh patch` does the same from a Mac that has the signing keys, and installs it there. Notes in `docs/releases/v0.2.1.md` are used if they are there, else the list of changes.
 
 | Where                   | What                                                                                      |
 | ----------------------- | ----------------------------------------------------------------------------------------- |

@@ -1,6 +1,7 @@
 //! The files behind the app: the library with the user's own marks, saved mixes, and what the analysis found out.
 //! Everything here may take a while, so it is called away from the window.
 mod library;
+mod permits;
 mod settings;
 mod watch;
 mod waves;
@@ -13,6 +14,7 @@ use crate::music::{audio, beatgrid};
 use crate::play::{Kind, Player};
 use crate::store::{self, MixSummary, Store};
 pub use library::{Collection, Library};
+use permits::Permits;
 use serde::{Deserialize, Serialize};
 pub use settings::{Settings, Traktor};
 use std::collections::hash_map::DefaultHasher;
@@ -45,6 +47,7 @@ struct Inside {
     folders: Folders,
     settings: Mutex<Settings>,
     watch: Mutex<Watch>,
+    permits: Mutex<Permits>,
     /// The library is being read
     reading: Mutex<()>,
     mixes: Store,
@@ -107,6 +110,7 @@ impl Backend {
         Ok(Self(Arc::new(Inside {
             settings: Mutex::new(Settings::read(&folders.data.join("settings.json"), &folders.home)),
             watch: Mutex::default(),
+            permits: Mutex::new(Permits::read(folders.data.join("permits.json"))),
             reading: Mutex::default(),
             mixes: Store::new(folders.data.join("mixes"))?,
             grids: Mutex::new(read(&folders.data.join("grids.json"))),

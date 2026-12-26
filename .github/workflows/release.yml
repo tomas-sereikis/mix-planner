@@ -1,8 +1,6 @@
 name: Release
-# A new version with one press: Actions → Release → Run workflow. A tag that is pushed by hand is released too.
+# A new version with one press: Actions → Release → Run workflow. `./release.sh` does the same from a Mac.
 on:
-  push:
-    tags: ["v*"]
   workflow_dispatch:
     inputs:
       part:
@@ -31,15 +29,11 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: Version
         run: |
-          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
-            test "$GITHUB_REF_NAME" = "v$(./version.sh)"
-          else
-            ./version.sh "$PART"
-            git config user.name "github-actions[bot]"
-            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git commit -qam "Version $(./version.sh)"
-            git tag "v$(./version.sh)"
-          fi
+          ./version.sh "$PART"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -qam "Version $(./version.sh)"
+          git tag "v$(./version.sh)"
           echo "TAG=v$(./version.sh)" >> "$GITHUB_ENV"
       - name: Signature
         env:
@@ -72,7 +66,6 @@ jobs:
         run: |
           if [[ -n "$SIGN_AS" ]]; then ./notarize.sh; else ditto -c -k --keepParent "target/release/Mix Planner.app" Mix-Planner.zip; fi
       - name: Version on main
-        if: github.ref_type != 'tag'
         run: git push --atomic origin HEAD:main "$TAG"
       - name: Release
         run: |
