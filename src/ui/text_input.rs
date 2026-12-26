@@ -1,19 +1,24 @@
-//! A line of text that can be typed in: cursor, selection, clipboard, and letters composed by the system.
+//! A line of text that can be typed in, or an area of lines: cursor, selection, clipboard, and letters composed by the system.
 use super::look::{self, faint};
 use gpui::prelude::*;
 use gpui::{
     actions, canvas, div, fill, point, px, rgb, size, App, Bounds, ClipboardItem, CursorStyle, ElementInputHandler, EntityInputHandler, EventEmitter,
     FocusHandle, Focusable, KeyBinding, MouseButton, MouseDownEvent, MouseMoveEvent, Pixels, Point, ShapedLine, SharedString, TextAlign, TextRun,
-    UTF16Selection, UnderlineStyle, Window,
+    UTF16Selection, UnderlineStyle, Window, WrappedLine,
 };
 use std::ops::Range;
 use unicode_segmentation::UnicodeSegmentation;
 
-actions!(text_input, [Backspace, Delete, DeleteWord, Left, Right, SelectLeft, SelectRight, Home, End, SelectHome, SelectEnd, SelectAll, Paste, Cut, Copy]);
+actions!(
+    text_input,
+    [Up, Down, Backspace, Delete, DeleteWord, Left, Right, SelectLeft, SelectRight, Home, End, SelectHome, SelectEnd, SelectAll, Paste, Cut, Copy]
+);
 
 pub fn bind_keys(cx: &mut App) {
     let here = Some("TextInput");
     cx.bind_keys([
+        KeyBinding::new("up", Up, here),
+        KeyBinding::new("down", Down, here),
         KeyBinding::new("backspace", Backspace, here),
         KeyBinding::new("alt-backspace", DeleteWord, here),
         KeyBinding::new("delete", Delete, here),
@@ -37,6 +42,60 @@ pub fn bind_keys(cx: &mut App) {
 /// The text was changed by typing
 pub struct Typed;
 
+/// From one line of an area to the next
+const LINE: Pixels = px(18.0);
+
+/// The text as it was painted last
+enum Shape {
+    Line(Box<ShapedLine>),
+    /// Each with the place of its first letter in the text; long ones go on in the next row
+    Area(Vec<(usize, WrappedLine)>),
+}
+impl Shape {
+    /// Where the cursor stands before a letter: the left end of it, and the top of its row
+    fn place(&self, index: usize) -> Point<Pixels> {
+        match self {
+            Self::Line(line) => point(line.x_for_index(index), px(0.0)),
+            Self::Area(lines) => {
+                let mut top = px(0.0);
+                for (start, line) in lines {
+                    if index <= start + line.len() {
+                        let place = line.position_for_index(index - start, LINE).unwrap_or_default();
+                        return point(place.x, top + place.y);
+                    }
+                    top += line.size(LINE).height;
+                }
+                point(px(0.0), top)
+            }
+        }
+    }
+    fn index(&self, at: Point<Pixels>) -> usize {
+        match self {
+            Self::Line(line) => line.closest_index_for_x(at.x),
+            Self::Area(lines) => {
+                let mut top = px(0.0);
+                let mut end = 0;
+                for (start, line) in lines {
+                    let height = line.size(LINE).height;
+                    end = start + line.len();
+                    if at.y < top + height {
+                        let (Ok(i) | Err(i)) = line.closest_index_for_position(point(at.x, (at.y - top).max(px(0.0))), LINE);
+                        return start + i.min(line.len());
+                    }
+                    top += height;
+                }
+                end
+            }
+        }
+    }
+    fn height(&self) -> Pixels {
+        match self {
+            Self::Line(_) => LINE,
+            Self::Area(lines) => lines.iter().fold(px(0.0), |sum, (_, line)| sum + line.size(LINE).height),
+        }
+    }
+}
+
 pub struct TextInput {
     focus: FocusHandle,
     text: String,
@@ -46,12 +105,13 @@ pub struct TextInput {
     reversed: bool,
     /// Letters still being composed
     marked: Option<Range<usize>>,
-    line: Option<ShapedLine>,
+    shape: Option<Shape>,
     /// Of the text, which may stick out of the field
     bounds: Bounds<Pixels>,
     field: Bounds<Pixels>,
     selecting: bool,
     centered: bool,
+    area: bool,
 }
 impl EventEmitter<Typed> for TextInput {}
 impl Focusable for TextInput {
@@ -69,15 +129,23 @@ impl TextInput {
             selected: 0..0,
             reversed: false,
             marked: None,
-            line: None,
+            shape: None,
             bounds: Bounds::default(),
             field: Bounds::default(),
             selecting: false,
             centered: false,
+            area: false,
         }
     }
     pub fn centered(self) -> Self {
         Self { centered: true, ..self }
+    }
+    /// Of several lines, as high as what it is put in
+    pub fn area(self) -> Self {
+        Self { area: true, ..self }
+    }
+    pub fn new_line(&mut self, cx: &mut Context<Self>) {
+        self.replace(None, "\n", cx);
     }
     pub fn text(&self) -> &str {
         &self.text
@@ -147,7 +215,7 @@ impl TextInput {
     }
 
     fn place_at(&self, position: Point<Pixels>) -> usize {
-        self.line.as_ref().filter(|_| !self.text.is_empty()).map_or(0, |line| line.closest_index_for_x(position.x - self.bounds.left()))
+        self.shape.as_ref().filter(|_| !self.text.is_empty()).map_or(0, |shape| shape.index(position - self.bounds.origin))
     }
     fn pressed(&mut self, event: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         let was_typing = self.focus.is_focused(window);
@@ -234,9 +302,10 @@ impl EntityInputHandler for TextInput {
         }
     }
     fn bounds_for_range(&mut self, range: Range<usize>, bounds: Bounds<Pixels>, _: &mut Window, _: &mut Context<Self>) -> Option<Bounds<Pixels>> {
-        let (range, line) = (self.range_from(&range), self.line.as_ref()?);
-        let x = |place| self.bounds.left() + line.x_for_index(place);
-        Some(Bounds::from_corners(point(x(range.start), bounds.top()), point(x(range.end), bounds.bottom())))
+        let (range, shape) = (self.range_from(&range), self.shape.as_ref()?);
+        let [from, to] = [range.start, range.end].map(|i| self.bounds.origin + shape.place(i));
+        let bottom = if self.area { to.y + LINE } else { bounds.bottom() };
+        Some(Bounds::from_corners(from, point(to.x, bottom)))
     }
     fn selection_bounds_for_range(&mut self, range: Range<usize>, bounds: Bounds<Pixels>, window: &mut Window, cx: &mut Context<Self>) -> Vec<Bounds<Pixels>> {
         self.bounds_for_range(range, bounds, window, cx).into_iter().collect()
@@ -263,7 +332,11 @@ impl TextInput {
         let marked = self.marked.clone().unwrap_or(0..0);
         let runs = [run(marked.start, false), run(marked.len(), true), run(shown.len() - marked.end, false)];
         let runs: Vec<TextRun> = runs.into_iter().filter(|r| r.len > 0).collect();
-        let line = window.text_system().shape_line(shown, style.font_size.to_pixels(window.rem_size()), &runs, None);
+        let font = style.font_size.to_pixels(window.rem_size());
+        if self.area {
+            return self.paint_area(bounds, shown, font, &runs, window, cx);
+        }
+        let line = window.text_system().shape_line(shown, font, &runs, None);
 
         let typing = self.focus.is_focused(window) && window.is_window_active();
         // Long texts are held so that the cursor can be seen
@@ -280,7 +353,55 @@ impl TextInput {
         }
         self.field = bounds;
         self.bounds = Bounds { origin: point(left, bounds.top()), size: bounds.size };
-        self.line = Some(line);
+        self.shape = Some(Shape::Line(Box::new(line)));
+    }
+    fn paint_area(&mut self, bounds: Bounds<Pixels>, shown: SharedString, font: Pixels, runs: &[TextRun], window: &mut Window, cx: &mut Context<Self>) {
+        let lines = window.text_system().shape_text(shown, font, runs, Some(bounds.size.width - px(2.0)), None).unwrap_or_default();
+        let mut start = 0;
+        let lines = lines.into_iter().map(|line| {
+            let at = start;
+            start += line.len() + 1;
+            (at, line)
+        });
+        let shape = Shape::Area(lines.collect());
+        let place = |i: usize| if self.text.is_empty() { Point::default() } else { shape.place(i) };
+        let typing = self.focus.is_focused(window) && window.is_window_active();
+        let cursor = place(self.cursor());
+        // Scrolled so that the cursor can be seen
+        let lowest = (shape.height() - bounds.size.height).max(px(0.0));
+        let scroll = (cursor.y + LINE - bounds.size.height).max(px(0.0)).min(lowest);
+        let origin = point(bounds.left(), bounds.top() - scroll);
+        if typing && !self.selected.is_empty() {
+            let (from, to) = (place(self.selected.start), place(self.selected.end));
+            let mut top = from.y;
+            while top <= to.y {
+                let left = if top == from.y { from.x } else { px(0.0) };
+                let right = if top == to.y { to.x } else { bounds.size.width };
+                window.paint_quad(fill(Bounds { origin: origin + point(left, top), size: size(right - left, LINE) }, faint(look::DECK_A, 0.35)));
+                top += LINE;
+            }
+        }
+        if let Shape::Area(lines) = &shape {
+            let mut top = origin.y;
+            for (_, line) in lines {
+                let _ = line.paint(point(origin.x, top), LINE, TextAlign::Left, None, window, cx);
+                top += line.size(LINE).height;
+            }
+        }
+        if typing && self.selected.is_empty() {
+            window.paint_quad(fill(Bounds { origin: origin + cursor, size: size(px(1.5), LINE) }, rgb(0xffffff)));
+        }
+        (self.field, self.bounds, self.shape) = (bounds, Bounds { origin, size: bounds.size }, Some(shape));
+    }
+    /// To the row above or below; in a field of one line these keys are for others
+    fn step(&mut self, rows: f32, cx: &mut Context<Self>) {
+        match &self.shape {
+            Some(shape) if self.area => {
+                let at = shape.place(self.cursor()) + point(px(0.0), LINE * (rows + 0.5));
+                self.move_to(if at.y < px(0.0) { 0 } else { shape.index(at) }, cx);
+            }
+            _ => cx.propagate(),
+        }
     }
 }
 
@@ -299,6 +420,8 @@ impl Render for TextInput {
             .key_context("TextInput")
             .track_focus(&self.focus)
             .cursor(CursorStyle::IBeam)
+            .on_action(cx.listener(|me, _: &Up, _, cx| me.step(-1.0, cx)))
+            .on_action(cx.listener(|me, _: &Down, _, cx| me.step(1.0, cx)))
             .on_action(cx.listener(|me, _: &Backspace, _, cx| me.delete_to(me.before(me.cursor()), cx)))
             .on_action(cx.listener(|me, _: &DeleteWord, _, cx| me.delete_to(me.word_before(me.cursor()), cx)))
             .on_action(cx.listener(|me, _: &Delete, _, cx| me.delete_to(me.after(me.cursor()), cx)))
@@ -318,11 +441,12 @@ impl Render for TextInput {
             }))
             .on_action(cx.listener(|me, _: &Paste, _, cx| {
                 if let Some(text) = cx.read_from_clipboard().and_then(|c| c.text()) {
-                    me.replace(None, &text.replace('\n', " "), cx);
+                    let text = if me.area { text } else { text.replace('\n', " ") };
+                    me.replace(None, &text, cx);
                 }
             }))
             .on_mouse_down(MouseButton::Left, cx.listener(Self::pressed))
             .on_mouse_move(cx.listener(Self::dragged))
-            .child(canvas(|_, _, _| (), paint).w_full().h(px(20.0)))
+            .child(canvas(|_, _, _| (), paint).w_full().map(|c| if self.area { c.h_full() } else { c.h(px(20.0)) }))
     }
 }

@@ -1,4 +1,4 @@
-//! Crashes: what went wrong is written down beside the mixes, and sent only when the user presses Send at the next start.
+//! What the user sends to the maker. Crashes: what went wrong is written down beside the mixes, and sent only when the user presses Send at the next start.
 //! No names of tracks and no places of files are in it.
 use std::backtrace::Backtrace;
 use std::io::Write;
@@ -48,7 +48,7 @@ fn describe(info: &PanicHookInfo) -> String {
     let said = payload.downcast_ref::<&str>().map(ToString::to_string).or_else(|| payload.downcast_ref::<String>().cloned()).unwrap_or_default();
     let place = info.location().map_or_else(String::new, |l| format!("{}:{}", short(l.file()), l.line()));
     let calls = Backtrace::force_capture().to_string();
-    format!("Mix Planner {}, macOS {}, {}\n{place}: {}\n{}\n", env!("CARGO_PKG_VERSION"), system(), std::env::consts::ARCH, plain(&said), names(&calls))
+    format!("{}\n{place}: {}\n{}\n", about(), plain(&said), names(&calls))
 }
 /// The end of a path of the source: the rest is of the computer it was built on
 fn short(file: &str) -> String {
@@ -70,6 +70,11 @@ fn system() -> String {
     let about = std::fs::read_to_string("/System/Library/CoreServices/SystemVersion.plist").unwrap_or_default();
     let version = about.split_once("<key>ProductVersion</key>").and_then(|(_, rest)| rest.split_once("<string>")?.1.split_once("</string>"));
     version.map_or_else(|| "?".into(), |(v, _)| v.to_string())
+}
+
+/// What is told with a wish or a question
+pub fn about() -> String {
+    format!("Mix Planner {}, macOS {}, {}", env!("CARGO_PKG_VERSION"), system(), std::env::consts::ARCH)
 }
 
 /// Sends it, with what the user wrote. Takes a while

@@ -6,7 +6,7 @@ use crate::model::Edge;
 use crate::planner::{Menu, Moved, Planner};
 use crate::timeline::TimelineView;
 use crate::ui::controls::raised;
-use crate::ui::crash::{Answer, Crash};
+use crate::ui::letter::{Answer, Letter};
 use crate::ui::look;
 use crate::ui::menus::curtain;
 use crate::ui::text_input::{TextInput, Typed};
@@ -30,8 +30,8 @@ pub struct Screen {
     name: Entity<TextInput>,
     tempo: Entity<TextInput>,
     tag: Entity<TextInput>,
-    /// The last run crashed: nothing else can be done until that is answered
-    crash: Option<Entity<Crash>>,
+    /// Something for the maker is being written: nothing else can be done meanwhile
+    letter: Option<Entity<Letter>>,
     focus: FocusHandle,
     /// The line under the timeline is held: height of the timeline and place of the mouse when it was taken
     split: Option<(f64, f64)>,
@@ -87,18 +87,12 @@ impl Screen {
         .detach();
         let focus = cx.focus_handle();
         focus.focus(window, cx);
-        let crash = Crash::ask(data, window, cx);
-        if let Some(crash) = &crash {
-            cx.subscribe_in(crash, window, |me, _, answer: &Answer, window, cx| {
-                if matches!(answer, Answer::Closed) {
-                    me.crash = None;
-                }
-                me.focus.focus(window, cx);
-                cx.notify();
-            })
-            .detach();
+        let crash = Letter::of_crash(data, window, cx);
+        let mut screen = Self { planner, timeline, list, search, name, tempo, tag, letter: None, focus, split: None };
+        if let Some(letter) = crash {
+            screen.show(letter, window, cx);
         }
-        Self { planner, timeline, list, search, name, tempo, tag, crash, focus, split: None }
+        screen
     }
     pub fn open(backend: Backend, window: &mut Window, cx: &mut gpui::App) -> Entity<Self> {
         let data = backend.data().to_path_buf();
@@ -109,6 +103,18 @@ impl Screen {
         &self.planner
     }
 
+    fn show(&mut self, letter: Entity<Letter>, window: &mut Window, cx: &mut Context<Self>) {
+        cx.subscribe_in(&letter, window, |me, _, answer: &Answer, window, cx| {
+            if matches!(answer, Answer::Closed) {
+                me.letter = None;
+            }
+            me.focus.focus(window, cx);
+            cx.notify();
+        })
+        .detach();
+        self.letter = Some(letter);
+        cx.notify();
+    }
     fn typing(&self, window: &Window, cx: &gpui::App) -> Typing {
         let fields = [(&self.search, Typing::Search), (&self.name, Typing::Name), (&self.tempo, Typing::Tempo), (&self.tag, Typing::Tag)];
         fields.into_iter().find(|(field, _)| field.focus_handle(cx).is_focused(window)).map_or(Typing::Nowhere, |f| f.1)
@@ -132,6 +138,10 @@ impl Screen {
                 i.set_text("", cx);
                 i.start(window, cx);
             });
+        }
+        if self.planner.update(cx, |p, _| std::mem::take(&mut p.wants_letter)) {
+            let letter = Letter::feedback(window, cx);
+            self.show(letter, window, cx);
         }
         if wants_name {
             self.name.update(cx, |i, cx| i.start(window, cx));
@@ -190,13 +200,11 @@ impl Screen {
 
     fn key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         let stroke = &event.keystroke;
-        if let Some(crash) = self.crash.clone() {
-            match stroke.key.as_str() {
-                "enter" => crash.update(cx, Crash::send),
-                "escape" => crash.update(cx, Crash::close),
-                _ => return,
+        if let Some(letter) = self.letter.clone() {
+            if letter.update(cx, |l, cx| l.key(&stroke.key, stroke.modifiers.platform, window, cx)) {
+                cx.stop_propagation();
             }
-            return cx.stop_propagation();
+            return;
         }
         let (key, typing) = (stroke.key.as_str(), self.typing(window, cx));
         let command = stroke.modifiers.platform || stroke.modifiers.control;
@@ -412,6 +420,6 @@ impl Render for Screen {
             .children(curtain)
             .children(tags)
             .children(self.ghost(cx))
-            .children(self.crash.clone())
+            .children(self.letter.clone())
     }
 }

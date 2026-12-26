@@ -103,6 +103,8 @@ pub struct Planner {
     pub wants_name: bool,
     /// The tags of a folder were opened: the cursor goes to their field
     pub wants_tag: bool,
+    /// Feedback was pressed
+    pub wants_letter: bool,
     /// The edge of the folder tree is held: its width less the place of the mouse when it was taken
     pub tree_edge: Option<f32>,
     watching: Option<Task<()>>,
@@ -154,6 +156,7 @@ impl Planner {
             wave_column: Default::default(),
             wants_name: false,
             wants_tag: false,
+            wants_letter: false,
             tree_edge: None,
             watching: None,
             wrong_library: None,

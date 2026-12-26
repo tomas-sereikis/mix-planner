@@ -87,6 +87,11 @@ impl Planner {
             .children(tags.map(|t| part(heading("TAGS"), t.into_any_element())))
             .child(part(heading("YEAR"), year))
             .child(part(heading("ADDED"), added))
+            .child(div().flex_1())
+            .child(button("feedback", "Feedback", false).tooltip(tip("Say what is missing, wrong or good")).on_click(cx.listener(|me, _, _, cx| {
+                me.wants_letter = true;
+                cx.notify();
+            })))
     }
 
     fn dropdown(id: &'static str, shown: SharedString, set: bool, opens: Menu, open: Option<AnyElement>, cx: &mut Context<Self>) -> AnyElement {

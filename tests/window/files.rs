@@ -1,7 +1,7 @@
 use crate::desk::Desk;
 use crate::editing::same;
 
-pub const ALL: &[(&str, fn())] = &[("steps", steps), ("as-left", as_left), ("naming", naming), ("export", export), ("crash", crash)];
+pub const ALL: &[(&str, fn())] = &[("steps", steps), ("as-left", as_left), ("naming", naming), ("export", export), ("crash", crash), ("feedback", feedback)];
 const NAME: &str = "qa <b>set</b>";
 
 /// Undo and redo outlive closing the app
@@ -118,49 +118,90 @@ fn export() {
     }
 }
 
-/// After a crash the report is offered once, and goes out only when asked to
-fn crash() {
+/// Takes the place of the form everything is sent to, and gives what came
+fn receiver(last_words: &'static str) -> std::thread::JoinHandle<String> {
     use std::io::{Read, Write};
     let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     std::env::set_var("MIXPLANNER_REPORTS", format!("http://{}/", server.local_addr().unwrap()));
-    let post = std::thread::spawn(move || {
+    std::thread::spawn(move || {
         let (mut stream, _) = server.accept().unwrap();
         let mut got = String::new();
         let mut piece = [0; 4096];
-        while !got.contains("the+end") && !got.contains("the%20end") {
+        while !got.contains(last_words) {
             let n = stream.read(&mut piece).unwrap();
             assert!(n > 0, "{got}");
-            got += &String::from_utf8_lossy(&piece[..n]);
+            got += &String::from_utf8_lossy(&piece[..n]).replace("%20", " ").replace("%0A", "\n").replace("%40", "@").replace("%3A", ":");
         }
         stream.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n").unwrap();
         got
-    });
+    })
+}
+fn sent(desk: &mut Desk) {
+    desk.click("letter send");
+    for _ in 0..200 {
+        desk.wait(0.05);
+        if desk.find("letter close").is_some() {
+            return;
+        }
+    }
+    panic!("not sent");
+}
+
+/// After a crash the report is offered once, and goes out only when asked to
+fn crash() {
+    let post = receiver("the end");
     let desk = Desk::with_set("crash", 1);
     let report = "Mix Planner 1.0.0, macOS 15.6, aarch64\nsrc/play/mixer.rs:120: index out of bounds\n  mix_planner::play::mixer::Mixer::render\n  the end";
     std::fs::write(desk.data.join("crash-before.txt"), report).unwrap();
     let mut desk = desk.reopen();
-    assert!(desk.find("crash").is_some());
+    assert!(desk.find("letter").is_some());
     // The keys belong to the question
     desk.type_text("moved a track");
     assert!(desk.with(|p, _| !p.sound.is_active()) && desk.mix().clips.len() == 1);
     desk.shot("crash");
-    desk.click("crash show");
+    desk.click("letter show");
     desk.shot("crash-shown");
-    desk.click("crash send");
-    for _ in 0..100 {
-        desk.wait(0.05);
-        if desk.find("crash close").is_some() {
-            break;
-        }
-    }
+    sent(&mut desk);
     let got = post.join().unwrap();
     assert!(got.starts_with("POST") && got.contains("moved") && got.contains("mixer.rs"), "{got}");
     assert!(!desk.data.join("crash-before.txt").exists());
     desk.shot("crash-sent");
     desk.key("enter");
-    assert!(desk.find("crash").is_none());
+    assert!(desk.find("letter").is_none());
     desk.key("space");
     assert!(desk.with(|p, _| p.sound.is_playing()));
     let mut desk = desk.reopen();
-    assert!(desk.find("crash").is_none(), "asked once");
+    assert!(desk.find("letter").is_none(), "asked once");
+}
+
+fn feedback() {
+    let post = receiver(std::env::consts::ARCH);
+    let mut desk = Desk::with_set("feedback", 1);
+    desk.click("feedback");
+    desk.type_text("away");
+    desk.key("escape");
+    assert!(desk.find("letter").is_none());
+    desk.click("feedback");
+    // Nothing is written yet: nothing is sent
+    desk.click("letter send");
+    assert!(desk.find("letter send").is_some());
+    let long = "this line is so long that it has to go on in the next row of the field and even a little further than that";
+    desk.type_text(long);
+    desk.key("enter");
+    desk.type_text("second");
+    desk.key("up");
+    desk.key("up");
+    desk.key("cmd-left");
+    desk.type_text("first ");
+    desk.key("tab");
+    desk.type_text("dj@example.com");
+    desk.shot("feedback");
+    assert!(desk.mix().clips.len() == 1 && desk.with(|p, _| !p.sound.is_active()), "the keys belong to the letter");
+    sent(&mut desk);
+    let got = post.join().unwrap();
+    assert!(got.contains(&format!("first {long}\nsecond")) && got.contains("Answer to: dj@example.com") && got.contains("Mix Planner"), "{got}");
+    desk.shot("feedback-sent");
+    desk.click("letter close");
+    desk.key("space");
+    assert!(desk.find("letter").is_none() && desk.with(|p, _| p.sound.is_playing()));
 }
