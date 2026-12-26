@@ -204,6 +204,14 @@ canvas.addEventListener('pointercancel', () => {
   draw()
 })
 
+// The newest version beside the button; without an answer nothing is shown
+fetch('https://api.github.com/repos/tomas-sereikis/mix-planner/releases/latest')
+  .then((reply) => reply.json())
+  .then(({ tag_name: tag }) => {
+    const version = document.getElementById('version')
+    if (tag) Object.assign(version, { textContent: `Version ${tag.slice(1)}.`, hidden: false })
+  })
+  .catch(() => {})
 new ResizeObserver(draw).observe(canvas)
 document.fonts.ready.then(draw)
 const waves = await (await fetch('waves.json')).json()

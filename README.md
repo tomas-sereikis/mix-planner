@@ -1,5 +1,7 @@
 # Mix Planner
 
+[![Version](https://img.shields.io/github/v/release/tomas-sereikis/mix-planner?label=version&color=5b94ff)](https://github.com/tomas-sereikis/mix-planner/releases) [![Check](https://github.com/tomas-sereikis/mix-planner/actions/workflows/check.yml/badge.svg)](https://github.com/tomas-sereikis/mix-planner/actions/workflows/check.yml)
+
 **Put a DJ mix together in minutes, and hear it before you play it.**
 
 A free macOS app. Drop in your music folder, get offered what fits next, lay the tracks on a timeline already on the beat, press play.
@@ -69,7 +71,7 @@ cargo run                             # MIXPLANNER_DATA=/some/folder leaves your
 
 `cargo test --test window` drives the whole window with tracks of `~/Music/MusicLibrary`, without a screen or a sound; `-- zoom` runs one scenario. Its pictures are in `target/pictures`. `demo/film.sh` makes the film above, with music made up by `demo/music.py`.
 
-A release is a tag: push `v0.2.1` and GitHub builds the app for both kinds of Mac and puts it on the releases page.
+A new version: *Actions → Release → Run workflow* on GitHub, and choose which part of the number goes up. It runs the checks, builds the app for both kinds of Mac and puts it on the [releases page](https://github.com/tomas-sereikis/mix-planner/releases). Notes in `docs/releases/v0.2.1.md` are used if they are there, else the list of changes.
 
 | Where                   | What                                                                                      |
 | ----------------------- | ----------------------------------------------------------------------------------------- |
