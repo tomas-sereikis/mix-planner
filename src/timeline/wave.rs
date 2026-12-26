@@ -1,0 +1,177 @@
+//! A clip's waveform with the EQ applied, its beats, bars and numbered 32s, and the lines of the shown band.
+use super::paint::Picture;
+use super::places::{span, HEADER};
+use crate::backend::Wave;
+use crate::model::Clip;
+use crate::planner::Shown;
+use crate::ui::look::{self, faint, letters};
+use crate::ui::pen::Pen;
+use gpui::rgb;
+
+/// Low, mid, high: colour and share of the height. Painted over each other in this order
+const COLORS: [(u32, f64); 3] = [(0x2f6bff, 0.46), (0xff9a1f, 0.33), (0xf4f4f4, 0.2)];
+const WHITE: u32 = 0xffffff;
+
+/// The part of a clip on the screen
+struct Strip<'a> {
+    picture: &'a Picture,
+    j: usize,
+    clip: &'a Clip,
+    left: f64,
+    right: f64,
+    top: f64,
+    height: f64,
+    /// Pixels in a beat
+    beat: f64,
+}
+
+impl Strip<'_> {
+    fn track_second(&self, x: f64) -> f64 {
+        self.picture.mix.to_track(self.clip, self.picture.view.second_at(x))
+    }
+    fn x_of(&self, second: f64) -> f64 {
+        self.picture.view.x_of(self.picture.mix.to_mix(self.clip, second))
+    }
+    fn lines(&self, pen: &mut Pen, seconds: impl IntoIterator<Item = f64>, alpha: f32) {
+        let width = 1.0 / pen.density();
+        for x in seconds.into_iter().map(|s| self.x_of(s)) {
+            if (self.left..=self.right).contains(&x) {
+                pen.rect([x, self.top, width, self.height], faint(WHITE, alpha));
+            }
+        }
+    }
+}
+
+impl Picture {
+    pub(super) fn wave(&self, pen: &mut Pen, j: usize) {
+        let clip = &self.mix.clips[j];
+        let (left, right) = span(&self.mix, &self.view, j);
+        let strip = Strip {
+            picture: self,
+            j,
+            clip,
+            left: left.max(0.0),
+            right: right.min(self.view.width),
+            top: self.lanes.top(j) + HEADER,
+            height: self.lanes.lane - HEADER - 1.0,
+            beat: clip.track.beat() / self.mix.rate(&clip.track) * self.view.scale,
+        };
+        if strip.right <= strip.left {
+            return;
+        }
+        pen.within([strip.left, strip.top, strip.right - strip.left, strip.height], |pen| {
+            strip.phrases(pen);
+            let Some(wave) = self.waves.get(&clip.track.file) else {
+                let note = if self.failed.contains(&clip.track.file) { "Could not read this file" } else { "Analysing…" };
+                pen.text(note, [strip.left + 8.0, strip.top, strip.height], letters(11.0, 0x777777));
+                return;
+            };
+            strip.bands(pen, wave);
+            strip.beats(pen);
+            strip.numbers(pen);
+            strip.volumes(pen);
+        });
+    }
+}
+
+impl Strip<'_> {
+    /// Every other 32 is a little lighter
+    fn phrases(&self, pen: &mut Pen) {
+        let phrases = self.clip.track.phrases();
+        for (i, &line) in phrases.iter().enumerate().skip(1).step_by(2) {
+            let end = phrases.get(i + 1).copied().unwrap_or(line + 32.0 * self.clip.track.beat());
+            let (from, to) = (self.x_of(line).max(self.left), self.x_of(end).min(self.right));
+            if to > from {
+                pen.rect([from, self.top, to - from, self.height], faint(WHITE, 0.055));
+            }
+        }
+    }
+    fn bands(&self, pen: &mut Pen, wave: &Wave) {
+        let step = 1.0 / pen.density();
+        // On whole pixels of the content, so that the picture does not tremble while it scrolls
+        let first = ((self.left + self.picture.view.scroll) / step).floor() * step - self.picture.view.scroll;
+        let count = ((self.right - first) / step).ceil() as usize + 1;
+        let mut heights = COLORS.map(|_| Vec::with_capacity(count));
+        let (start, per_step) = (self.track_second(first) * wave.fps, (self.track_second(first + step) - self.track_second(first)) * wave.fps);
+        for i in 0..count {
+            let from = start + i as f64 * per_step;
+            let gains = self.picture.mix.gains(self.j, self.picture.view.second_at(first + i as f64 * step));
+            for (k, band) in wave.bands.iter().enumerate() {
+                heights[k].push((level(band, from, from + per_step) / 99.0).powf(1.3) * gains[k] * gains[3] * self.height * COLORS[k].1);
+            }
+        }
+        let middle = self.top + self.height / 2.0 + 4.0;
+        for ((color, _), heights) in COLORS.into_iter().zip(&heights) {
+            let x = |i: usize| first + i as f64 * step;
+            let above = heights.iter().enumerate().map(|(i, h)| (x(i), middle - h));
+            let below = heights.iter().enumerate().rev().map(|(i, h)| (x(i), middle + h));
+            pen.fill_path(above.chain(below), rgb(color));
+        }
+    }
+    /// Lines for beats, bars and every 8 beats, as far as there is room for them
+    fn beats(&self, pen: &mut Pen) {
+        let (track, beat) = (&self.clip.track, self.clip.track.beat());
+        let origin = track.grid.unwrap_or(0.0);
+        if self.beat * 4.0 >= 7.0 {
+            let number = |x: f64| ((self.track_second(x) - origin) / beat).ceil() as i64;
+            let (first, last) = (number(self.left), number(self.right));
+            let at = |k: i64| origin + k as f64 * beat;
+            if self.beat >= 9.0 {
+                self.lines(pen, (first..=last).filter(|k| k % 4 != 0).map(at), 0.1);
+            }
+            self.lines(pen, (first..=last).filter(|k| k % 4 == 0).map(at), 0.26);
+        }
+        if self.beat * 8.0 >= 12.0 {
+            self.lines(pen, track.lines(8), 0.42);
+        }
+    }
+    fn numbers(&self, pen: &mut Pen) {
+        for (i, &second) in self.clip.track.phrases().iter().enumerate() {
+            let x = self.x_of(second);
+            if x < self.left - 40.0 || x > self.right {
+                continue;
+            }
+            let half = 0.5 / pen.density();
+            pen.rect([x - half, self.top, 2.0 / pen.density(), self.height], rgb(WHITE));
+            if self.beat * 32.0 >= 20.0 {
+                let (number, look) = ((i + 1).to_string(), letters(10.0, 0).bold());
+                let width = pen.width(&number, look) + 6.0;
+                pen.rect([x, self.top, width, 13.0], rgb(WHITE));
+                pen.text(number, [x + 3.0, self.top, 13.0], look);
+            }
+        }
+    }
+    /// The lines of the shown band over the transitions into and out of the clip
+    fn volumes(&self, pen: &mut Pen) {
+        let Shown::Band(band) = self.picture.shown else { return };
+        let (mix, view) = (&self.picture.mix, &self.picture.view);
+        let color = look::band(self.picture.shown).1;
+        for k in [self.j, self.j + 1] {
+            let Some(clip) = mix.clips.get(k).filter(|c| k > 0 && c.overlap > 0.0) else { continue };
+            let from = view.x_of(clip.start).max(self.left);
+            let to = view.x_of(clip.start + mix.overlap_seconds(clip)).min(self.right);
+            if to <= from {
+                continue;
+            }
+            let steps = (to - from).ceil() as usize * 2;
+            let y = |x: f64| self.picture.lanes.volume_y(self.j, mix.gains(self.j, view.second_at(x).clamp(self.clip.start, self.clip.end))[band as usize]);
+            let line: Vec<_> = (0..=steps).map(|i| from + (to - from) * i as f64 / steps as f64).map(|x| (x, y(x))).collect();
+            let silence = self.picture.lanes.volume_y(self.j, 0.0);
+            pen.fill_path(line.iter().copied().chain([(to, silence), (from, silence)]), faint(color, 0.133));
+            pen.line(line, 1.5, rgb(color));
+        }
+    }
+}
+
+/// Loudness between two places in a band: a mix of peak and average, or in between two frames when zoomed in
+fn level(band: &[u8], from: f64, to: f64) -> f64 {
+    let first = from.floor();
+    let at = |i: f64| if i < 0.0 { 0.0 } else { f64::from(band.get(i as usize).copied().unwrap_or(0)) };
+    if to - from < 1.0 {
+        return at(first) * (1.0 - (from - first)) + at(first + 1.0) * (from - first);
+    }
+    let last = to.floor().max(first + 1.0);
+    let part = &band[(first.max(0.0) as usize).min(band.len())..(last.max(0.0) as usize).min(band.len())];
+    let (peak, sum) = part.iter().fold((0u8, 0u32), |(peak, sum), &v| (peak.max(v), sum + u32::from(v)));
+    f64::from(peak) * 0.4 + f64::from(sum) / (last - first) * 0.6
+}

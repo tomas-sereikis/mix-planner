@@ -1,0 +1,133 @@
+//! What could go into the mix: the filters on the left, the tracks on the right.
+mod filters;
+mod rows;
+
+use crate::planner::{Menu, Planner, Special};
+use crate::ui::controls::{button, field, key_cap, tip};
+use crate::ui::look;
+use crate::ui::text_input::TextInput;
+use gpui::prelude::*;
+use gpui::{div, px, rgb, uniform_list, AnyElement, Context, Div, Entity, ScrollStrategy, UniformListScrollHandle, Window};
+
+/// Drawn anew only when something it shows has changed, not at every step of the playhead
+pub struct ListView {
+    planner: Entity<Planner>,
+    search: Entity<TextInput>,
+    scroll: UniformListScrollHandle,
+}
+
+impl ListView {
+    pub fn new(planner: Entity<Planner>, search: Entity<TextInput>, cx: &mut Context<Self>) -> Self {
+        cx.observe(&planner, |_, _, cx| cx.notify()).detach();
+        cx.observe(&search, |_, _, cx| cx.notify()).detach();
+        Self { planner, search, scroll: UniformListScrollHandle::new() }
+    }
+}
+
+impl Render for ListView {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let (search, scroll) = (self.search.clone(), &self.scroll);
+        let (side, top, headings, count, note, listening) = self.planner.update(cx, |p, cx| {
+            if std::mem::take(&mut p.list.reveal) {
+                scroll.scroll_to_item(p.list.current, ScrollStrategy::Nearest);
+            }
+            (p.filter_panel(cx), p.list_top(search, cx), p.headings(cx), p.list.found.len(), p.empty_note(), p.sound.listened_share().is_some())
+        });
+        if listening {
+            window.request_animation_frame();
+        }
+        let planner = self.planner.clone();
+        let rows = uniform_list("rows", count, move |range, _, cx| planner.update(cx, |p, cx| p.track_rows(range, cx))).track_scroll(&self.scroll).size_full();
+        let list = div().flex_1().min_w_0().flex().flex_col().child(top).child(headings).child(div().flex_1().min_h_0().map(|d| {
+            if let Some(note) = note {
+                d.p(px(14.0)).text_color(rgb(look::DIM)).child(note)
+            } else {
+                d.child(rows)
+            }
+        }));
+        div().size_full().flex().bg(rgb(look::PANEL)).text_size(px(13.0)).text_color(rgb(look::TEXT)).child(side).child(list)
+    }
+}
+
+impl Planner {
+    fn list_top(&self, search: Entity<TextInput>, cx: &mut Context<Self>) -> Div {
+        let (list, found) = (&self.list, self.list.found.len());
+        let special = |id: &'static str, special: Special, label: String, about: &'static str| {
+            button(id, label, list.filters.only == Some(special))
+                .tooltip(tip(about))
+                .on_click(cx.listener(move |me: &mut Self, _, _, cx| me.toggle_special(special, cx)))
+        };
+        let maybe = if list.maybe > 0 { format!("⚑ MAYBE {}", list.maybe) } else { "⚑ MAYBE".into() };
+        let alike = list.alike.as_ref().map(|a| {
+            let about = format!("Tracks in any key that sound like {}; choose a key to narrow them. Press to see the usual list again", a.title);
+            let label = div().max_w(px(260.0)).truncate().child(format!("≈ {}  ×", a.title));
+            button("alike", "", false).child(label).text_color(rgb(look::MOOD)).tooltip(tip(about)).on_click(cx.listener(|me, _, _, cx| me.stop_alike(cx)))
+        });
+        let mut count = format!("{found} track{}", if found == 1 { "" } else { "s" });
+        if let Some(a) = list.alike.as_ref().filter(|a| a.busy) {
+            count += &format!(" · listening to the library {} / {}", a.known.len() + 1, self.comparable());
+        }
+        let hidden = (list.hidden > 0)
+            .then(|| special("hidden", Special::Hidden, format!("HIDDEN {}", list.hidden), "Tracks you chose never to see; there they can be brought back"));
+        div()
+            .h(px(34.0))
+            .flex_none()
+            .flex()
+            .items_center()
+            .gap(px(8.0))
+            .px(px(10.0))
+            .border_b_1()
+            .border_color(rgb(look::BACKGROUND))
+            .child(field().w(px(180.0)).child(search))
+            .child(special("maybe", Special::Maybe, maybe, "Only the tracks marked for this mix"))
+            .children(alike)
+            .children(hidden)
+            .child(div().flex_none().text_color(rgb(look::DIM)).text_size(px(12.0)).child(count))
+            .child(
+                button("reload", "↻", false)
+                    .tooltip(tip("Read the music folder and Traktor again"))
+                    .on_click(cx.listener(|me, _, _, cx| me.reload_library(cx))),
+            )
+            .child(Self::keys_help())
+    }
+    /// It gives way when there is no room
+    fn keys_help() -> Div {
+        let word = |text: &'static str| div().mr(px(9.0)).child(text).into_any_element();
+        let key = |text: &'static str| key_cap(text).into_any_element();
+        let help: [AnyElement; 17] = [
+            key("↑"),
+            key("↓"),
+            key("P"),
+            word("listen"),
+            key("N"),
+            word("maybe"),
+            key("ENTER"),
+            word("or drag: add"),
+            key("SPACE"),
+            word("play"),
+            key("I"),
+            key("O"),
+            word("cut start / end"),
+            key("⌘"),
+            word("+ scroll zoom"),
+            key("SHIFT"),
+            word("+ drag: 32s"),
+        ];
+        let line = div().flex().flex_none().items_center().gap(px(3.0)).children(help);
+        div().flex_1().min_w_0().overflow_hidden().flex().text_size(px(12.0)).text_color(rgb(look::DIM)).whitespace_nowrap().child(line)
+    }
+    fn empty_note(&self) -> Option<&'static str> {
+        if !self.list.found.is_empty() {
+            return None;
+        }
+        Some(match self.list.filters.only {
+            Some(Special::Maybe) => "Nothing is marked for this mix yet: press ⚑ on a track, or N.",
+            _ if self.tracks.is_empty() => "The library is empty.",
+            _ => "No tracks. Widen the BPM range, change the key or press ALL.",
+        })
+    }
+    /// Closes a menu that belongs to a row
+    fn is_track_menu(&self, file: &str) -> bool {
+        matches!(&self.menu, Some(Menu::Track(f, _)) if f == file)
+    }
+}

@@ -1,0 +1,82 @@
+use super::look::{self, faint};
+use gpui::prelude::*;
+use gpui::{div, px, rgb, AnyElement, AnyView, App, Div, FontWeight, SharedString, Stateful, Window};
+
+/// A button; `id` also names it for the tests
+pub fn button(id: &'static str, label: impl Into<SharedString>, on: bool) -> Stateful<Div> {
+    div()
+        .id(id)
+        .debug_selector(|| id.into())
+        .h(px(26.0))
+        .px(px(10.0))
+        .flex()
+        .flex_none()
+        .items_center()
+        .justify_center()
+        .rounded(px(2.0))
+        .border_1()
+        .border_color(rgb(if on { 0x5a5a5a } else { 0x3a3a3a }))
+        .bg(rgb(if on { 0x3a3a3a } else { look::RAISED }))
+        .text_size(px(11.5))
+        .font_weight(FontWeight::SEMIBOLD)
+        .text_color(rgb(if on { WHITE } else { look::TEXT }))
+        .whitespace_nowrap()
+        .cursor_pointer()
+        .hover(|s| s.bg(rgb(0x333333)))
+        .when(on, |b| b.child(div().absolute().left_0().right_0().bottom_0().h(px(2.0)).bg(rgb(look::DECK_B))))
+        .child(label.into())
+}
+const WHITE: u32 = 0xffffff;
+
+/// Buttons side by side as one
+pub fn group(buttons: impl IntoIterator<Item = AnyElement>) -> Div {
+    div().flex().flex_none().gap(px(1.0)).children(buttons)
+}
+pub fn heading(text: impl Into<SharedString>) -> Div {
+    div().text_size(px(10.5)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(look::DIM)).whitespace_nowrap().child(text.into())
+}
+/// The name of a key on the keyboard
+pub fn key_cap(text: &'static str) -> Div {
+    div()
+        .px(px(4.0))
+        .rounded(px(2.0))
+        .border_1()
+        .border_color(rgb(0x444444))
+        .text_size(px(10.5))
+        .line_height(px(14.0))
+        .font_weight(FontWeight::SEMIBOLD)
+        .text_color(rgb(0xaaaaaa))
+        .child(text)
+}
+
+struct Tip(SharedString);
+impl Render for Tip {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        let text = div()
+            .max_w(px(320.0))
+            .px(px(8.0))
+            .py(px(5.0))
+            .rounded(px(3.0))
+            .bg(rgb(0x2e2e2e))
+            .border_1()
+            .border_color(rgb(0x4a4a4a))
+            .text_size(px(12.0))
+            .text_color(rgb(0xe0e0e0))
+            .child(self.0.clone());
+        div().pt(px(4.0)).child(text.shadow_md())
+    }
+}
+/// For `tooltip`: what a thing does
+pub fn tip(text: impl Into<SharedString>) -> impl Fn(&mut Window, &mut App) -> AnyView {
+    let text = text.into();
+    move |_, cx| cx.new(|_| Tip(text.clone())).into()
+}
+
+/// The ground of a field to type in or to choose from
+pub fn field() -> Div {
+    div().h(px(26.0)).px(px(8.0)).flex().items_center().rounded(px(2.0)).border_1().border_color(rgb(look::LINE)).bg(rgb(0x0f0f0f)).text_size(px(13.0))
+}
+/// Dims what cannot be used now
+pub fn dimmed(element: Stateful<Div>, off: bool) -> Stateful<Div> {
+    element.when(off, |e| e.text_color(faint(look::TEXT, 0.35)))
+}

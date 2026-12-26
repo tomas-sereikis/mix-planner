@@ -1,0 +1,128 @@
+use super::{OfferAfter, Planner, Shown};
+use crate::model::{usual, Edge, GridChange, GridState, LevelName, PlacedTempo, FASTEST, SLOWEST};
+use gpui::Context;
+use std::time::Duration;
+
+impl Planner {
+    /// Call after every finished edit. A mix that is playing plays on
+    pub fn changed(&mut self, cx: &mut Context<Self>) {
+        self.changed_with(None, cx);
+    }
+    fn changed_with(&mut self, grid: Option<GridChange>, cx: &mut Context<Self>) {
+        self.commit(grid, cx);
+        self.refresh(cx);
+        self.sound_changed(cx);
+    }
+    /// Shows a mix, or another state of it
+    pub(super) fn show_mix(&mut self, select: usize, cx: &mut Context<Self>) {
+        self.select(select);
+        self.follow_mix();
+        self.analyse_all(cx);
+        self.refresh(cx);
+    }
+    pub(super) fn refresh(&mut self, cx: &mut Context<Self>) {
+        self.select(self.selected);
+        self.head = self.head.min(self.mix.total());
+        self.offer(cx);
+        self.warm(cx);
+        self.load_rows(cx);
+        cx.notify();
+    }
+    pub fn select(&mut self, j: usize) {
+        self.selected = j.clamp(1, self.mix.clips.len().saturating_sub(1).max(1));
+    }
+    fn edited(&mut self, select: usize, cx: &mut Context<Self>) {
+        self.select(select);
+        self.follow_mix();
+        self.changed(cx);
+    }
+
+    pub fn add(&mut self, file: &str, at: usize, cx: &mut Context<Self>) {
+        let Some(track) = self.require_playable(file, cx) else { return };
+        if self.sound.listened().is_some() {
+            self.stop(cx);
+        }
+        self.mix.add(track, at);
+        self.analyse_all(cx);
+        let start = self.mix.clips[at].start;
+        if !self.sound.is_active() && self.list.offer_after == OfferAfter::Playhead {
+            self.head = start;
+        }
+        self.edited(at, cx);
+        self.view.reveal(start);
+    }
+    /// Adds the highlighted track where the list looks at, and moves on to it so the next one is offered after it
+    pub fn add_current(&mut self, cx: &mut Context<Self>) {
+        let after = self.goes_after().map(|c| c.id);
+        let at = self.mix.clips.iter().position(|c| Some(c.id) == after).map_or(0, |j| j + 1);
+        if let Some(file) = self.current_file() {
+            self.add(&file, at, cx);
+        }
+    }
+    pub fn remove(&mut self, j: usize, cx: &mut Context<Self>) {
+        self.mix.remove(j);
+        self.edited(self.selected, cx);
+    }
+    pub fn move_clip(&mut self, j: usize, by: isize, cx: &mut Context<Self>) {
+        let to = self.mix.move_clip(j, by);
+        self.edited(to, cx);
+    }
+    /// Moves the 32 grid of clip j's track
+    pub fn shift_grid(&mut self, j: usize, beats: f64, cx: &mut Context<Self>) {
+        let mut track = self.mix.clips[j].track.clone();
+        if !self.waves.contains_key(&track.file) {
+            return self.say("This track is still being analysed", cx);
+        }
+        let before = GridState::of(&track);
+        track.shift(beats);
+        self.mix.regrid(&track);
+        let change = GridChange { file: track.file.clone(), before, after: GridState::of(&track) };
+        self.keep_grid(track, cx);
+        self.changed_with(Some(change), cx);
+    }
+    /// Cuts at the playhead, by ear
+    pub fn cut(&mut self, edge: Edge, cx: &mut Context<Self>) {
+        if self.mix.clips.is_empty() {
+            return;
+        }
+        let Some(j) = self.mix.cut(edge, self.head) else {
+            return self.say("A track keeps at least 32 beats: move the playhead further", cx);
+        };
+        if edge == Edge::Start && !self.sound.is_active() {
+            self.head = self.mix.clips[j].start;
+        }
+        self.changed(cx);
+        self.view.reveal(self.head);
+    }
+    pub fn set_overlap(&mut self, bars: f64, cx: &mut Context<Self>) {
+        if self.selected < self.mix.clips.len() {
+            self.mix.set_overlap(self.selected, bars);
+            self.changed(cx);
+        }
+    }
+    pub fn show(&mut self, shown: Shown, cx: &mut Context<Self>) {
+        self.shown = shown;
+        cx.notify();
+    }
+    /// Sets a level of a transition back to the usual one
+    pub fn reset_level(&mut self, j: usize, name: LevelName, cx: &mut Context<Self>) {
+        let Shown::Band(band) = self.shown else { return };
+        self.mix.clips[j].levels[band as usize].set(name, usual()[band as usize].get(name));
+        self.changed(cx);
+    }
+    pub fn remove_tempo(&mut self, point: PlacedTempo, cx: &mut Context<Self>) {
+        self.mix.remove_tempo(point);
+        self.changed(cx);
+    }
+    /// The tempo at the start
+    pub fn set_tempo(&mut self, bpm: f64, cx: &mut Context<Self>) {
+        let before = self.mix.bpm();
+        self.mix.tempo = (SLOWEST..=FASTEST).contains(&bpm).then(|| (bpm * 100.0).round() / 100.0);
+        self.mix.layout();
+        self.head *= before / self.mix.bpm();
+        self.commit(None, cx);
+        self.refresh(cx);
+        // Several quick steps are taken together, for each needs its tracks anew
+        self.redraw_sound(Duration::from_millis(350), cx);
+    }
+}

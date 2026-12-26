@@ -1,8 +1,0 @@
-{
-  "rust-analyzer.linkedProjects": ["src-tauri/Cargo.toml"],
-  "rust-analyzer.check.command": "clippy",
-  "rust-analyzer.cargo.features": ["dev-server"],
-  "terminal.integrated.env.osx": { "PATH": "${env:HOME}/.cargo/bin:${env:PATH}" },
-  "[rust]": { "editor.defaultFormatter": "rust-lang.rust-analyzer", "editor.formatOnSave": true },
-  "files.exclude": { "src-tauri/target": true }
-}

@@ -1,7 +1,3 @@
 .superpowers/
-node_modules/
 target/
-dist/
 .DS_Store
-test-results/
-src-tauri/gen/

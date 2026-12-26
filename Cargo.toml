@@ -1,0 +1,53 @@
+[package]
+name = "mix-planner"
+version = "0.2.0"
+edition = "2021"
+
+[dependencies]
+gpui = "0.3.0"
+gpui_platform = { version = "0.3.0", features = ["font-kit", "runtime_shaders"] }
+serde = { version = "1", features = ["derive"] }
+# Mixes are written and read again and again: numbers have to stay what they were
+serde_json = { version = "1", features = ["float_roundtrip"] }
+symphonia = { version = "0.5", default-features = false, features = ["flac", "mp3", "wav", "aiff", "pcm", "aac", "alac", "isomp4"] }
+lofty = "0.22"
+roxmltree = "0.20"
+walkdir = "2"
+rayon = "1"
+image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
+base64 = "0.22"
+signalsmith-stretch = "0.1.3"
+unicode-normalization = "0.1.26"
+unicode-segmentation = "1"
+cpal = "0.18.2"
+
+[dev-dependencies]
+gpui = { version = "0.3.0", features = ["test-support"] }
+gpui_platform = { version = "0.3.0", features = ["font-kit", "runtime_shaders", "test-support"] }
+
+[[test]]
+name = "window"
+path = "tests/window/main.rs"
+harness = false
+
+[profile.dev]
+opt-level = 1
+[profile.dev.package."*"]
+opt-level = 3
+[profile.release]
+debug = "line-tables-only"
+
+[lints.rust]
+unsafe_code = "forbid"
+unused = { level = "deny", priority = -1 }
+
+[lints.clippy]
+too_many_lines = "warn"
+cognitive_complexity = "warn"
+dbg_macro = "warn"
+todo = "warn"
+unwrap_or_default = "warn"
+redundant_clone = "warn"
+needless_pass_by_value = "warn"
+semicolon_if_nothing_returned = "warn"
+uninlined_format_args = "warn"

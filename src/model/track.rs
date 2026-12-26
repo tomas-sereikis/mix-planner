@@ -1,0 +1,109 @@
+use super::EPS;
+use crate::music::library;
+use serde::Deserialize;
+use std::borrow::Cow;
+
+/// Beats between two of the lines that everything is lined up by
+pub const PHRASE: usize = 32;
+
+/// A track with a known tempo, and its grid of beats, bars and 32-beat phrases in its own seconds
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct Track {
+    pub file: String,
+    pub title: String,
+    pub artist: String,
+    pub bpm: f64,
+    /// Open Key, e.g. "8m"; empty when unknown
+    pub key: String,
+    /// Seconds
+    pub len: f64,
+    /// Second of a downbeat
+    pub grid: Option<f64>,
+    /// Seconds of the 32-beat lines, once analysed
+    #[serde(default)]
+    pub phrases: Vec<f64>,
+    /// 0..1: how sure the analysis is about the 32s
+    #[serde(default)]
+    pub confidence: Option<f64>,
+    /// The grid was moved by hand
+    #[serde(default)]
+    pub corrected: bool,
+}
+
+impl Track {
+    /// None: its tempo is not known
+    pub fn of(t: &library::Track) -> Option<Self> {
+        let (file, title, artist, key) = (t.file.clone(), t.title.clone(), t.artist.clone(), t.key.clone());
+        Some(Self { file, title, artist, bpm: t.bpm?, key, len: t.len, grid: t.grid, phrases: Vec::new(), confidence: None, corrected: false })
+    }
+    pub fn beat(&self) -> f64 {
+        60.0 / self.bpm
+    }
+    pub fn bar(&self) -> f64 {
+        4.0 * self.beat()
+    }
+
+    /// The 32 lines. Until the track is analysed they are counted from Traktor's grid
+    pub fn phrases(&self) -> Cow<'_, [f64]> {
+        if self.phrases.len() > 1 {
+            return Cow::Borrowed(&self.phrases);
+        }
+        let (first, long) = (self.grid.unwrap_or(0.0), PHRASE as f64 * self.beat());
+        let count = ((self.len - first) / long).floor().max(1.0) as usize;
+        (0..=count).map(|i| first + i as f64 * long).collect::<Vec<_>>().into()
+    }
+
+    /// A line every `step` beats, counted from the 32 lines
+    pub fn lines(&self, step: usize) -> Vec<f64> {
+        let (phrases, gap) = (self.phrases(), step as f64 * self.beat());
+        let mut lines = Vec::new();
+        let mut x = phrases[0] - gap;
+        while x >= -EPS {
+            lines.push(x.max(0.0));
+            x -= gap;
+        }
+        lines.reverse();
+        for (i, &line) in phrases.iter().enumerate() {
+            let end = phrases.get(i + 1).copied().unwrap_or(self.len + EPS);
+            lines.push(line); // also when it falls on the very end of the file
+            let mut x = line + gap;
+            while x < end - 0.05 {
+                lines.push(x);
+                x += gap;
+            }
+        }
+        lines
+    }
+
+    /// From the first 32 line to the last: what of the track is used unless it is cut by hand
+    pub fn whole(&self) -> (f64, f64) {
+        let phrases = self.phrases();
+        (phrases[0].max(0.0), phrases[phrases.len() - 1].min(self.len))
+    }
+
+    /// Where a second sits: the number of its phrase (0 before the first) and the beat 0..31 in it
+    pub fn position(&self, second: f64) -> (usize, usize) {
+        let phrases = self.phrases();
+        let after = phrases.partition_point(|&line| line <= second + EPS);
+        let beat = ((second - phrases[after.saturating_sub(1)]) / self.beat() + 0.05).floor();
+        (after, beat.rem_euclid(PHRASE as f64) as usize)
+    }
+
+    /// Moves the 32 lines by some beats; the track is then taken as correct
+    pub fn shift(&mut self, beats: f64) {
+        let long = PHRASE as f64 * self.beat();
+        let mut phrases: Vec<f64> = self.phrases().iter().map(|x| x + beats * self.beat()).collect();
+        while phrases[0] - long >= -EPS {
+            phrases.insert(0, phrases[0] - long);
+        }
+        while phrases[phrases.len() - 1] + long <= self.len + EPS {
+            phrases.push(phrases[phrases.len() - 1] + long);
+        }
+        phrases.retain(|&x| x >= -EPS && x <= self.len + EPS);
+        phrases.iter_mut().for_each(|x| *x = x.max(0.0));
+        self.grid = phrases.first().map(|x| x % self.bar());
+        self.phrases = phrases;
+        self.confidence = Some(1.0);
+        self.corrected = true;
+    }
+}

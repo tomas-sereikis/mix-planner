@@ -1,0 +1,280 @@
+use crate::desk::Desk;
+use gpui::{point, px, Modifiers, MouseButton, PinchEvent, ScrollDelta, ScrollEvent, TouchPhase};
+use mix_planner::model::{Edge, LevelName, Mix};
+use mix_planner::planner::Moved;
+use std::time::Instant;
+
+pub const ALL: &[(&str, fn())] = &[
+    ("sliding", sliding),
+    ("cutting", cutting),
+    ("far", far),
+    ("levels", levels),
+    ("tempo", tempo),
+    ("clip-buttons", clip_buttons),
+    ("zoom", zoom),
+    ("bar", bar),
+];
+
+/// Everything but the numbers clips are known by, which undo gives anew
+pub fn same(a: &Mix, b: &Mix) -> bool {
+    let plain = |m: &Mix| {
+        let mut m = m.clone();
+        m.clips.iter_mut().for_each(|c| c.id = 0);
+        m.layout();
+        m
+    };
+    plain(a) == plain(b)
+}
+fn shift() -> Modifiers {
+    Modifiers { shift: true, ..Modifiers::default() }
+}
+
+fn sliding() {
+    let mut desk = Desk::with_set("sliding", 4);
+    let mix = desk.mix();
+    let (bar, scale) = (mix.bar(), 6.0);
+    desk.zoom_to(scale, mix.clips[1].start);
+    let grip = desk.in_clip(1, 0.5, 60.0);
+    desk.drag(grip, (bar * scale + 2.0, 0.0));
+    let now = desk.mix();
+    assert!((now.clips[1].start - mix.clips[1].start - bar).abs() < 1e-6 && now.off_by(1) == 4);
+    desk.drag_with(grip, (6.0 * bar * scale, 0.0), shift());
+    let now = desk.mix();
+    assert!((now.clips[1].start - mix.clips[1].start - 8.0 * bar).abs() < 1e-6 && now.off_by(1) == 0);
+    desk.keys("cmd-z", 2);
+    let undone = desk.mix();
+    for (a, b) in undone.clips.iter().zip(&mix.clips) {
+        assert_eq!((a.from, a.to, a.start, a.overlap, a.swap, a.trimmed), (b.from, b.to, b.start, b.overlap, b.swap, b.trimmed), "undone");
+    }
+
+    let swap = desk.swap(1);
+    desk.drag(swap, (bar * scale, 0.0));
+    let moved = (desk.mix().clips[1].swap - mix.clips[1].swap) * mix.clips[1].overlap;
+    assert!((moved - 1.0).abs() < 1e-6, "the swap moved by {moved} bars");
+    let place = desk.in_clip(1, 0.6, 60.0);
+    desk.click_at(place);
+    desk.click("64");
+    assert_eq!(desk.mix().clips[1].overlap, 16.0);
+}
+
+fn cutting() {
+    let mut desk = Desk::with_set("cutting", 4);
+    let mix = desk.mix();
+    let (bar, scale) = (mix.bar(), 6.0);
+    desk.zoom_to(scale, mix.clips[1].start);
+    let taken = desk.edge(1, Edge::Start);
+    let by = 16.0 * bar * scale;
+    desk.hold(taken, (by, 0.0), Modifiers::default());
+    let held = desk.edge(1, Edge::Start);
+    assert!((held.0 - taken.0 - by).abs() < 3.0, "the edge follows the pointer");
+    desk.up((taken.0 + by, taken.1), MouseButton::Left, 1);
+    let left = desk.edge(1, Edge::Start);
+    assert!((left.0 - held.0).abs() < 3.0, "and stays there");
+    desk.key("cmd-z");
+    desk.zoom_to(scale, mix.clips[1].start);
+    let end = desk.edge(0, Edge::End);
+    desk.drag(end, (-8.0 * bar * scale, 0.0));
+    let now = desk.mix();
+    assert!((now.clips[0].end - mix.clips[0].end + 8.0 * bar).abs() < 1e-6);
+    assert!((now.clips[1].start - mix.clips[1].start).abs() < 1e-6, "the next track stays where it was");
+    desk.key("cmd-z");
+    assert!(same(&desk.mix(), &mix));
+
+    let into = |desk: &mut Desk, share: f64| {
+        let clip = desk.mix().clips[1].clone();
+        desk.with(|p, cx| p.seek(clip.start + share * (clip.end - clip.start), false, cx));
+    };
+    into(&mut desk, 0.4);
+    desk.key("i");
+    let now = desk.mix();
+    assert!(now.clips[1].from > mix.clips[1].from + 30.0);
+    assert!((desk.with(|p, _| p.head) - now.clips[1].start).abs() < 0.01);
+    into(&mut desk, 0.7);
+    desk.click("cut end");
+    let now = desk.mix();
+    assert!(now.clips[1].to < mix.clips[1].to - 20.0);
+    assert!((1..4).all(|j| now.off_by(j) == 0));
+    assert!(now.clips[2].start >= now.clips[0].end - 1e-6 && now.clips[2].overlap > 0.0, "never three tracks at once");
+    desk.keys("cmd-z", 2);
+    assert!(same(&desk.mix(), &mix));
+}
+
+/// A track cut at its start can be moved far over the one before it
+fn far() {
+    let mut desk = Desk::with_set("far", 4);
+    let clip = desk.mix().clips[1].clone();
+    desk.with(|p, cx| p.seek(clip.start + 0.6 * (clip.end - clip.start), false, cx));
+    desk.key("i");
+    desk.click("fit");
+    let mix = desk.mix();
+    let (scale, away) = (desk.with(|p, _| p.view.scale), mix.clips[1].start - 20.0);
+    let grip = desk.in_clip(1, 0.5, 60.0);
+    desk.drag(grip, (-away * scale, 0.0));
+    let now = desk.mix();
+    assert!((now.clips[1].start - 20.0).abs() < 2.0);
+    assert!(now.clips[0].to < mix.clips[0].to && now.clips[0].end <= now.clips[1].end + 1e-6, "the first track makes room");
+    desk.key("cmd-z");
+    assert!(same(&desk.mix(), &mix));
+}
+
+fn levels() {
+    let mut desk = Desk::with_set("levels", 4);
+    // The timeline is made higher by its lower edge
+    let splitter = desk.place("splitter");
+    desk.drag(splitter, (0.0, 170.0));
+    let mix = desk.mix();
+    desk.zoom_to(9.0, mix.clips[1].start);
+    let volume = |desk: &mut Desk, name| desk.mix().clips[1].levels[3].get(name);
+    for (name, down, expected) in
+        [(LevelName::OutLevel, 0.6, 0.4), (LevelName::InLevel, 0.2, 0.8), (LevelName::OutTo, -0.2, 0.2), (LevelName::InFrom, -0.3, 0.3)]
+    {
+        let (place, room) = desk.level(1, name);
+        desk.drag(place, (0.0, down * room));
+        assert!((volume(&mut desk, name) - expected).abs() < 1e-6, "{name:?}: {}", volume(&mut desk, name));
+    }
+    desk.shot("levels");
+    desk.click("HIGH");
+    let (place, room) = desk.level(1, LevelName::InFrom);
+    desk.drag(place, (0.0, 0.5 * room));
+    let levels = desk.mix().clips[1].levels;
+    assert!((levels[2].in_from - 0.5).abs() < 1e-6 && (levels[3].in_from - 0.3).abs() < 1e-6, "the volume is left alone");
+    desk.click("VOLUME");
+    let (place, _) = desk.level(1, LevelName::InLevel);
+    desk.double_click_at(place);
+    assert_eq!(volume(&mut desk, LevelName::InLevel), 1.0);
+    desk.keys("cmd-z", 6);
+    assert!(same(&desk.mix(), &mix));
+}
+
+fn tempo() {
+    let mut desk = Desk::with_set("tempo", 4);
+    desk.click("tempo line");
+    let mix = desk.mix();
+    let bpm = mix.bpm();
+    let points = |desk: &mut Desk| desk.mix().tempo_points().iter().map(|p| (p.second, p.point.bpm)).collect::<Vec<_>>();
+    // Without a point the line is straight
+    let y = desk.with(|p, _| {
+        let (x, height) = (p.view.width / 3.0, p.view.height as i64);
+        let on: Vec<i64> = (24..height).filter(|&y| p.is_on_tempo_line(x, y as f64)).collect();
+        f64::from(p.view.origin.y) + (on[0] + on[on.len() - 1]) as f64 / 2.0
+    });
+    desk.click_at((300.0, y));
+    desk.click_at((700.0, y));
+    let near = |a: f64, b: f64| (a - b).abs() < 0.05;
+    assert!(points(&mut desk).len() == 2 && points(&mut desk).iter().all(|p| near(p.1, bpm)), "{:?}", points(&mut desk));
+    let second = points(&mut desk)[1].0;
+    let (x, _) = desk.on_timeline(second, 0.0);
+    desk.drag((x, y), (0.0, 40.0));
+    let now = points(&mut desk);
+    assert!(near(now[0].1, bpm) && now[1].1 < bpm - 5.0, "{now:?}");
+    let changed = desk.mix();
+    let mut without = changed.clone();
+    without.clips.iter_mut().for_each(|c| c.tempo.clear());
+    assert!(same(&without, &mix), "nothing moved in beats");
+    assert!(changed.to_clock(changed.total()) > changed.total() + 5.0, "but it takes longer");
+    desk.with(|p, cx| p.seek(second, false, cx));
+    desk.shot("tempo");
+    desk.click("faster");
+    assert_eq!(desk.mix().bpm(), bpm, "the line is where the tempo is changed now");
+    // The start only goes up and down
+    let start = desk.on_timeline(0.0, 0.0).0;
+    desk.drag((start, y), (20.0, 30.0));
+    let first = points(&mut desk)[0];
+    assert!(first.0 == 0.0 && first.1 < bpm - 3.0, "{first:?}");
+    let last = points(&mut desk)[2];
+    let (x, bottom) = desk.on_timeline(last.0, 0.0);
+    let y_now = desk.with(|p, _| (24..p.view.height as i64).find(|&y| p.is_on_tempo_point(x, y as f64))).unwrap() as f64 + 7.0;
+    desk.double_click_at((x, bottom + y_now));
+    assert_eq!(points(&mut desk).len(), 2);
+    desk.keys("cmd-z", 5);
+    assert!(points(&mut desk).is_empty());
+    desk.click_at((start, y));
+    assert!(points(&mut desk).is_empty(), "touching the start adds nothing");
+}
+
+fn clip_buttons() {
+    let mut desk = Desk::with_set("clip-buttons", 4);
+    let (mix, titles) = (desk.mix(), desk.titles());
+    // From the right: × ≈ ⇥ ⇤ ▶ ◀
+    let press = |desk: &mut Desk, j: usize, button: usize| {
+        let place = desk.clip_button(j, button);
+        desk.click_at(place);
+    };
+    press(&mut desk, 1, 4);
+    let moved = (desk.mix().clips[1].from - mix.clips[1].from) / mix.clips[1].track.bar();
+    assert!((moved.rem_euclid(8.0) - 1.0).abs() < 0.05, "the grid moved by {moved} bars");
+    desk.shot("clip-buttons");
+    desk.click("undo");
+    assert!(same(&desk.mix(), &mix), "the grid is undone too");
+    desk.click("redo");
+    assert!(((desk.mix().clips[1].from - mix.clips[1].from) / mix.clips[1].track.bar() - moved).abs() < 1e-6);
+    press(&mut desk, 1, 2);
+    assert_eq!(desk.titles()[2], titles[1]);
+    press(&mut desk, 2, 0);
+    assert!(!desk.titles().contains(&titles[1]));
+    press(&mut desk, 0, 1);
+    assert_eq!(desk.with(|p, _| p.list.alike.as_ref().map(|a| a.title.clone())), Some(titles[0].clone()));
+}
+
+fn zoom() {
+    let mut desk = Desk::with_set("zoom", 4);
+    let place = desk.in_clip(2, 0.3, 60.0);
+    let position = point(px(place.0 as f32), px(place.1 as f32));
+    let x = f64::from(position.x);
+    let look = |desk: &mut Desk| desk.with(|p, _| (p.view.scale, p.view.second_at(x)));
+    for pinch in [true, false] {
+        desk.click("fit");
+        let before = look(&mut desk);
+        for _ in 0..30 {
+            if pinch {
+                desk.send(PinchEvent { position, delta: 0.06, modifiers: Modifiers::default(), phase: TouchPhase::Moved });
+            } else {
+                let modifiers = Modifiers { platform: true, ..Modifiers::default() };
+                desk.send(ScrollEvent { position, delta: ScrollDelta::Pixels(point(px(0.0), px(6.0))), modifiers, ..ScrollEvent::default() });
+            }
+            let now = look(&mut desk);
+            assert!((now.1 - before.1).abs() * now.0 < 1.5, "it stays under the pointer");
+        }
+        assert!(look(&mut desk).0 > before.0 * 5.0);
+    }
+    let scroll = desk.with(|p, _| p.view.scroll);
+    desk.send(ScrollEvent { position, delta: ScrollDelta::Pixels(point(px(-120.0), px(0.0))), ..ScrollEvent::default() });
+    assert!((desk.with(|p, _| p.view.scroll) - scroll - 120.0).abs() < 0.01);
+
+    // Milliseconds of the processor for a frame of the whole window
+    for scale in [2.0, 8.0, 60.0] {
+        desk.zoom_to(scale, 0.0);
+        let mut times: Vec<f64> = (0..60)
+            .map(|_| {
+                let started = Instant::now();
+                desk.with(|p, cx| {
+                    p.view.scroll += 3.0;
+                    cx.emit(Moved);
+                });
+                desk.frame();
+                started.elapsed().as_secs_f64() * 1000.0
+            })
+            .collect();
+        times.sort_by(f64::total_cmp);
+        print!("{scale} px/s: {:.1} ms, at worst {:.1}; ", times[30], times[58]);
+    }
+}
+
+/// Everything in the bar stays in the window, also with two tracks playing
+fn bar() {
+    let desk = Desk::with_set("bar", 4);
+    let mut desk = desk.reopen();
+    for width in [2200.0, 1890.0, 1870.0, 1750.0, 1730.0, 1512.0, 1480.0, 1300.0, 1180.0] {
+        let data = std::mem::take(&mut desk.data);
+        drop(desk);
+        desk = Desk::open(data, width);
+        let clip = desk.mix().clips[1].clone();
+        desk.with(|p, cx| p.seek(clip.start + 5.0, false, cx));
+        desk.settle();
+        desk.shot(&format!("bar-{width}"));
+        let last = desk.find("tempo line").unwrap();
+        assert!(f64::from(last.right()) <= f64::from(width), "{width}: the bar ends at {:?}", last.right());
+        let (preview, fit) = (desk.find("preview").unwrap(), desk.find("fit").unwrap());
+        assert!(preview.right() <= fit.left(), "{width}: the bar runs over itself");
+    }
+}
