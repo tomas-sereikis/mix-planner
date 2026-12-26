@@ -17,5 +17,7 @@ productbuild --component "target/release/Mix Planner.app" /Applications --sign "
 trap 'rm -rf "$API_PRIVATE_KEYS_DIR"' EXIT
 export API_PRIVATE_KEYS_DIR="$(mktemp -d)"
 cp "$keys/admin.p8" "$API_PRIVATE_KEYS_DIR/AuthKey_$ADMIN_KEY_ID.p8"
+mkdir -p target/store
+plutil -extract CFBundleVersion raw "target/release/Mix Planner.app/Contents/Info.plist" > target/store/build
 [[ "$1" == check ]] && todo=--validate-app || todo=--upload-app
 xcrun altool $todo -f "$pkg" -t macos --apiKey "$ADMIN_KEY_ID" --apiIssuer "$NOTARY_ISSUER"

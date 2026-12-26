@@ -221,7 +221,8 @@ impl Planner {
     pub fn export(&mut self, format: Format, path: PathBuf, cx: &mut Context<Self>) {
         let bytes = format.write(self.papers.name(), &self.mix);
         self.in_background(
-            move |_| crate::store::write_atomic(&path, &bytes).map(|()| path),
+            // Straight into the file: the app of the App Store may write that one alone, and nothing beside it
+            move |_| std::fs::write(&path, &bytes).map(|()| path).map_err(|e| format!("Cannot export: {e}")),
             cx,
             |me, path, cx| {
                 me.say(format!("Exported to {}", path.file_name().unwrap_or_default().to_string_lossy()), cx);
