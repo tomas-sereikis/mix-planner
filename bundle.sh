@@ -1,13 +1,21 @@
 #!/bin/zsh
-# Builds "Mix Planner.app" in target/release
+# Builds "Mix Planner.app" in target/release; `./bundle.sh universal` for both Apple silicon and Intel
 set -e
 cd "${0:a:h}"
-cargo build --release
 app="target/release/Mix Planner.app"
+version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+if [[ "$1" == universal ]]; then
+  both=(aarch64-apple-darwin x86_64-apple-darwin)
+  for target in $both; do cargo build --release --target $target; done
+  mkdir -p target/release
+  lipo -create -output target/release/mix-planner target/${^both}/release/mix-planner
+else
+  cargo build --release
+fi
 rm -rf "$app"; mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp target/release/mix-planner "$app/Contents/MacOS/"
 cp assets/icon.icns "$app/Contents/Resources/"
-cat > "$app/Contents/Info.plist" <<'P'
+cat > "$app/Contents/Info.plist" <<P
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
@@ -15,12 +23,15 @@ cat > "$app/Contents/Info.plist" <<'P'
 <key>CFBundleIdentifier</key><string>com.tomassereikis.mixplanner</string>
 <key>CFBundleName</key><string>Mix Planner</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>0.2.0</string>
+<key>CFBundleShortVersionString</key><string>$version</string>
 <key>CFBundleIconFile</key><string>icon</string>
 <key>LSApplicationCategoryType</key><string>public.app-category.music</string>
 <key>LSMinimumSystemVersion</key><string>12.0</string>
 <key>NSHighResolutionCapable</key><true/>
 </dict></plist>
 P
+# What the libraries in it ask to be passed on
+python3 licenses.py > "$app/Contents/Resources/licenses.txt"
+cp LICENSE "$app/Contents/Resources/"
 # macOS ties the permission to read Documents to this requirement: by the name alone it holds from one build to the next
 codesign --force --sign - -r='designated => identifier "com.tomassereikis.mixplanner"' "$app"

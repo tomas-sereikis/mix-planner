@@ -1,7 +1,7 @@
 use crate::desk::Desk;
 use crate::editing::same;
 
-pub const ALL: &[(&str, fn())] = &[("steps", steps), ("as-left", as_left), ("naming", naming)];
+pub const ALL: &[(&str, fn())] = &[("steps", steps), ("as-left", as_left), ("naming", naming), ("export", export)];
 const NAME: &str = "qa <b>set</b>";
 
 /// Undo and redo outlive closing the app
@@ -90,4 +90,30 @@ fn naming() {
     desk.choose(&format!("Click again to delete “{NAME} copy”"));
     assert!(desk.mix().clips.is_empty());
     assert_eq!((desk.files("mixes"), desk.files("mixes/deleted")), (1, 1));
+}
+
+fn export() {
+    let mut desk = Desk::with_set("export", 3);
+    desk.click("mixes");
+    for software in ["rekordbox", "Serato", "Traktor and others"] {
+        assert!(desk.find(&format!("item Export for {software}…")).is_some());
+    }
+    desk.key("escape");
+    let path = desk.data.join("set.xml");
+    let to = path.clone();
+    desk.with(|p, cx| p.export(mix_planner::export::Format::Rekordbox, to, cx));
+    desk.until("writing", |p| p.message.contains("Exported to set.xml"));
+    let xml = std::fs::read_to_string(path).unwrap();
+    assert_eq!(xml.matches("<TRACK Key=").count(), 3);
+    // Every track is where the file says
+    for place in xml.split("Location=\"file://localhost").skip(1) {
+        let place = place.split('"').next().unwrap().replace("&amp;", "&");
+        let mut bytes = Vec::new();
+        let mut rest = place.bytes();
+        while let Some(b) = rest.next() {
+            let code: Vec<u8> = if b == b'%' { rest.by_ref().take(2).collect() } else { Vec::new() };
+            bytes.push(if code.is_empty() { b } else { u8::from_str_radix(std::str::from_utf8(&code).unwrap(), 16).unwrap() });
+        }
+        assert!(std::path::Path::new(std::str::from_utf8(&bytes).unwrap()).exists(), "{place}");
+    }
 }

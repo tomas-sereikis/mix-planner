@@ -1,8 +1,10 @@
 //! The open mix as a file: its name, saving, and undo that is kept with it.
 use super::Planner;
+use crate::export::{self, Format};
 use crate::model::{Document, GridChange, History, Mix, SavedClip, Snapshot, Step, UNTITLED};
 use gpui::{AppContext, Context, Task};
 use std::hash::{BuildHasher, Hasher, RandomState};
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -204,6 +206,27 @@ impl Planner {
         } else {
             cx.notify();
         }
+    }
+
+    pub fn ask_where_to_export(&mut self, format: Format, cx: &mut Context<Self>) {
+        let (folder, name) = (export::folder(self.backend.home(), format), export::file_name(self.papers.name(), format));
+        let asked = cx.prompt_for_new_path(&folder, Some(&name));
+        cx.spawn(async move |this, cx| {
+            if let Ok(Ok(Some(path))) = asked.await {
+                let _ = this.update(cx, |me, cx| me.export(format, path, cx));
+            }
+        })
+        .detach();
+    }
+    pub fn export(&mut self, format: Format, path: PathBuf, cx: &mut Context<Self>) {
+        let bytes = format.write(self.papers.name(), &self.mix);
+        self.in_background(
+            move |_| crate::store::write_atomic(&path, &bytes).map(|()| path),
+            cx,
+            |me, path, cx| {
+                me.say(format!("Exported to {}", path.file_name().unwrap_or_default().to_string_lossy()), cx);
+            },
+        );
     }
 
     /* ---------- saving ---------- */

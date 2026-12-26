@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mix Planner: put a DJ mix together and hear it before you play it</title>
+<meta name="description" content="A free macOS app for DJs. Add your music folder, see what fits next, line tracks up on the beat, and hear every transition before the set.">
+<meta property="og:title" content="Mix Planner">
+<meta property="og:description" content="Put a DJ mix together in minutes, and hear it before you play it. Free for macOS.">
+<meta property="og:image" content="https://tomas-sereikis.github.io/mix-planner/whole.jpg">
+<meta name="theme-color" content="#181818">
+<link rel="icon" href="icon.png">
+<link rel="stylesheet" href="page.css">
+
+<header>
+  <a class="name" href="./"><img src="icon.png" alt="" width="28" height="28">Mix Planner</a>
+  <nav><a href="https://github.com/tomas-sereikis/mix-planner/blob/main/docs/guide.md">Guide</a><a href="https://github.com/tomas-sereikis/mix-planner">GitHub</a></nav>
+</header>
+
+<main>
+  <section class="opening">
+    <h1>Hear the mix before you play it</h1>
+    <div class="offer">
+      <p>Mix Planner is a free macOS app for the part before the set: try an order, hear every transition, change it, hear it again. Minutes, not an evening at the decks.</p>
+      <a class="key lit" href="https://github.com/tomas-sereikis/mix-planner/releases/latest/download/Mix-Planner.zip">Download for macOS</a>
+      <small>macOS 12 or later, Apple silicon and Intel. <a href="#install">How to install</a></small>
+    </div>
+  </section>
+
+  <section class="desk" aria-label="Two tracks to mix">
+    <div class="bar">
+      <button class="key play" id="play" aria-label="Play"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path id="sign" d="M4 2.2v11.6L13.5 8z"/></svg></button>
+      <output id="clock">0:00</output>
+      <span id="told">Drag the lower track, then press play.</span>
+    </div>
+    <div class="lanes" id="lanes">
+      <canvas id="canvas" height="300"></canvas>
+      <input id="overlap" type="range" min="0" max="8" step="1" value="4" aria-label="Overlap of the two tracks, in steps of 4 bars">
+    </div>
+  </section>
+
+  <section class="film">
+    <h2>The same in the app, with your music</h2>
+    <video src="demo.mp4" poster="whole.jpg" controls muted loop playsinline preload="none" width="1512" height="920"></video>
+    <p>Three tracks onto the timeline, one transition made longer, its bass and volumes moved, then played. The tracks here are made up for the film.</p>
+  </section>
+
+  <section class="ways">
+    <h2>From a folder to a set</h2>
+    <dl>
+      <div><dt>Add your folder</dt><dd>Tempo and key are read from Traktor, from the tags of Mixed In Key and similar tools, or worked out from the sound. Your files are never changed.</dd></div>
+      <div><dt>See what fits next</dt><dd>By key and tempo after the last track, or by how it sounds: kick, bass, groove and colour. Listen to any of them at once.</dd></div>
+      <div><dt>Drop it in</dt><dd>Beats and 32-beat phrases line up by themselves. Drag for a longer transition, move the bass swap, shape volume and EQ.</dd></div>
+      <div><dt>Listen and change</dt><dd>It starts the moment you press play, keeps the key of every track, and goes on playing while you edit.</dd></div>
+      <div><dt>Take it to the decks</dt><dd>Export the order to rekordbox, with cues at the mix points, or to Serato and Traktor.</dd></div>
+    </dl>
+  </section>
+
+  <section class="install" id="install">
+    <h2>Install</h2>
+    <ol>
+      <li><a href="https://github.com/tomas-sereikis/mix-planner/releases/latest/download/Mix-Planner.zip">Download the zip</a>, open it, and move Mix Planner to Applications.</li>
+      <li>Open it. macOS stops it the first time, because the app is not notarized by Apple. Press Done.</li>
+      <li>In System Settings, open Privacy &amp; Security, scroll down and press Open Anyway. You are asked once.</li>
+    </ol>
+  </section>
+
+  <section class="join">
+    <h2>Free, and open to your ideas</h2>
+    <p>Use it for anything, paid gigs too. The code is public: you may change and share it, but not sell it. Bug reports, ideas and code are welcome.</p>
+    <p><a class="key" href="https://github.com/tomas-sereikis/mix-planner/issues">Report a bug or an idea</a> <a class="key" href="https://github.com/tomas-sereikis/mix-planner/blob/main/CONTRIBUTING.md">Contribute code</a></p>
+  </section>
+</main>
+
+<footer>Made by Tomas Sereikis. Traktor, rekordbox, Serato and Mixed In Key are trademarks of their owners, who have nothing to do with this app.</footer>
+<script src="mix.js" type="module"></script>
+</html>

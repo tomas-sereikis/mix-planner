@@ -1,6 +1,7 @@
 //! Drives the whole window with tracks of the user's own library, without a screen and without a sound.
 //! It has a `main` of its own, for macOS wants the text system made on the main thread. Every scenario runs in a process
 //! of its own, several at once. `cargo test --test window -- zoom` runs one of them.
+mod demo;
 mod desk;
 mod editing;
 mod files;
@@ -18,6 +19,9 @@ const AT_ONCE: usize = 5;
 fn main() {
     let wanted = std::env::args().skip(1).find(|a| !a.starts_with('-'));
     let all: Vec<Scenario> = ALL.iter().flat_map(|s| s.iter().copied()).collect();
+    if wanted.as_deref() == Some("demo") {
+        return demo::film();
+    }
     if let Some(one) = &wanted {
         let (_, run) = all.iter().find(|(name, _)| name == one).unwrap_or_else(|| panic!("no scenario “{one}”"));
         return run();

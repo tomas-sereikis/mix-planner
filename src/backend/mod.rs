@@ -121,6 +121,9 @@ impl Backend {
     pub fn player(&self) -> &Player {
         &self.0.player
     }
+    pub fn home(&self) -> &Path {
+        &self.0.folders.home
+    }
     /// Where the window keeps what it remembers
     pub fn window_file(&self) -> PathBuf {
         self.0.folders.data.join("window.json")

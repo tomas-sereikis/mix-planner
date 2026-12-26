@@ -222,6 +222,9 @@ impl Desk {
             self.send(MouseMoveEvent { position: at((from.0 + by.0 * part, from.1 + by.1 * part)), pressed_button: Some(MouseButton::Left), modifiers });
         }
     }
+    pub fn move_held(&mut self, place: Place) {
+        self.send(MouseMoveEvent { position: at(place), pressed_button: Some(MouseButton::Left), modifiers: Modifiers::default() });
+    }
     pub fn key(&mut self, key: &str) {
         let stroke = Keystroke::parse(key.to_string().leak()).unwrap();
         self.cx.update_window(self.window, |_, window, cx| window.dispatch_keystroke(stroke, cx)).unwrap();

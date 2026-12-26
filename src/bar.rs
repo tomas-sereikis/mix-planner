@@ -1,4 +1,5 @@
 //! The bar above the timeline: the mix as a file, playing, the selected transition and the tempo.
+use crate::export::Format;
 use crate::model::Band;
 use crate::planner::{Menu, Planner, Shown};
 use crate::ui::controls::{button, dimmed, field, filled, group, raised, tip, GAP};
@@ -114,6 +115,13 @@ impl Planner {
                 cx.notify();
             };
             items.push(Item::new(label, act).danger(true));
+        }
+        if !self.mix.clips.is_empty() {
+            let formats =
+                [("Export for rekordbox…", Format::Rekordbox), ("Export for Serato…", Format::Serato), ("Export for Traktor and others…", Format::Playlist)];
+            for (i, (label, format)) in formats.into_iter().enumerate() {
+                items.push(Item::new(label, move |me: &mut Self, cx| me.ask_where_to_export(format, cx)).apart(i == 0));
+            }
         }
         for (i, mix) in self.mixes.iter().enumerate() {
             let id = mix.id.clone();

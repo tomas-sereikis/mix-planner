@@ -1,6 +1,7 @@
 //! Mix Planner: puts a DJ mix together before the set.
 pub mod backend;
 mod bar;
+pub mod export;
 mod list;
 pub mod model;
 pub mod music;
