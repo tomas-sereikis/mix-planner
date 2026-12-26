@@ -2,7 +2,7 @@ use super::look::{self, faint};
 use gpui::prelude::*;
 use gpui::{div, px, rgb, AnyElement, AnyView, App, Div, FontWeight, SharedString, Stateful, Window};
 
-/// A button; `id` also names it for the tests
+/// A flat button, filled with colour while it is on; `id` also names it for the tests
 pub fn button(id: &'static str, label: impl Into<SharedString>, on: bool) -> Stateful<Div> {
     div()
         .id(id)
@@ -13,24 +13,21 @@ pub fn button(id: &'static str, label: impl Into<SharedString>, on: bool) -> Sta
         .flex_none()
         .items_center()
         .justify_center()
-        .rounded(px(2.0))
-        .border_1()
-        .border_color(rgb(if on { 0x5a5a5a } else { 0x3a3a3a }))
-        .bg(rgb(if on { 0x3a3a3a } else { look::RAISED }))
         .text_size(px(11.5))
-        .font_weight(FontWeight::SEMIBOLD)
-        .text_color(rgb(if on { WHITE } else { look::TEXT }))
+        .font_weight(FontWeight::MEDIUM)
         .whitespace_nowrap()
         .cursor_pointer()
-        .hover(|s| s.bg(rgb(0x333333)))
-        .when(on, |b| b.child(div().absolute().left_0().right_0().bottom_0().h(px(2.0)).bg(rgb(look::DECK_B))))
+        .map(|b| if on { filled(b, look::LIT) } else { b.bg(rgb(look::RAISED)).text_color(rgb(0xa8a8a8)).hover(|s| s.bg(rgb(0x383838))) })
         .child(label.into())
 }
-const WHITE: u32 = 0xffffff;
+/// A button that is on, in a colour of its own
+pub fn filled(button: Stateful<Div>, color: u32) -> Stateful<Div> {
+    button.bg(rgb(color)).text_color(rgb(0x101010))
+}
 
 /// Buttons side by side as one
 pub fn group(buttons: impl IntoIterator<Item = AnyElement>) -> Div {
-    div().flex().flex_none().gap(px(1.0)).children(buttons)
+    div().flex().flex_none().gap(px(2.0)).children(buttons)
 }
 pub fn heading(text: impl Into<SharedString>) -> Div {
     div().text_size(px(10.5)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(look::DIM)).whitespace_nowrap().child(text.into())
@@ -74,7 +71,7 @@ pub fn tip(text: impl Into<SharedString>) -> impl Fn(&mut Window, &mut App) -> A
 
 /// The ground of a field to type in or to choose from
 pub fn field() -> Div {
-    div().h(px(26.0)).px(px(8.0)).flex().items_center().rounded(px(2.0)).border_1().border_color(rgb(look::LINE)).bg(rgb(0x0f0f0f)).text_size(px(13.0))
+    div().h(px(26.0)).px(px(8.0)).flex().items_center().border_1().border_color(rgb(look::LINE)).bg(rgb(0x0f0f0f)).text_size(px(13.0))
 }
 /// Dims what cannot be used now
 pub fn dimmed(element: Stateful<Div>, off: bool) -> Stateful<Div> {

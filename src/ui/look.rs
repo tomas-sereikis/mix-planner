@@ -6,7 +6,7 @@ use gpui::{rgb, rgba, FontWeight, Rgba};
 pub const BACKGROUND: u32 = 0x0b0b0b;
 pub const BAR: u32 = 0x0c0c0c;
 pub const PANEL: u32 = 0x1b1b1b;
-pub const RAISED: u32 = 0x2b2b2b;
+pub const RAISED: u32 = 0x2a2a2a;
 pub const LINE: u32 = 0x323232;
 pub const TEXT: u32 = 0xd6d6d6;
 pub const DIM: u32 = 0x7d7d7d;
@@ -17,6 +17,8 @@ pub const ENERGY: u32 = 0xe2c044;
 pub const MOOD: u32 = 0xc58bff;
 pub const CALM: u32 = 0x6fb4ff;
 pub const BAD: u32 = 0xff5a4f;
+/// Whatever is switched on or chosen
+pub const LIT: u32 = 0x35c8f5;
 pub const PLAYHEAD: u32 = 0xff3b30;
 
 pub fn deck(j: usize) -> u32 {

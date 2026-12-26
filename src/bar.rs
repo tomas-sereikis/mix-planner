@@ -1,7 +1,7 @@
 //! The bar above the timeline: the mix as a file, playing, the selected transition and the tempo.
 use crate::model::{Band, Edge};
 use crate::planner::{Menu, Planner, Shown};
-use crate::ui::controls::{button, dimmed, field, group, heading, tip};
+use crate::ui::controls::{button, dimmed, field, filled, group, heading, tip};
 use crate::ui::look::{self, clock, faint};
 use crate::ui::menus::{menu, under, Item, Look};
 use crate::ui::text_input::TextInput;
@@ -150,14 +150,14 @@ impl Planner {
         };
         bar.button("play", sign, false)
             .w(px(34.0))
-            .when(playing, |b| b.bg(rgb(look::GOOD)).text_color(rgb(0)))
+            .when(playing, |b| filled(b, look::GOOD))
             .tooltip(tip("Play / stop (Space)"))
             .on_click(cx.listener(|me, _, _, cx| me.toggle(cx)))
     }
     fn follow_button(&self, bar: &Bar, cx: &mut Context<Self>) -> impl IntoElement {
         let (on, away) = (self.view.follow, self.view.follow && self.view.away);
         bar.button("follow", "FOLLOW", on && !away)
-            .when(away, |b| b.text_color(rgb(look::DECK_A)).border_color(rgb(look::DECK_A)))
+            .when(away, |b| b.text_color(rgb(look::LIT)))
             .tooltip(tip("The view runs along with the playhead while playing (F). Scrolling pauses it: press again, or play from anywhere, to return"))
             .on_click(cx.listener(|me, _, _, cx| me.toggle_follow(cx)))
     }
@@ -211,7 +211,7 @@ impl Planner {
                 let choose = cx.listener(move |me: &mut Self, _: &gpui::ClickEvent, _, cx| me.show(shown, cx));
                 bar.button(label, label, on)
                     .px(px(if bar.is_narrow() { 6.0 } else { 9.0 }))
-                    .when(on, |b| b.text_color(rgb(color)))
+                    .when(on, |b| filled(b, color))
                     .tooltip(tip(format!("Show and change the {label} of the transitions")))
                     .on_click(choose)
                     .into_any_element()

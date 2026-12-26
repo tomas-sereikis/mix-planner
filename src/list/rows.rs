@@ -105,7 +105,7 @@ impl Planner {
         let track = &self.tracks[found.index];
         let (current, heard) = (i == self.list.current, self.sound.listened() == Some(&track.file));
         let ground = match (current, i % 2) {
-            (true, _) => 0x3a2a12,
+            (true, _) => 0x16333f,
             (_, 0) => 0x181818,
             _ => look::PANEL,
         };

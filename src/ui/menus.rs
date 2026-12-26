@@ -46,7 +46,7 @@ pub fn menu(items: Vec<Item>, Look { width, stays, at }: Look, cx: &mut Context<
         let Item { label, note, on, danger, apart, act } = item;
         let color = match (danger, on) {
             (true, _) => look::BAD,
-            (_, true) => look::DECK_B,
+            (_, true) => look::LIT,
             _ => look::TEXT,
         };
         let line = div()
@@ -57,7 +57,6 @@ pub fn menu(items: Vec<Item>, Look { width, stays, at }: Look, cx: &mut Context<
             .gap(px(24.0))
             .px(px(10.0))
             .py(px(6.0))
-            .rounded(px(2.0))
             .cursor_pointer()
             .text_color(rgb(color))
             .hover(|s| s.bg(rgb(0x2e2e2e)))
@@ -80,7 +79,6 @@ pub fn menu(items: Vec<Item>, Look { width, stays, at }: Look, cx: &mut Context<
         .bg(rgb(0x1d1d1d))
         .border_1()
         .border_color(rgb(0x444444))
-        .rounded(px(4.0))
         .shadow_lg()
         .occlude()
         .text_size(px(13.0))

@@ -2,7 +2,7 @@ use crate::model::relate;
 use crate::model::search::KeyChoice;
 use crate::model::KeyRelation;
 use crate::planner::{Menu, OfferAfter, Planner};
-use crate::ui::controls::{button, field, heading, key_cap, tip};
+use crate::ui::controls::{button, field, filled, heading, key_cap, tip};
 use crate::ui::look::{self, faint, key_tone};
 use crate::ui::menus::{menu, under, Item, Look};
 use gpui::prelude::*;
@@ -112,7 +112,7 @@ impl Planner {
             .justify_between()
             .cursor_pointer()
             .hover(|s| s.border_color(rgb(0x555555)))
-            .when(set, |b| b.text_color(rgb(look::DECK_B)))
+            .when(set, |b| b.text_color(rgb(look::LIT)))
             .on_click(cx.listener(move |me, _, _, cx| me.toggle_menu(opens.clone(), cx)))
             .child(div().min_w_0().truncate().child(shown))
             .child(div().text_size(px(10.0)).text_color(rgb(look::DIM)).child("▾"));
@@ -144,17 +144,15 @@ impl Planner {
                 .flex()
                 .items_center()
                 .justify_center()
-                .rounded(px(2.0))
-                .border_1()
                 .text_size(px(12.0))
                 .font_weight(FontWeight::SEMIBOLD)
                 .cursor_pointer()
                 .map(|c| match (lit, relation) {
-                    (false, _) => c.bg(rgb(0x0f0f0f)).border_color(rgb(look::LINE)).text_color(rgb(0x666666)),
-                    (true, KeyRelation::Same) => c.bg(rgb(look::DECK_B)).border_color(rgb(look::DECK_B)).text_color(rgb(0)),
-                    (true, _) => c.bg(rgb(0x0f0f0f)).border_color(faint(tone, 0.45)).text_color(rgb(tone)),
+                    (false, _) => c.bg(rgb(0x232323)).text_color(rgb(0x707070)),
+                    (true, KeyRelation::Same) => c.bg(rgb(look::LIT)).text_color(rgb(0x101010)),
+                    (true, _) => c.bg(faint(tone, 0.2)).text_color(rgb(tone)),
                 })
-                .hover(|s| s.border_color(rgb(0x777777)))
+                .hover(|s| s.opacity(0.8))
                 .on_click(cx.listener(move |me, _, _, cx| me.choose_key(&name, cx)))
                 .child(key)
         };
@@ -167,12 +165,12 @@ impl Planner {
             let on = chosen && choice == self.list.key_choice;
             button(label, label, on)
                 .flex_1()
-                .text_color(rgb(color))
+                .when(color != look::TEXT, |b| if on { filled(b, color) } else { b.text_color(rgb(color)) })
                 .tooltip(tip(about))
                 .on_click(cx.listener(move |me, _, _, cx| me.set_key_choice(choice, cx)))
         };
-        let row = |two: &[(KeyChoice, &'static str, u32, &'static str)]| div().flex().gap(px(3.0)).children(two.iter().map(choice).collect::<Vec<_>>());
-        div().flex().flex_col().gap(px(3.0)).children(CHOICES.chunks(2).map(row).collect::<Vec<_>>())
+        let row = |two: &[(KeyChoice, &'static str, u32, &'static str)]| div().flex().gap(px(2.0)).children(two.iter().map(choice).collect::<Vec<_>>());
+        div().flex().flex_col().gap(px(2.0)).children(CHOICES.chunks(2).map(row).collect::<Vec<_>>())
     }
     fn tempo_heading(&self) -> Div {
         let tolerance = self.list.filters.tolerance.filter(|_| !self.list.filters.all);
@@ -186,6 +184,6 @@ impl Planner {
             let on = !filters.all && filters.tolerance == tolerance;
             button(label, label, on).flex_1().px(px(0.0)).on_click(cx.listener(move |me: &mut Self, _, _, cx| me.set_tolerance(tolerance, cx)))
         };
-        div().flex().gap(px(1.0)).children(TOLERANCES.map(choice)).into_any_element()
+        div().flex().gap(px(2.0)).children(TOLERANCES.map(choice)).into_any_element()
     }
 }
