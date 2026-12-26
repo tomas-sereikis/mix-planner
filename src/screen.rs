@@ -375,6 +375,7 @@ impl Render for Screen {
             .relative()
             .bg(rgb(look::BACKGROUND))
             .text_color(rgb(look::TEXT))
+            .font_family(look::FONT)
             .text_size(px(13.0))
             .track_focus(&self.focus)
             .capture_any_mouse_down(cx.listener(Self::pressed))

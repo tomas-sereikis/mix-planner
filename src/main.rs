@@ -57,7 +57,7 @@ fn main() {
             KeyBinding::new("alt-cmd-h", HideOthers, None),
             KeyBinding::new("cmd-m", Minimize, None),
         ]);
-        mix_planner::bind_keys(cx);
+        mix_planner::prepare(cx);
         cx.on_window_closed(|cx, _| cx.quit()).detach();
         let app = [
             MenuItem::action("Hide Mix Planner", Hide),

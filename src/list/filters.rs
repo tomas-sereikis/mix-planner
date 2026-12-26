@@ -134,7 +134,7 @@ impl Planner {
                 .font_weight(FontWeight::SEMIBOLD)
                 .cursor_pointer()
                 .map(|c| match (lit, relation) {
-                    (false, _) => c.bg(rgb(0x303030)).text_color(rgb(0x8a8a8a)),
+                    (false, _) => c.bg(rgb(0x2a2a2a)).text_color(rgb(0x8a8a8a)),
                     (true, KeyRelation::Same) => filled(c, look::LIT),
                     (true, _) => c.bg(faint(tone, 0.2)).text_color(rgb(tone)),
                 })

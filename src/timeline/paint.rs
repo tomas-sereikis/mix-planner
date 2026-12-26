@@ -129,7 +129,7 @@ impl Picture {
                 break;
             }
             pen.rect([x, 5.0, 1.0, 19.0], rgb(0x444444));
-            pen.text(clock(second), [x + 5.0, 4.0, 15.0], letters(11.0, 0x8a8a8a).mono());
+            pen.text(clock(second), [x + 5.0, 4.0, 15.0], letters(11.0, 0x8a8a8a));
         }
     }
 

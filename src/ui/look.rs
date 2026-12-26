@@ -6,29 +6,43 @@ use gpui::{rgb, rgba, FontWeight, Rgba};
 pub const BACKGROUND: u32 = 0x0b0b0b;
 pub const TEXT: u32 = 0xd6d6d6;
 pub const DIM: u32 = 0x7d7d7d;
-pub const DECK_A: u32 = 0x3d9bff;
-pub const DECK_B: u32 = 0xff9a1f;
-pub const GOOD: u32 = 0x46c46e;
+pub const DECK_A: u32 = 0x5b94ff;
+pub const DECK_B: u32 = 0xfe7930;
+pub const GOOD: u32 = 0x2fd98a;
 pub const ENERGY: u32 = 0xe2c044;
 pub const MOOD: u32 = 0xc58bff;
 pub const CALM: u32 = 0x6fb4ff;
 pub const BAD: u32 = 0xff5a4f;
 /// The ground of bars and panels, and of the buttons on them
-pub const PANEL: u32 = 0x242424;
-pub const KEY: u32 = 0x383838;
+pub const PANEL: u32 = 0x1e1e1e;
+pub const KEY: u32 = 0x343434;
 /// The ground of lists, deeper than the panels around them
-pub const WELL: u32 = 0x161616;
+pub const WELL: u32 = 0x131313;
 /// Between two panels
-pub const EDGE: u32 = 0x080808;
+pub const EDGE: u32 = 0x040404;
 /// The row that is chosen
-pub const CHOSEN: u32 = 0x1a4a63;
+pub const CHOSEN: u32 = 0x233f6e;
 /// Whatever is switched on or chosen
-pub const LIT: u32 = 0x38d0ff;
-/// Letters on it
-pub const ON_LIT: u32 = 0x1c1c1c;
+pub const LIT: u32 = 0x5b94ff;
+/// The play button, as on every player by Native Instruments
+pub const PLAY: u32 = 0xceff57;
+/// Letters on something lit
+pub const ON_LIT: u32 = 0x0e0e0e;
 /// Letters of a button that is off
-pub const QUIET: u32 = 0xc6c6c6;
+pub const QUIET: u32 = 0xc4c4c4;
 pub const PLAYHEAD: u32 = 0xff3b30;
+
+pub const FONT: &str = "Roboto";
+/// The font comes with the app
+pub fn load_font(cx: &gpui::App) {
+    let files: [&[u8]; 3] = [
+        include_bytes!("../../assets/fonts/Roboto-Regular.ttf"),
+        include_bytes!("../../assets/fonts/Roboto-Medium.ttf"),
+        include_bytes!("../../assets/fonts/Roboto-Bold.ttf"),
+    ];
+    // Without it the font of the system is used
+    let _ = cx.text_system().add_fonts(files.map(Into::into).to_vec());
+}
 
 pub fn deck(j: usize) -> u32 {
     if j % 2 == 0 {
@@ -88,10 +102,9 @@ pub struct Letters {
     pub size: f32,
     pub color: Rgba,
     pub weight: FontWeight,
-    pub mono: bool,
 }
 pub fn letters(size: f32, color: u32) -> Letters {
-    Letters { size, color: rgb(color), weight: FontWeight::NORMAL, mono: false }
+    Letters { size, color: rgb(color), weight: FontWeight::NORMAL }
 }
 impl Letters {
     pub fn semibold(self) -> Self {
@@ -99,8 +112,5 @@ impl Letters {
     }
     pub fn bold(self) -> Self {
         Self { weight: FontWeight::BOLD, ..self }
-    }
-    pub fn mono(self) -> Self {
-        Self { mono: true, ..self }
     }
 }

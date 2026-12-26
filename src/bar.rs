@@ -46,7 +46,7 @@ impl Planner {
         let wide = bar.width > 1580.0;
         let gap = bar.pad().max(5.0);
         let time = self.mix.to_clock(self.head);
-        let digits = div().w(px(74.0)).flex_none().font_family("Menlo").font_weight(FontWeight::BOLD).text_size(px(17.0)).text_color(rgb(0xffffff));
+        let digits = div().w(px(74.0)).flex_none().font_weight(FontWeight::MEDIUM).text_size(px(18.0)).text_color(rgb(0xffffff));
         let count = self.mix.clips.len();
         let summary = (wide && count > 0).then(|| {
             div().flex_none().text_color(rgb(look::DIM)).child(format!("{} · {}", plural(count, "track"), clock(self.mix.to_clock(self.mix.total()))))
@@ -137,12 +137,12 @@ impl Planner {
     }
     fn play_button(&self, bar: &Bar, cx: &mut Context<Self>) -> impl IntoElement {
         let playing = self.sound.is_playing();
-        let color = rgb(if playing { look::ON_LIT } else { 0xe8e8e8 });
+        let color = rgb(look::ON_LIT);
         let loading = !playing && self.sound.is_active();
         bar.button("play", if loading { "…" } else { "" }, false)
             .when(!loading, |b| b.child(icon(if playing { Icon::Stop } else { Icon::Play }, 13.0, color)))
-            .w(px(34.0))
-            .when(playing, |b| filled(b, look::GOOD))
+            .w(px(44.0))
+            .map(|b| filled(b, look::PLAY))
             .tooltip(tip("Play / stop (Space)"))
             .on_click(cx.listener(|me, _, _, cx| me.toggle(cx)))
     }

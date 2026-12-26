@@ -13,6 +13,7 @@ mod timeline;
 mod ui;
 
 /// Called once, before the window opens
-pub fn bind_keys(cx: &mut gpui::App) {
+pub fn prepare(cx: &mut gpui::App) {
     ui::text_input::bind_keys(cx);
+    ui::look::load_font(cx);
 }

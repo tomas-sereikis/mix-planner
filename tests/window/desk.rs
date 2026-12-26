@@ -60,7 +60,7 @@ impl Desk {
         let text = gpui_platform::current_platform(true).text_system();
         let mut cx = HeadlessAppContext::with_platform(text, Arc::new(()), gpui_platform::current_headless_renderer);
         cx.allow_parking();
-        cx.update(mix_planner::bind_keys);
+        cx.update(mix_planner::prepare);
         let mut planner = None;
         let window = cx
             .open_window(size(px(width), px(920.0)), |window, cx| {

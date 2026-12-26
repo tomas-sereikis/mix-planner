@@ -106,9 +106,9 @@ impl Planner {
         let ground = match (current, i % 2) {
             (true, _) => look::CHOSEN,
             (_, 0) => look::WELL,
-            _ => 0x1b1b1b,
+            _ => 0x191919,
         };
-        let quiet = rgb(if current { 0xa9c6d3 } else { look::DIM });
+        let quiet = rgb(if current { 0xb4c4e4 } else { look::DIM });
         let (file, menu_file, hovered) = (track.file.clone(), track.file.clone(), track.file.clone());
         let group = format!("row {i}");
         div()

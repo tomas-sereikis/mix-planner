@@ -40,7 +40,7 @@ pub fn filled(button: Stateful<Div>, color: u32) -> Stateful<Div> {
 }
 
 /// Corners of buttons and fields
-pub const ROUND: f32 = 4.0;
+pub const ROUND: f32 = 5.0;
 /// Between buttons that belong together
 pub const GAP: f32 = 3.0;
 /// Buttons side by side as one

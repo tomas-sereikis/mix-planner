@@ -1,4 +1,4 @@
-use super::look::Letters;
+use super::look::{Letters, FONT};
 use gpui::{
     fill, font, point, px, quad, rgb, size, transparent_black, App, BorderStyle, Bounds, ContentMask, Edges, FontFeatures, PathBuilder, Pixels, Point,
     RenderImage, Rgba, ShapedLine, SharedString, TextAlign, TextRun, Window,
@@ -71,7 +71,7 @@ impl Pen<'_> {
 
     fn shape(&self, text: impl Into<SharedString>, letters: Letters) -> ShapedLine {
         let text = text.into();
-        let mut font = font(if letters.mono { "Menlo" } else { ".SystemUIFont" });
+        let mut font = font(FONT);
         font.weight = letters.weight;
         // Digits of one width, so that numbers do not tremble
         font.features = FontFeatures(Arc::new(vec![("tnum".into(), 1)]));
