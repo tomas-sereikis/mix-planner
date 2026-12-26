@@ -15,6 +15,8 @@ BUNDLE, OTHER_APP = "com.tomassereikis.mixplanner", "6829248379"
 TEXT = json.loads((ROOT / "store/listing.json").read_text())
 VERSION = re.search(r'^version = "(.*)"', (ROOT / "Cargo.toml").read_text(), re.M)[1]
 MEDIA = ROOT / "target/store"
+# China wants declarations to its authorities first
+WITHOUT = {"CHN"}
 
 
 def ask(method, path, body=None, fine=()):
@@ -93,7 +95,7 @@ def main():
     change("ageRatingDeclarations", rating["id"], {**{k: False for k in yes_or_no}, **{k: "NONE" for k in how_much}})
     change("apps", app, {"contentRightsDeclaration": "DOES_NOT_USE_THIRD_PARTY_CONTENT"})
 
-    # Free, everywhere
+    # Free, nearly everywhere
     code, prices = call("GET", f"/v1/apps/{app}/appPriceSchedule?include=manualPrices")
     if code != 200 or not prices.get("included"):
         points = ask("GET", f"/v1/apps/{app}/appPricePoints?filter[territory]=USA&limit=50")["data"]
@@ -101,11 +103,16 @@ def main():
         price = {"type": "appPrices", "id": "${free}", "attributes": {"startDate": None}, "relationships": {"appPricePoint": {"data": ref("appPricePoints", free)}}}
         new("appPriceSchedules", included=[price], app=ref("apps", app), baseTerritory=ref("territories", "USA"), manualPrices=[ref("appPrices", "${free}")])
         print("free")
-    if call("GET", f"/v1/apps/{app}/appAvailabilityV2")[0] != 200:
+    code, sold = call("GET", f"/v1/apps/{app}/appAvailabilityV2")
+    if code != 200:
         lands = [t["id"] for t in ask("GET", "/v1/territories?limit=200")["data"]]
-        places = [{"type": "territoryAvailabilities", "id": "${" + t + "}", "attributes": {"available": True}, "relationships": {"territory": {"data": ref("territories", t)}}} for t in lands]
+        places = [{"type": "territoryAvailabilities", "id": "${" + t + "}", "attributes": {"available": t not in WITHOUT}, "relationships": {"territory": {"data": ref("territories", t)}}} for t in lands]
         new("appAvailabilities", {"availableInNewTerritories": True}, version="v2", included=places, app=ref("apps", app), territoryAvailabilities=[ref("territoryAvailabilities", p["id"]) for p in places])
-        print("in", len(lands), "countries")
+    else:
+        there = ask("GET", f"/v2/appAvailabilities/{sold['data']['id']}/territoryAvailabilities?include=territory&limit=200")["data"]
+        for place in there:
+            wanted = place["relationships"]["territory"]["data"]["id"] not in WITHOUT
+            if place["attributes"]["available"] != wanted: change("territoryAvailabilities", place["id"], {"available": wanted})
 
     # The contact that Apple's reviewers already have for the other app
     contacts = ask("GET", f"/v1/apps/{OTHER_APP}/appStoreVersions?include=appStoreReviewDetail&limit=3").get("included", [])

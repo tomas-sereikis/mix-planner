@@ -136,8 +136,8 @@ fn alike() {
     desk.click_at(place);
     assert!(desk.find("alike").is_some());
     desk.until("measuring", |p| p.list.alike.as_ref().is_some_and(|a| a.known.len() > 25));
-    // Every key is offered, until one is chosen
-    assert!(found_keys(&mut desk).len() > 6);
+    // Every key is offered, until one is chosen; which tracks are measured first depends on the machine
+    desk.until("many keys", |p| p.list.found.iter().map(|m| &p.tracks[m.index].key).collect::<HashSet<_>>().len() > 6);
     desk.shot("alike");
     desk.key("m");
     assert!(found_keys(&mut desk).len() < 6);
