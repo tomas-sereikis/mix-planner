@@ -8,6 +8,7 @@ use crate::music::unknown::{self, Found};
 use crate::store;
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
 pub struct Library {
@@ -138,7 +139,8 @@ impl Backend {
         let (mut tracks, mut roots) = (Vec::new(), Vec::new());
         for folder in &settings.folders {
             let read = library::read(Path::new(folder), &known);
-            roots.push(Root { path: folder.clone(), away: read.is_err() });
+            let closed = read.is_err() && std::fs::read_dir(folder).is_err_and(|e| e.kind() == ErrorKind::PermissionDenied);
+            roots.push(Root { path: folder.clone(), away: read.is_err(), closed });
             tracks.extend(match read {
                 Ok(tracks) => self.keep_tracks(folder, tracks),
                 Err(_) => self.kept_tracks(folder).into_iter().map(|t| Track { away: true, ..t }).collect(),

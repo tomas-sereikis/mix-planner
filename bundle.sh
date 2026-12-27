@@ -39,6 +39,8 @@ P
 python3 licenses.py > "$app/Contents/Resources/licenses.txt"
 cp LICENSE "$app/Contents/Resources/"
 if [[ "$1" == store ]]; then
+  # What the app from GitHub kept is taken over the first time
+  cp store/container-migration.plist "$app/Contents/Resources/"
   install -m 644 "$PROFILE" "$app/Contents/embedded.provisionprofile"
   xattr -cr "$app"
   codesign --force --options runtime --timestamp --entitlements store/entitlements.plist --sign "$SIGN_AS" "$app"

@@ -110,6 +110,8 @@ impl Planner {
         let folder = &self.list.tree.folders[i];
         let chosen = self.list.filters.folders.contains(&folder.path);
         let (path, turned, asked) = (folder.path.clone(), folder.path.clone(), folder.path.clone());
+        // The app of the App Store may only read what it was shown
+        let closed = folder.closed.then(|| self.list.tree.root(i).path.clone());
         let arrow = div().id("turn").debug_selector(|| format!("turn {}", folder.name)).size(px(15.0)).flex_none().flex().items_center().justify_center().when(
             folder.has_folders,
             |a| {
@@ -142,10 +144,14 @@ impl Planner {
             .child(arrow)
             .child(icon(Icon::Folder, 13.0, rgb(if folder.away { 0x555555 } else { look::QUIET })))
             .child(div().flex_1().min_w_0().overflow_hidden().flex().items_center().gap(px(4.0)).child(name).children(tags))
-            .children(folder.away.then(|| div().flex_none().text_size(px(10.0)).child("OFFLINE")))
+            .children((folder.away && !folder.closed).then(|| div().flex_none().text_size(px(10.0)).child("OFFLINE")))
+            .children((folder.closed && folder.depth == 0).then(|| div().flex_none().text_color(rgb(look::LIT)).child("choose it")))
             .children((!folder.away && self.is_narrowed()).then(|| count(folder.fits, 32.0, if folder.fits > 0 { look::TEXT } else { 0x555555 })))
             .child(count(folder.total, 34.0, look::DIM))
-            .on_click(cx.listener(move |me, e: &ClickEvent, _, cx| me.choose_folder(&path, e.modifiers().platform, cx)))
+            .on_click(cx.listener(move |me, e: &ClickEvent, _, cx| match &closed {
+                Some(root) => me.ask_where_folder_is(root.clone(), cx),
+                None => me.choose_folder(&path, e.modifiers().platform, cx),
+            }))
             .on_mouse_down(MouseButton::Right, cx.listener(move |me, e: &MouseDownEvent, _, cx| me.toggle_menu(Menu::Folder(asked.clone(), e.position), cx)));
         match &self.menu {
             Some(Menu::Folder(open, at)) if *open == folder.path => row.child(Self::folder_menu(folder, *at, cx)).into_any_element(),

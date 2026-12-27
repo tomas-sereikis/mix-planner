@@ -4,9 +4,10 @@ use gpui::{ExternalPaths, FileDropEvent};
 use mix_planner::backend::Collection;
 use mix_planner::music::audio::Pcm;
 use std::collections::HashSet;
+use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
-pub const ALL: &[(&str, fn())] = &[("tree", tree), ("tree-tags", tags), ("first-run", first_run), ("disk", disk), ("moved", moved)];
+pub const ALL: &[(&str, fn())] = &[("tree", tree), ("tree-tags", tags), ("first-run", first_run), ("disk", disk), ("closed", closed), ("moved", moved)];
 
 /// The folders under the library that the rows are from
 fn styles(desk: &mut Desk) -> HashSet<String> {
@@ -179,6 +180,23 @@ fn disk() {
 }
 
 /// A moved folder keeps its ratings, tags and mixes with their steps
+/// macOS does not let the app read a folder until the user has pointed at it
+fn closed() {
+    let music = made_up("closed");
+    write_track(&music.join("X/A - One.wav"));
+    let mut desk = Desk::with_folders(made_up("closed-data"), &[&music.to_string_lossy()]);
+    assert_eq!(titles(&mut desk), ["One"]);
+    let may = |mode| std::fs::set_permissions(&music, std::fs::Permissions::from_mode(mode)).unwrap();
+    may(0o000);
+    desk.until("it is closed", |p| p.tracks.len() == 1 && p.tracks[0].away && p.list.tree.folders.iter().all(|f| f.closed));
+    assert_eq!(desk.with(|p, _| p.list.tree.root(1).path.clone()), music.to_string_lossy());
+    desk.shot("closed");
+    may(0o755);
+    let same = music.to_string_lossy().to_string();
+    desk.with(|p, cx| p.move_folder(&same, &music, cx));
+    desk.until("it is open", |p| p.tracks.len() == 1 && !p.tracks[0].away && p.list.tree.folders.iter().all(|f| !f.closed));
+    let _ = std::fs::remove_dir_all(music);
+}
 fn moved() {
     let (old, new) = (made_up("old"), made_up("new"));
     write_track(&old.join("X/A - One.wav"));

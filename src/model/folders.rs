@@ -12,6 +12,8 @@ pub struct Root {
     pub path: String,
     /// It cannot be read now: the disk is not connected
     pub away: bool,
+    /// It is away because macOS does not let the app read it: the user has to point at it
+    pub closed: bool,
 }
 #[derive(Debug, Clone, PartialEq)]
 pub struct Folder {
@@ -22,6 +24,7 @@ pub struct Folder {
     pub depth: usize,
     pub has_folders: bool,
     pub away: bool,
+    pub closed: bool,
     /// Its own tags; those of the folders it is in hold for it too
     pub tags: Vec<String>,
     /// Tracks in it and in the folders inside it: all, and those the filters let through
@@ -94,6 +97,7 @@ impl Tree {
             depth: parts.len(),
             has_folders: false,
             away: root.away,
+            closed: root.closed,
             tags: tags.get(&own).cloned().unwrap_or_default(),
             total: 0,
             fits: 0,
@@ -112,6 +116,13 @@ impl Tree {
     }
     pub fn get(&self, path: &str) -> Option<&Folder> {
         self.places.get(path).map(|&i| &self.folders[i])
+    }
+    /// The folder that was added to the app, which this one is in
+    pub fn root(&self, mut i: usize) -> &Folder {
+        while let Some(above) = self.folders[i].parent {
+            i = above;
+        }
+        &self.folders[i]
     }
     /// Every tag in use
     pub fn tags(&self) -> Vec<String> {
@@ -141,7 +152,7 @@ mod tests {
     use crate::model::KeyRelation;
 
     fn tree() -> Tree {
-        let roots = ["/m/Lib", "/usb"].map(|p| Root { path: p.into(), away: p == "/usb" });
+        let roots = ["/m/Lib", "/usb"].map(|p| Root { path: p.into(), away: p == "/usb", closed: false });
         let tags = Tags::from([("/m/Lib/Trance".into(), vec!["Energy".into()]), ("/usb".into(), vec!["mixing".into(), "Energy".into()])]);
         let files = ["/m/Lib/a.mp3", "/m/Lib/Trance/2025-Q1/b.mp3", "/m/Lib/Trance/2026-Q4/c.mp3", "/m/Lib/house/d.mp3", "/m/Library/x.mp3", "/usb/e.mp3"];
         Tree::new(&roots, &tags, files.into_iter())

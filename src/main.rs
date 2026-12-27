@@ -12,12 +12,17 @@ const ID: &str = "com.tomassereikis.mixplanner";
 
 fn folders() -> Result<Folders, String> {
     let home = PathBuf::from(std::env::var_os("HOME").ok_or("HOME is not set")?);
+    // The app of the App Store keeps everything in a folder of its own, where macOS moves what was there before it. The
+    // other one goes on from there
+    let own = home.join("Library/Containers").join(ID).join("Data");
+    let moved = !home.join("Library/Application Support").join(ID).exists() && own.join("Library/Application Support").join(ID).exists();
+    let from = if moved { own } else { home.clone() };
     // Another folder for trying things out
     let (data, cache) = match std::env::var_os("MIXPLANNER_DATA").map(PathBuf::from) {
         Some(data) => (data.clone(), data.join("cache")),
-        None => (home.join("Library/Application Support").join(ID), home.join("Library/Caches").join(ID)),
+        None => (from.join("Library/Application Support").join(ID), from.join("Library/Caches").join(ID)),
     };
-    Ok(Folders { home, data, cache })
+    Ok(Folders { home: access::home(&home), data, cache })
 }
 
 /// Where it was the last time, if that is still on a screen

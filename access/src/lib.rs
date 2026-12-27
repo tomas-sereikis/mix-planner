@@ -8,6 +8,12 @@ pub fn is_limited() -> bool {
     std::env::var_os("APP_SANDBOX_CONTAINER_ID").is_some()
 }
 
+/// The home folder of the user, also where macOS gives the app one of its own
+pub fn home(home: &Path) -> PathBuf {
+    let own = home.ancestors().find(|p| p.ends_with("Library/Containers")).and_then(|p| p.parent()?.parent());
+    own.unwrap_or(home).into()
+}
+
 /// The bookmark of a file or folder that can be read now
 pub fn keep(path: &Path) -> Option<Vec<u8>> {
     let url = NSURL::fileURLWithPath(&NSString::from_str(path.to_str()?));
@@ -27,4 +33,16 @@ pub fn open(kept: &[u8]) -> Option<PathBuf> {
     // SAFETY: never given back, so there is nothing to keep in balance
     let opened = unsafe { url.startAccessingSecurityScopedResource() };
     opened.then(|| url.path().map(|p| PathBuf::from(p.to_string())))?
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_home_folder_is_the_one_of_the_user() {
+        for given in ["/Users/me", "/Users/me/Library/Containers/com.some.app/Data"] {
+            assert_eq!(home(Path::new(given)), Path::new("/Users/me"));
+        }
+    }
 }
