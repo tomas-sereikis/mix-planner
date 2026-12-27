@@ -7,7 +7,8 @@ use std::collections::HashSet;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
-pub const ALL: &[(&str, fn())] = &[("tree", tree), ("tree-tags", tags), ("first-run", first_run), ("disk", disk), ("closed", closed), ("moved", moved)];
+pub const ALL: &[(&str, fn())] =
+    &[("tree", tree), ("tree-tags", tags), ("first-run", first_run), ("disk", disk), ("closed", closed), ("same-names", same_names), ("moved", moved)];
 
 /// The folders under the library that the rows are from
 fn styles(desk: &mut Desk) -> HashSet<String> {
@@ -180,6 +181,22 @@ fn disk() {
 }
 
 /// A moved folder keeps its ratings, tags and mixes with their steps
+/// Folders of the same name in two open folders are each chosen by a click of their own
+fn same_names() {
+    let music = made_up("names");
+    for (style, title) in [("House", "One"), ("Techno", "Two")] {
+        write_track(&music.join(format!("{style}/2024-Q4/A - {title}.wav")));
+    }
+    let mut desk = Desk::with_folders(made_up("names-data"), &[&music.to_string_lossy()]);
+    desk.click("turn House");
+    desk.click("turn Techno");
+    for (style, title) in [("House", "One"), ("Techno", "Two"), ("House", "One")] {
+        let above = desk.place(&format!("folder {style}"));
+        desk.click_at((above.0, above.1 + 24.0));
+        assert_eq!(titles(&mut desk), [title], "2024-Q4 of {style}");
+    }
+    let _ = std::fs::remove_dir_all(music);
+}
 /// macOS does not let the app read a folder until the user has pointed at it
 fn closed() {
     let music = made_up("closed");

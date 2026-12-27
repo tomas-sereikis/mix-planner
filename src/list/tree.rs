@@ -75,9 +75,10 @@ impl Planner {
             .cursor(CursorStyle::ResizeLeftRight)
             .on_mouse_down(MouseButton::Left, cx.listener(|me, e: &MouseDownEvent, _, cx| me.hold_tree_edge(e.position.x, cx)))
     }
-    fn tree_row(name: String, chosen: bool) -> Stateful<Div> {
+    /// `id`: folders in different places may have the same name
+    fn tree_row(id: String, name: String, chosen: bool) -> Stateful<Div> {
         div()
-            .id(SharedString::from(name.clone()))
+            .id(SharedString::from(id))
             .debug_selector(|| name)
             .h(px(ROW))
             .w_full()
@@ -97,7 +98,7 @@ impl Planner {
     fn all_row(&self, cx: &mut Context<Self>) -> AnyElement {
         let chosen = self.list.filters.folders.is_empty();
         let fits = self.list.tree.folders.iter().filter(|f| f.parent.is_none()).map(|f| f.fits).sum();
-        Self::tree_row("folder all".into(), chosen)
+        Self::tree_row("all".into(), "folder all".into(), chosen)
             .pl(px(20.0))
             .child(icon(Icon::Tracks, 12.0, rgb(look::QUIET)))
             .child(div().flex_1().child("All tracks"))
@@ -138,7 +139,7 @@ impl Planner {
                 .child(tag.clone())
         });
         let name = div().flex_shrink(0.0).max_w_full().truncate().when(folder.depth == 0, |n| n.font_weight(FontWeight::SEMIBOLD)).child(folder.name.clone());
-        let row = Self::tree_row(format!("folder {}", folder.name), chosen)
+        let row = Self::tree_row(folder.path.clone(), format!("folder {}", folder.name), chosen)
             .pl(px(4.0 + folder.depth as f32 * STEP))
             .when(folder.fits == 0 || folder.away, |r| r.text_color(rgb(if chosen { look::TEXT } else { 0x666666 })))
             .child(arrow)
