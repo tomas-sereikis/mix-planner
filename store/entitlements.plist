@@ -6,8 +6,12 @@
 	<string>U4QVC2J27Q.com.tomassereikis.mixplanner</string>
 	<key>com.apple.developer.team-identifier</key>
 	<string>U4QVC2J27Q</string>
-	<key>com.apple.security.network.client</key><true/>
-<key>com.apple.security.app-sandbox</key>
+	<key>com.apple.security.network.client</key>
+	<true/>
+	<!-- Where most keep their music: it is read without asking for every folder -->
+	<key>com.apple.security.assets.music.read-only</key>
+	<true/>
+	<key>com.apple.security.app-sandbox</key>
 	<true/>
 	<key>com.apple.security.files.bookmarks.app-scope</key>
 	<true/>

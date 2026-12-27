@@ -93,6 +93,9 @@ impl Planner {
     }
     /// Says why, when a track cannot be laid on the timeline
     pub(super) fn require_playable(&mut self, file: &str, cx: &mut Context<Self>) -> Option<Track> {
+        if self.ask_to_open(file, cx) {
+            return None;
+        }
         if self.track(file).is_some_and(|t| t.away) {
             self.say(AWAY, cx);
             return None;

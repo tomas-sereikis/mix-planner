@@ -190,6 +190,9 @@ fn closed() {
     may(0o000);
     desk.until("it is closed", |p| p.tracks.len() == 1 && p.tracks[0].away && p.list.tree.folders.iter().all(|f| f.closed));
     assert_eq!(desk.with(|p, _| p.list.tree.root(1).path.clone()), music.to_string_lossy());
+    let file = music.join("X/A - One.wav").to_string_lossy().to_string();
+    desk.with(|p, cx| p.listen(&file, None, cx));
+    assert!(desk.with(|p, _| p.sound.listened().is_none() && p.message.contains("choose the folder")));
     desk.shot("closed");
     may(0o755);
     let same = music.to_string_lossy().to_string();

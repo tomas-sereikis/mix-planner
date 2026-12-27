@@ -89,6 +89,10 @@ impl Planner {
         if self.mix.clips.is_empty() {
             return;
         }
+        let files: Vec<String> = self.mix.clips.iter().map(|c| c.track.file.clone()).collect();
+        if files.iter().any(|f| self.ask_to_open(f, cx)) {
+            return;
+        }
         self.view.away = false;
         self.play_from(self.head, cx);
     }
@@ -101,6 +105,9 @@ impl Planner {
     }
     /// Quick listening takes over from the mix. `share`: 0..1 of the track
     pub fn listen(&mut self, file: &str, share: Option<f64>, cx: &mut Context<Self>) {
+        if self.ask_to_open(file, cx) {
+            return;
+        }
         if self.track(file).is_some_and(|t| t.away) {
             return self.say(AWAY, cx);
         }

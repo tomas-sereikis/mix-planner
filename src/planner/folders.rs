@@ -1,7 +1,7 @@
 //! The music folders beside the list: adding, removing and moving them, choosing what the list shows, and their tags.
 use super::{Menu, Planner};
 use crate::backend::Traktor;
-use crate::model::folders::moved;
+use crate::model::folders::{is_in, moved};
 use gpui::{AppContext, Context, PathPromptOptions, Pixels, Point};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
@@ -119,6 +119,17 @@ impl Planner {
     }
     pub fn ask_where_folder_is(&mut self, from: String, cx: &mut Context<Self>) {
         self.ask_for_path(true, "Use this folder", cx, move |me, paths, cx| me.move_folder(&from, &paths[0], cx));
+    }
+    /// Whether macOS does not let the app read the folder a track is in. It does once the user has chosen it
+    pub(super) fn ask_to_open(&mut self, file: &str, cx: &mut Context<Self>) -> bool {
+        let Some((path, name)) =
+            self.list.tree.folders.iter().find(|f| f.parent.is_none() && f.closed && is_in(file, &f.path)).map(|f| (f.path.clone(), f.name.clone()))
+        else {
+            return false;
+        };
+        self.say(format!("macOS lets Mix Planner play this once you choose the folder {name}"), cx);
+        self.ask_where_folder_is(path, cx);
+        true
     }
     /// The folder was moved on the disk: everything that is known about its tracks goes along
     pub fn move_folder(&mut self, from: &str, to: &Path, cx: &mut Context<Self>) {
