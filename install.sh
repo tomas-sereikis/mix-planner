@@ -3,6 +3,8 @@
 set -e
 cd "${0:a:h}"
 new="target/release/Mix Planner.app"; app="/Applications/Mix Planner.app"
+# That one belongs to macOS, and TestFlight or the App Store brings its new versions
+[[ ! -d "$app/Contents/_MASReceipt" ]] || { echo "The installed one is from Apple: ./store.sh sends it the new version"; exit 0 }
 runs() { pgrep -f "^$app/" > /dev/null }
 if runs; then
   osascript -e 'tell application id "com.tomassereikis.mixplanner" to quit'
