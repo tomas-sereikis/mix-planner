@@ -155,6 +155,7 @@ impl Planner {
                 self.head = 0.0;
                 self.show_mix(1, cx);
                 self.recall_view(cx);
+                self.resume_export(cx);
             }
             Err(why) => self.say(why, cx),
         }
@@ -185,7 +186,7 @@ impl Planner {
     fn leave(&mut self, cx: &mut Context<Self>) {
         self.stop(cx);
         self.flush();
-        self.leave_export();
+        self.leave_export(cx);
         self.keep_view();
         self.menu = None;
         self.hold = None;

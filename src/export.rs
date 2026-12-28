@@ -1,4 +1,4 @@
-//! A mix as a playlist for DJ software. It is written to a file of its own; no collection is touched.
+//! What a mix can be exported as, and playlists for DJ software. Each is a file of its own; no collection is touched.
 use crate::model::Mix;
 use serde::{Deserialize, Serialize};
 use std::fmt::Write;
@@ -7,6 +7,8 @@ use std::path::Path;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Format {
+    /// The whole mix as it is heard. The others are playlists
+    Mp3,
     /// rekordbox XML: the order, the beat grids, and cues where each track goes in, swaps and goes out
     Rekordbox,
     /// A crate: the order
@@ -15,27 +17,30 @@ pub enum Format {
     Playlist,
 }
 impl Format {
-    pub const ALL: [Self; 3] = [Self::Rekordbox, Self::Serato, Self::Playlist];
-    /// The software it is for
-    pub fn software(self) -> &'static str {
+    pub const ALL: [Self; 4] = [Self::Mp3, Self::Rekordbox, Self::Serato, Self::Playlist];
+    pub fn label(self) -> &'static str {
         match self {
-            Self::Rekordbox => "rekordbox",
-            Self::Serato => "Serato",
-            Self::Playlist => "Traktor and others",
+            Self::Mp3 => "MP3 of the whole mix",
+            Self::Rekordbox => "Playlist for rekordbox",
+            Self::Serato => "Playlist for Serato",
+            Self::Playlist => "Playlist for Traktor and others",
         }
     }
     pub fn extension(self) -> &'static str {
         match self {
+            Self::Mp3 => "mp3",
             Self::Rekordbox => "xml",
             Self::Serato => "crate",
             Self::Playlist => "m3u8",
         }
     }
-    pub fn write(self, name: &str, mix: &Mix) -> Vec<u8> {
+    /// None: it is no playlist
+    pub fn list(self, name: &str, mix: &Mix) -> Option<Vec<u8>> {
         match self {
-            Self::Rekordbox => rekordbox(name, mix).into_bytes(),
-            Self::Serato => serato(mix),
-            Self::Playlist => playlist(mix).into_bytes(),
+            Self::Mp3 => None,
+            Self::Rekordbox => Some(rekordbox(name, mix).into_bytes()),
+            Self::Serato => Some(serato(mix)),
+            Self::Playlist => Some(playlist(mix).into_bytes()),
         }
     }
 }
@@ -215,7 +220,7 @@ mod tests {
     #[test]
     fn rekordbox_gets_the_order_the_grids_and_the_cues() {
         let mix = mix();
-        let xml = String::from_utf8(Format::Rekordbox.write("Q&A \"1\"", &mix)).unwrap();
+        let xml = String::from_utf8(Format::Rekordbox.list("Q&A \"1\"", &mix).unwrap()).unwrap();
         let doc = roxmltree::Document::parse(&xml).unwrap();
         let all = |name: &str| doc.descendants().filter(|n| n.has_tag_name(name)).collect::<Vec<_>>();
         let tracks: Vec<_> = all("TRACK").into_iter().filter(|t| t.has_attribute("TrackID")).collect();
@@ -238,7 +243,7 @@ mod tests {
     }
     #[test]
     fn serato_gets_paths_on_their_drives() {
-        let bytes = Format::Serato.write("x", &mix());
+        let bytes = Format::Serato.list("x", &mix()).unwrap();
         let (mut at, mut found) = (0, Vec::new());
         while at < bytes.len() {
             let long = u32::from_be_bytes(bytes[at + 4..at + 8].try_into().unwrap()) as usize;
@@ -251,7 +256,7 @@ mod tests {
     }
     #[test]
     fn a_playlist_is_plain_and_file_names_are_safe() {
-        let text = String::from_utf8(Format::Playlist.write("x", &mix())).unwrap();
+        let text = String::from_utf8(Format::Playlist.list("x", &mix()).unwrap()).unwrap();
         assert!(text.starts_with("#EXTM3U\n#EXTINF:300,Me - <A & B #1.flac>\n/Users/me/Müsic/A & B #1.flac\n"));
         assert_eq!(file_name("Q1 / Energy: 1", Format::Rekordbox), "Q1 - Energy- 1.xml");
     }

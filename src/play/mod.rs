@@ -6,11 +6,13 @@ mod mixer;
 mod output;
 mod player;
 mod prepared;
+mod record;
 mod resample;
 mod score;
 
 pub use output::Kind;
 pub use player::{Player, Request, Start, Status};
+pub use record::record;
 pub use score::Part;
 
 /// Frames a second of everything that is mixed. Tracks and a sound card that differ are converted

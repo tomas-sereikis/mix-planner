@@ -1,8 +1,18 @@
 use crate::desk::Desk;
 use crate::editing::same;
+use mix_planner::export::Format;
+use mix_planner::planner::Progress;
 
-pub const ALL: &[(&str, fn())] =
-    &[("steps", steps), ("as-left", as_left), ("naming", naming), ("export", export), ("auto-export", auto_export), ("crash", crash), ("feedback", feedback)];
+pub const ALL: &[(&str, fn())] = &[
+    ("steps", steps),
+    ("as-left", as_left),
+    ("naming", naming),
+    ("export", export),
+    ("auto-export", auto_export),
+    ("mp3", mp3),
+    ("crash", crash),
+    ("feedback", feedback),
+];
 const NAME: &str = "qa <b>set</b>";
 
 /// Undo and redo outlive closing the app
@@ -96,8 +106,8 @@ fn naming() {
 fn export() {
     let mut desk = Desk::with_set("export", 3);
     desk.click("mixes");
-    for software in ["rekordbox", "Serato", "Traktor and others"] {
-        assert!(desk.find(&format!("item Export for {software}…")).is_some());
+    for format in Format::ALL {
+        assert!(desk.find(&format!("item {}…", format.label())).is_some());
     }
     desk.key("escape");
     let path = desk.data.join("set.xml");
@@ -121,7 +131,6 @@ fn export() {
 
 /// The files of the folder follow the mix, at most once a minute
 fn auto_export() {
-    use mix_planner::planner::Progress;
     let mut desk = Desk::with_set("auto-export", 2);
     let folder = desk.data.join("exports");
     std::fs::create_dir_all(&folder).unwrap();
@@ -133,6 +142,10 @@ fn auto_export() {
         names
     };
     let tracks = |name: &str| std::fs::read_to_string(folder.join(name)).unwrap().matches("#EXTINF").count();
+    let done = |p: &mix_planner::planner::Planner| matches!(p.exporting.progress(), Progress::Done { .. });
+    for format in Format::ALL.into_iter().filter(|f| *f != Format::Serato) {
+        desk.with(|p, cx| p.toggle_export_format(format, cx));
+    }
     let to = folder.clone();
     desk.with(|p, cx| p.use_export_folder(&to, true, cx));
     desk.settle();
@@ -140,11 +153,10 @@ fn auto_export() {
     desk.shot("export-unnamed");
     desk.with(|p, cx| p.rename("set", cx));
     desk.skip(1.0);
-    assert!(desk.with(|p, _| matches!(p.exporting.progress, Progress::Waiting(_))));
-    desk.key("cmd-e");
-    desk.until("exporting", |p| p.exporting.progress == Progress::Done);
+    assert!(desk.with(|p, _| matches!(p.exporting.progress(), Progress::Waiting(_))));
+    desk.click("export now");
+    desk.until("exporting", done);
     assert_eq!(names(), ["set 2.xml", "set.m3u8", "set.xml"]);
-    desk.shot("export-done");
 
     desk.add("rave till my grave");
     for _ in 0..20 {
@@ -155,27 +167,83 @@ fn auto_export() {
     for _ in 0..45 {
         desk.skip(1.0);
     }
-    desk.until("the minute", |p| p.exporting.progress == Progress::Done);
+    desk.until("the minute", done);
     assert_eq!(tracks("set.m3u8"), 3);
+
+    // Quit before the minute was over: it goes on the next time
+    desk.key("cmd-z");
+    let mut desk = desk.reopen();
+    assert_eq!(tracks("set.m3u8"), 3);
+    assert!(desk.with(|p, _| matches!(p.exporting.progress(), Progress::Waiting(_))));
 
     // Under a new name the old files go; leaving the mix does not wait for the minute
     desk.with(|p, cx| p.rename("other", cx));
     desk.with(|p, cx| p.new_mix(cx));
+    for _ in 0..100 {
+        desk.wait(0.02);
+    }
     assert_eq!(names(), ["other.m3u8", "other.xml", "set.xml"]);
-    assert_eq!(std::fs::read_to_string(folder.join("set.xml")).unwrap(), "mine");
+    assert_eq!((tracks("other.m3u8"), std::fs::read_to_string(folder.join("set.xml")).unwrap()), (2, "mine".into()));
 
     desk.click("export");
     desk.shot("export-menu");
-    desk.choose("For Serato");
+    desk.choose("Playlist for Serato");
     desk.key("escape");
     desk.click("auto export");
     let mut desk = desk.reopen();
     let set = desk.with(|p, _| p.exporting.set.clone());
     assert!(!set.auto && set.formats.len() == 3 && set.folder == Some(folder.to_string_lossy().into()), "{set:?}");
     desk.add("rave angel");
-    desk.with(|p, cx| p.rename("third", cx));
     desk.skip(1.0);
-    assert!(desk.with(|p, _| p.exporting.progress == Progress::Idle));
+    assert!(desk.with(|p, _| p.exporting.progress() == Progress::Idle));
+}
+
+/// The whole mix as it is heard, in one file
+fn mp3() {
+    let mut desk = Desk::with_set("mp3", 2);
+    let folder = desk.data.join("exports");
+    std::fs::create_dir_all(&folder).unwrap();
+    desk.with(|p, cx| p.rename("Žemė & set", cx));
+    let to = folder.clone();
+    desk.with(|p, cx| p.use_export_folder(&to, false, cx));
+    let mut seen = std::collections::BTreeSet::new();
+    let began = std::time::Instant::now();
+    while !desk.with(|p, _| matches!(p.exporting.progress(), Progress::Done { .. })) {
+        if let Progress::Writing(percent) = desk.with(|p, _| p.exporting.progress()) {
+            if percent > 30 && seen.range(30..).next().is_none() {
+                desk.shot("export-writing");
+            }
+            seen.insert(percent);
+        }
+        assert!(began.elapsed().as_secs() < 150, "{:?}", desk.with(|p, _| p.exporting.progress()));
+        desk.wait(0.05);
+    }
+    desk.shot("export-done");
+    assert!(seen.len() > 3, "{seen:?}");
+    let path = folder.join("Žemė & set.mp3");
+    let made = mix_planner::music::audio::decode(&path).unwrap();
+    let mix = desk.mix();
+    let seconds = mix.to_clock(mix.total());
+    eprint!("{seconds:.0} s of music in {:.1} s  ", began.elapsed().as_secs_f64());
+    assert!((made.seconds() - seconds).abs() < 0.2, "{} instead of {seconds}", made.seconds());
+    // The same as what is played, but for what the MP3 leaves out. A decoder may begin a little later
+    let score = mix_planner::score::Score::new(&mix).parts();
+    let mut heard = Vec::new();
+    mix_planner::play::record(score, |sound, _| {
+        heard.extend(sound.iter().map(|x| x * mix_planner::mp3::LEVEL));
+        Ok(())
+    })
+    .unwrap();
+    let from = (mix.to_clock(mix.clips[1].start) * 44_100.0) as usize;
+    let of = |sound: &[f32], late: usize| sound[(from + late) * 2..][..88_200].to_vec();
+    let far = |late: usize| -> f64 {
+        let (a, b) = (of(&heard, 0), of(&made.data, late));
+        a.iter().zip(&b).map(|(a, b)| f64::from(a - b).powi(2)).sum::<f64>() / a.iter().map(|a| f64::from(*a).powi(2)).sum::<f64>()
+    };
+    let (best, late) = (0..2400).map(|l| (far(l), l)).min_by(|a, b| a.0.total_cmp(&b.0)).unwrap();
+    assert!(best < 0.01, "{best} at {late}");
+    let names: Vec<_> = std::fs::read_dir(&folder).unwrap().flatten().map(|f| f.file_name()).collect();
+    assert_eq!(names.len(), 1, "{names:?}");
 }
 
 /// Takes the place of the form everything is sent to, and gives what came

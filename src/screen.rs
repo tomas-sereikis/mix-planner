@@ -66,8 +66,7 @@ impl Screen {
             if !window.is_window_active() {
                 me.planner.update(cx, |p, cx| {
                     p.flush();
-                    p.finish_export();
-                    cx.notify();
+                    p.export_before_leaving(cx);
                 });
             }
         })
@@ -85,7 +84,6 @@ impl Screen {
         cx.on_app_quit(|me, cx| {
             me.planner.update(cx, |p, _| {
                 p.flush();
-                p.finish_export();
                 p.keep_view();
             });
             async {}

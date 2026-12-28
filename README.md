@@ -33,10 +33,11 @@ Runs on macOS 12 and later, on Apple silicon and Intel.
 
 ## Take it to the decks
 
-`⌘E` writes the mix as a playlist into a folder you choose, in order. Tick `Auto` and the files stay up to date by themselves:
+`EXPORT` (`⌘E`) writes the whole mix as an MP3 into a folder you choose, and playlists for DJ software if you want them. Tick `Auto` and the files stay up to date by themselves:
 
 | For | File | What is in it |
 | --- | --- | --- |
+| listening, sending, uploading | `.mp3` | the mix as it sounds, 320 kbit/s |
 | rekordbox | `.xml` | tracks, beat grids, and memory cues where each track goes in, swaps the bass and goes out |
 | Serato | `.crate` | tracks |
 | Traktor and nearly everything else | `.m3u8` | tracks |
@@ -79,6 +80,7 @@ A new version: *Actions → Release → Run workflow* on GitHub, and choose whic
 | `src/timeline/`         | the timeline: painting, what is under the pointer, dragging                               |
 | `src/list/`             | the filters, the folder tree and the track list                                                        |
 | `src/export.rs`         | playlists for rekordbox, Serato and others                                                |
+| `src/mp3.rs`            | the mix as an MP3, made with LAME (LGPL)                                                   |
 | `src/bar.rs`            | the bar at the top                                                                        |
 | `src/screen.rs`         | the window: puts the parts together, keys                                                 |
 | `src/ui/`               | buttons, menus, text fields, colours                                                      |

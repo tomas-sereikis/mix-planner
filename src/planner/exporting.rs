@@ -1,40 +1,84 @@
-//! The mix as files for DJ software: saved once where the user says, or kept up to date in a folder by itself.
+//! The mix as files: saved once where the user says, or kept up to date in a folder by itself.
 use super::Planner;
 use crate::app_menu;
-use crate::backend::Export;
+use crate::backend::{Backend, Export, Work};
 use crate::export::{self, Format};
-use gpui::{AppContext, Context, Task};
-use std::path::PathBuf;
-use std::sync::{Arc, Mutex};
+use crate::model::Mix;
+use gpui::{Context, Task};
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::Duration;
 
 /// Changes go out together, no more often than this
 pub const EVERY: u32 = 60;
+const LOOK_EVERY: Duration = Duration::from_millis(100);
+const FRESH: Duration = Duration::from_secs(4);
 
-/// How far the open mix is
+/// How far it is
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Progress {
     /// Nothing was exported yet, or it was changed since
     Idle,
     /// Changed, and so many seconds have passed of those it waits for more
     Waiting(u32),
-    Writing,
-    Done,
+    /// Percent
+    Writing(u32),
+    /// `fresh`: only just now
+    Done {
+        fresh: bool,
+    },
     Failed(String),
+}
+/// A mix to be written as it was when that was asked for
+struct Job {
+    id: String,
+    name: String,
+    mix: Mix,
+    /// One file; none: all that is chosen, into the folder
+    file: Option<(Format, PathBuf)>,
+    /// Asked for by hand: also said when it went well
+    tell: bool,
+}
+impl Job {
+    fn is_same_kind(&self, other: &Self) -> bool {
+        self.id == other.id && self.file == other.file
+    }
+    fn run(&self, backend: &Backend, work: &Work) -> Result<(), String> {
+        match &self.file {
+            Some((format, path)) => backend.export_file(*format, path, &self.name, &self.mix, work),
+            None => backend.export_mix(&self.id, &self.name, &self.mix, work),
+        }
+    }
 }
 pub struct Exporting {
     /// The same as in the settings
     pub set: Export,
-    pub progress: Progress,
-    /// Something changed since the last export
-    waiting: Option<Task<()>>,
-    /// The number of the last export asked for, and of the last one done
-    asked: u64,
-    done: Arc<Mutex<u64>>,
+    /// How the last one ended
+    ended: Progress,
+    /// Seconds since the first change that was not exported
+    waiting: Option<(u32, Task<()>)>,
+    running: Option<(Arc<Job>, Arc<Work>)>,
+    /// One after another
+    next: Vec<Job>,
 }
 impl Exporting {
     pub fn new(set: Export) -> Self {
-        Self { set, progress: Progress::Idle, waiting: None, asked: 0, done: Arc::default() }
+        Self { set, ended: Progress::Idle, waiting: None, running: None, next: Vec::new() }
+    }
+    pub fn progress(&self) -> Progress {
+        match (&self.running, &self.waiting) {
+            (Some((_, work)), _) => Progress::Writing(work.percent()),
+            (_, Some((passed, _))) => Progress::Waiting(*passed),
+            _ => self.ended.clone(),
+        }
+    }
+    /// 0..1 of what is going on; none: nothing is
+    pub fn share(&self) -> Option<f32> {
+        match self.progress() {
+            Progress::Waiting(passed) => Some(passed as f32 / EVERY as f32),
+            Progress::Writing(percent) => Some(percent as f32 / 100.0),
+            _ => None,
+        }
     }
     /// Its name alone
     pub fn folder_name(&self) -> Option<String> {
@@ -54,15 +98,79 @@ impl Planner {
         .detach();
     }
     pub fn export(&mut self, format: Format, path: PathBuf, cx: &mut Context<Self>) {
-        let bytes = format.write(self.papers.name(), &self.mix);
-        self.in_background(
-            // Straight into the file: the app of the App Store may write that one alone, and nothing beside it
-            move |_| std::fs::write(&path, &bytes).map(|()| path).map_err(|e| format!("Cannot export: {e}")),
-            cx,
-            |me, path, cx| {
-                me.say(format!("Exported to {}", path.file_name().unwrap_or_default().to_string_lossy()), cx);
-            },
-        );
+        self.enqueue(Some((format, path)), true, cx);
+    }
+    fn enqueue(&mut self, file: Option<(Format, PathBuf)>, tell: bool, cx: &mut Context<Self>) {
+        // It has an id once it was saved
+        self.flush();
+        let Some(id) = self.papers.id.clone() else { return };
+        if file.is_none() {
+            self.exporting.waiting = None;
+        }
+        let job = Job { id, name: self.papers.name().into(), mix: self.mix.clone(), file, tell };
+        // What was made of the same mix so far is of no use when it is asked for anew
+        if let Some((_, work)) = self.exporting.running.as_ref().filter(|(running, _)| tell && running.is_same_kind(&job)) {
+            work.give_up();
+        }
+        self.exporting.next.retain(|waiting| !waiting.is_same_kind(&job));
+        self.exporting.next.push(job);
+        self.run_next(cx);
+    }
+    fn run_next(&mut self, cx: &mut Context<Self>) {
+        cx.notify();
+        if self.exporting.running.is_some() || self.exporting.next.is_empty() {
+            return;
+        }
+        let (job, work) = (Arc::new(self.exporting.next.remove(0)), Arc::<Work>::default());
+        self.exporting.running = Some((job.clone(), work.clone()));
+        let backend = self.backend.clone();
+        // It takes long: on a thread of its own
+        let making = std::thread::spawn({
+            let (job, work) = (job.clone(), work.clone());
+            move || job.run(&backend, &work)
+        });
+        cx.spawn(async move |this, cx| {
+            while !making.is_finished() {
+                cx.background_executor().timer(LOOK_EVERY).await;
+                if this.update(cx, |_, cx| cx.notify()).is_err() {
+                    return;
+                }
+            }
+            let made = making.join().unwrap_or_else(|_| Err("The mix could not be exported".into()));
+            let _ = this.update(cx, |me, cx| {
+                me.exporting.running = None;
+                if !work.is_given_up() {
+                    me.ended(&job, made, cx);
+                }
+                me.run_next(cx);
+            });
+            cx.background_executor().timer(FRESH).await;
+            let _ = this.update(cx, |me, cx| {
+                if me.exporting.ended == (Progress::Done { fresh: true }) {
+                    me.exporting.ended = Progress::Done { fresh: false };
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
+    }
+    fn ended(&mut self, job: &Job, made: Result<(), String>, cx: &mut Context<Self>) {
+        let is_open = self.papers.id.as_ref() == Some(&job.id);
+        match made {
+            Err(why) => {
+                self.exporting.ended = Progress::Failed(why.clone());
+                self.say(why, cx);
+            }
+            Ok(()) => {
+                if is_open {
+                    self.exporting.ended = Progress::Done { fresh: true };
+                }
+                if job.tell {
+                    let to = job.file.as_ref().map(|(_, path)| path.file_name().unwrap_or_default().to_string_lossy().into_owned());
+                    self.say(format!("Exported to {}", to.or(self.exporting.folder_name()).unwrap_or_default()), cx);
+                }
+            }
+        }
     }
 
     /* ---------- into the folder ---------- */
@@ -72,53 +180,12 @@ impl Planner {
             return self.say("There is nothing in the mix to export", cx);
         }
         if self.exporting.set.formats.is_empty() {
-            return self.say("Choose what to export for first", cx);
+            return self.say("Choose what to export first", cx);
         }
         if self.exporting.set.folder.is_none() {
             return self.ask_for_export_folder(false, cx);
         }
-        self.flush();
-        self.export_aside(true, cx);
-    }
-    /// Writes the files as the mix is now, unless something newer was written already
-    fn exported(&mut self) -> Option<impl FnOnce() -> Result<(), String> + Send + 'static> {
-        let id = self.papers.id.clone()?;
-        let exporting = &mut self.exporting;
-        exporting.waiting = None;
-        exporting.progress = Progress::Writing;
-        exporting.asked += 1;
-        let (number, done) = (exporting.asked, exporting.done.clone());
-        let (name, mix, backend) = (self.papers.name().to_string(), self.mix.clone(), self.backend.clone());
-        Some(move || {
-            let mut done = done.lock().unwrap();
-            if *done < number {
-                backend.export_mix(&id, &name, &mix)?;
-                *done = number;
-            }
-            Ok(())
-        })
-    }
-    /// `tell`: also when it went well
-    fn export_aside(&mut self, tell: bool, cx: &mut Context<Self>) {
-        let Some(write) = self.exported() else { return };
-        cx.notify();
-        let number = self.exporting.asked;
-        let written = cx.background_spawn(async move { write() });
-        cx.spawn(async move |this, cx| {
-            let written = written.await;
-            let _ = this.update(cx, |me, cx| {
-                // Another one may be on its way, or another mix open
-                if me.exporting.asked == number && me.exporting.progress == Progress::Writing {
-                    me.exporting.progress = written.as_ref().map_or_else(|why| Progress::Failed(why.clone()), |()| Progress::Done);
-                }
-                match written {
-                    Err(why) => me.say(why, cx),
-                    Ok(()) if tell => me.say(format!("Exported to {}", me.exporting.folder_name().unwrap_or_default()), cx),
-                    Ok(()) => cx.notify(),
-                }
-            });
-        })
-        .detach();
+        self.enqueue(None, true, cx);
     }
     /// The first time it asks for a folder, and is on once there is one
     pub fn toggle_auto_export(&mut self, cx: &mut Context<Self>) {
@@ -138,7 +205,7 @@ impl Planner {
         self.close_menu(cx);
         self.ask_for_path(true, "Export here", cx, move |me, paths, cx| me.use_export_folder(&paths[0], auto, cx));
     }
-    pub fn use_export_folder(&mut self, folder: &std::path::Path, auto: bool, cx: &mut Context<Self>) {
+    pub fn use_export_folder(&mut self, folder: &Path, auto: bool, cx: &mut Context<Self>) {
         let auto = auto || self.exporting.set.auto;
         self.set_export(Export { auto, folder: Some(folder.to_string_lossy().into()), ..self.exporting.set.clone() }, cx);
         if !auto && !self.mix.clips.is_empty() {
@@ -153,10 +220,9 @@ impl Planner {
         app_menu::set(self.exporting.set.auto, cx);
         // The files are there at once, not only after the next change
         if self.exports_itself() {
-            self.export_now(cx);
+            self.enqueue(None, true, cx);
         } else {
             self.exporting.waiting = None;
-            self.exporting.progress = Progress::Idle;
         }
         cx.notify();
     }
@@ -167,44 +233,49 @@ impl Planner {
     }
     /// After a change of the mix
     pub(super) fn export_soon(&mut self, cx: &mut Context<Self>) {
+        self.exporting.ended = Progress::Idle;
         if !self.exports_itself() {
             self.exporting.waiting = None;
-            self.exporting.progress = Progress::Idle;
         } else if self.exporting.waiting.is_none() {
-            self.exporting.progress = Progress::Waiting(0);
-            self.exporting.waiting = Some(cx.spawn(async move |this, cx| {
+            let count = cx.spawn(async move |this, cx| {
                 for passed in 1..=EVERY {
                     cx.background_executor().timer(Duration::from_secs(1)).await;
                     let _ = this.update(cx, |me, cx| {
-                        me.exporting.progress = Progress::Waiting(passed);
+                        if let Some(waiting) = &mut me.exporting.waiting {
+                            waiting.0 = passed;
+                        }
                         cx.notify();
                     });
                 }
                 let _ = this.update(cx, |me, cx| {
                     if me.exports_itself() {
-                        me.export_aside(false, cx);
+                        me.enqueue(None, false, cx);
                     }
                 });
-            }));
+            });
+            self.exporting.waiting = Some((0, count));
         }
     }
-    /// Without waiting for the minute: the mix is being left, or the user goes to another program
-    pub fn finish_export(&mut self) {
-        if self.exporting.waiting.take().is_none() || !self.exports_itself() {
-            return;
+    /// The user goes to another program, maybe to open the playlist there. Sound takes long: that waits for its minute
+    pub fn export_before_leaving(&mut self, cx: &mut Context<Self>) {
+        if self.exporting.waiting.is_some() && self.exports_itself() && !self.exporting.set.formats.contains(&Format::Mp3) {
+            self.enqueue(None, false, cx);
         }
-        let Some(write) = self.exported() else { return };
-        self.exporting.progress = match write() {
-            Ok(()) => Progress::Done,
-            Err(why) => {
-                self.message.clone_from(&why);
-                Progress::Failed(why)
-            }
-        };
     }
     /// Another mix is about to be opened
-    pub(super) fn leave_export(&mut self) {
-        self.finish_export();
-        self.exporting.progress = Progress::Idle;
+    pub(super) fn leave_export(&mut self, cx: &mut Context<Self>) {
+        if self.exporting.waiting.is_some() && self.exports_itself() {
+            self.enqueue(None, false, cx);
+        }
+        self.exporting.waiting = None;
+        self.exporting.ended = Progress::Idle;
+    }
+    /// What was changed when the app was quit goes out now
+    pub(super) fn resume_export(&mut self, cx: &mut Context<Self>) {
+        if let Some(id) = self.papers.id.as_ref().filter(|_| self.exports_itself()) {
+            if self.backend.is_export_old(id, self.papers.name(), &self.mix) {
+                self.export_soon(cx);
+            }
+        }
     }
 }

@@ -21,13 +21,13 @@ Everything Mix Planner does. The short version is in the [README](../README.md).
 
 ## Export
 
-The `Export` line under the folders writes the open mix into a folder you choose, for the software ticked in its menu. Your collections are not touched.
+`EXPORT` at the top writes the open mix into a folder you choose: the whole of it as an MP3 (320 kbit/s) the way it sounds here, with your transitions, tempo and EQ. The button shows how far it is. The `Export` line under the folders has the folder and what to write: the MP3, and playlists for DJ software if you want them. Your collections are not touched.
 
-- **Now:** `⌘E`, or *Export now* in the menu of the line.
-- **Auto:** tick it, and the files follow the mix by themselves: a minute after a change at the latest, and at once when you open another mix, go to another program or quit. The line counts down to the next export and says when it is done. The mix needs a name first. A file in the folder that is not from Mix Planner is never written over.
-- **Once, somewhere else:** `MIXES`, then *Export for…* one of the three.
+- **Now:** the button, or `⌘E`.
+- **Auto:** tick it, and the files follow the mix by themselves, a minute after a change at the latest. The button counts down to it. What was not finished when you quit goes on the next time the mix is open. The mix needs a name first. A file in the folder that is not from Mix Planner is never written over. In a folder that is kept online, every new MP3 is sent there whole.
+- **Once, somewhere else:** `MIXES`, then what you want.
 
-How to take the files in:
+How to take the playlists in:
 
 - **rekordbox:** in rekordbox open *Preferences → Advanced → Database*, choose the saved file under *rekordbox xml*, and turn on *rekordbox xml* under *Preferences → View → Layout*. The playlist is then in the tree on the left; drag it to your playlists. The mix points come as memory cues named In, Swap in, Next in, Swap out and Out. If rekordbox asks whether to load the information of the tracks from the file, answering yes replaces the cues and grids you already have for them.
 - **Serato:** save into `Music/_Serato_/Subcrates` (offered by itself if you use Serato on this Mac) while Serato is closed. The mix is a crate the next time it opens. Tracks on another drive belong into `_Serato_/Subcrates` on that drive.

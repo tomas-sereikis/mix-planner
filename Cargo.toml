@@ -23,6 +23,7 @@ cpal = "0.18.2"
 notify = { version = "8", default-features = false, features = ["macos_fsevent"] }
 thread-priority = "3.1.1"
 access = { path = "access" }
+mp3lame-encoder = "0.3.0"
 
 [dev-dependencies]
 gpui = { version = "0.3.0", features = ["test-support"] }

@@ -117,6 +117,15 @@ impl Program {
         self.frame = frames(second);
         self
     }
+    pub fn fill(&mut self, i: usize, sound: Sound) {
+        self.decks[i].fill(Some(sound));
+    }
+    /// Frees the tracks that are over: not while the sound card waits
+    pub fn let_go(&mut self) {
+        for deck in self.decks.iter_mut().filter(|d| d.end <= self.frame) {
+            (deck.sound, deck.piece) = (None, None);
+        }
+    }
     pub fn seconds(&self) -> f64 {
         self.end() as f64 / f64::from(RATE)
     }

@@ -14,8 +14,8 @@ use crate::music::unknown::Unknown;
 use crate::music::{audio, beatgrid};
 use crate::play::{Kind, Player};
 use crate::store::{self, MixSummary, Store};
-pub use exporting::Export;
 use exporting::Exported;
+pub use exporting::{Export, Work};
 pub use library::{Collection, Library};
 use permits::Permits;
 use serde::{Deserialize, Serialize};
@@ -55,6 +55,8 @@ struct Inside {
     reading: Mutex<()>,
     mixes: Store,
     exported: Mutex<Exported>,
+    /// A mix is being made into a sound file
+    recording: Mutex<()>,
     grids: Mutex<HashMap<String, Correction>>,
     marks: Mutex<HashMap<String, Mark>>,
     sounds: Arc<Sounds>,
@@ -117,6 +119,7 @@ impl Backend {
             permits: Mutex::new(Permits::read(folders.data.join("permits.json"))),
             reading: Mutex::default(),
             mixes: Store::new(folders.data.join("mixes"))?,
+            recording: Mutex::default(),
             exported: Mutex::new(Exported::read(folders.data.join("exports.json"))),
             grids: Mutex::new(read(&folders.data.join("grids.json"))),
             marks: Mutex::new(read(&folders.data.join("marks.json"))),

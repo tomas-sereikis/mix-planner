@@ -1,7 +1,7 @@
 //! The bar above the timeline: the mix as a file, playing, the selected transition and the tempo.
 use crate::export::Format;
 use crate::model::Band;
-use crate::planner::{Menu, Planner, Shown};
+use crate::planner::{Menu, Planner, Progress, Shown, EVERY};
 use crate::ui::controls::{button, dimmed, field, filled, group, raised, tip, GAP};
 use crate::ui::icons::{icon, Icon};
 use crate::ui::look::{self, clock, faint};
@@ -99,7 +99,45 @@ impl Planner {
             .font_weight(FontWeight::SEMIBOLD)
             .text_color(rgb(0xffffff))
             .child(bar.name.clone());
-        div().flex().flex_none().gap(px(GAP)).child(under(mixes, open.then(|| self.mixes_menu(cx)))).child(name).child(save)
+        div()
+            .flex()
+            .flex_none()
+            .gap(px(GAP))
+            .child(under(mixes, open.then(|| self.mixes_menu(cx))))
+            .child(name)
+            .child(save)
+            .children((!self.mix.clips.is_empty()).then(|| self.export_button(bar, cx)))
+    }
+    /// Exports, and shows how far that is
+    fn export_button(&self, bar: &Bar, cx: &mut Context<Self>) -> Stateful<Div> {
+        let narrow = bar.width <= 1480.0;
+        let progress = self.exporting.progress();
+        let (word, sign, color) = match &progress {
+            Progress::Waiting(passed) => ("EXPORT IN", format!("{} s", EVERY.saturating_sub(*passed)), Some(look::ENERGY)),
+            Progress::Writing(percent) => ("EXPORTING", format!("{percent}%"), Some(look::ENERGY)),
+            Progress::Done { .. } => ("EXPORTED", "✓".into(), None),
+            Progress::Failed(_) => ("EXPORT", "failed".into(), Some(look::BAD)),
+            Progress::Idle if narrow => ("", "EXP".into(), None),
+            Progress::Idle => ("EXPORT", String::new(), None),
+        };
+        let label = if narrow { sign } else { format!("{word} {sign}").trim_end().to_string() };
+        let about = match (progress.clone(), self.exporting.folder_name()) {
+            (Progress::Failed(why), _) => why,
+            (_, Some(folder)) => format!("Export the mix to “{folder}” now (⌘E). What to export, the folder and Auto are at the lower left"),
+            (_, None) => "Export the whole mix as an MP3 (⌘E): asks for a folder the first time. Playlists can be chosen at the lower left".into(),
+        };
+        let line = self.exporting.share().map(|share| div().absolute().left_0().bottom_0().h(px(3.0)).w(relative(share)).bg(rgb(look::ENERGY)));
+        bar.button("export now", label, false)
+            .relative()
+            .overflow_hidden()
+            // Its neighbours stay where they are whatever it says
+            .w(px(if narrow { 42.0 } else { 116.0 }))
+            .px(px(2.0))
+            .when_some(color, |b, color| b.text_color(rgb(color)))
+            .when(progress == (Progress::Done { fresh: true }), |b| filled(b, look::GOOD))
+            .children(line)
+            .tooltip(tip(about))
+            .on_click(cx.listener(|me, _, _, cx| me.export_now(cx)))
     }
     fn mixes_menu(&self, cx: &mut Context<Self>) -> AnyElement {
         let sure = self.menu == Some(Menu::Mixes { sure: true });
@@ -120,7 +158,7 @@ impl Planner {
             items.push(Item::new("Export now", Self::export_now).note("⌘E").apart(true));
             items.push(Item::new("Auto export", Self::toggle_auto_export).check(self.exporting.set.auto));
             for (i, format) in Format::ALL.into_iter().enumerate() {
-                let label = format!("Export for {}…", format.software());
+                let label = format!("{}…", format.label());
                 items.push(Item::new(label, move |me: &mut Self, cx| me.ask_where_to_export(format, cx)).apart(i == 0));
             }
         }

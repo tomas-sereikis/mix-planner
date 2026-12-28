@@ -166,7 +166,7 @@ pub fn store() {
     shot(&mut desk, "tempo");
     desk.click("tempo line");
     desk.click("mixes");
-    let place = desk.place("item Export for rekordbox…");
+    let place = desk.place("item Playlist for rekordbox…");
     desk.hover(place);
     shot(&mut desk, "export");
 }

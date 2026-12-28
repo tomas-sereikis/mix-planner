@@ -12,26 +12,23 @@ use std::path::Path;
 impl Planner {
     pub(super) fn export_line(&self, cx: &mut Context<Self>) -> Div {
         let set = &self.exporting.set;
+        let progress = self.exporting.progress();
         let ready = if set.auto { look::GOOD } else { 0x555555 };
-        let (state, tone): (String, u32) = match (&self.exporting.progress, self.exporting.folder_name()) {
+        let (state, tone): (String, u32) = match (&progress, self.exporting.folder_name()) {
             (Progress::Waiting(passed), _) => (format!("in {} s", EVERY.saturating_sub(*passed)), look::ENERGY),
-            (Progress::Writing, _) => ("exporting…".into(), look::ENERGY),
-            (Progress::Done, _) => ("exported ✓".into(), look::GOOD),
+            (Progress::Writing(percent), _) => (format!("{percent}%"), look::ENERGY),
+            (Progress::Done { .. }, _) => ("exported ✓".into(), look::GOOD),
             (Progress::Failed(_), _) => ("failed".into(), look::BAD),
             (Progress::Idle, None) => ("choose a folder".into(), ready),
             (Progress::Idle, _) if set.auto && self.papers.is_untitled() && !self.mix.clips.is_empty() => ("name the mix first".into(), ready),
             (Progress::Idle, Some(folder)) => (folder, ready),
         };
-        let share = match self.exporting.progress {
-            Progress::Waiting(passed) => passed as f32 / EVERY as f32,
-            Progress::Writing => 1.0,
-            _ => 0.0,
-        };
-        let about = match &self.exporting.progress {
+        let about = match &progress {
             Progress::Failed(why) => why.clone(),
-            _ => "Writes the mix as a playlist for your DJ software: now (⌘E), or by itself after changes, at most once a minute".into(),
+            _ => "Writes the whole mix as an MP3, and playlists for DJ software if you want them: now (⌘E), or by itself after changes, at most once a minute"
+                .into(),
         };
-        let bar = div().absolute().left_0().bottom_0().h(px(2.0)).w(relative(share)).bg(rgb(look::ENERGY));
+        let bar = div().absolute().left_0().bottom_0().h(px(2.0)).w(relative(self.exporting.share().unwrap_or(0.0))).bg(rgb(look::ENERGY));
         let open = self.menu == Some(Menu::Export);
         let line = raised(div())
             .id("export")
@@ -87,7 +84,7 @@ impl Planner {
         };
         let mut items = vec![Item::new("Export now", now).note("⌘E"), Item::new("Auto export", Self::toggle_auto_export).check(set.auto)];
         for (i, format) in Format::ALL.into_iter().enumerate() {
-            let item = Item::new(format!("For {}", format.software()), move |me: &mut Self, cx| me.toggle_export_format(format, cx));
+            let item = Item::new(format.label(), move |me: &mut Self, cx| me.toggle_export_format(format, cx));
             items.push(item.check(set.formats.contains(&format)).apart(i == 0));
         }
         items.push(Item::new("Export folder…", |me: &mut Self, cx| me.ask_for_export_folder(false, cx)).apart(true));
@@ -98,6 +95,6 @@ impl Planner {
             };
             items.push(Item::new("Show in Finder", show));
         }
-        menu(items, Look { width: 220.0, stays: true, at: None }, cx)
+        menu(items, Look { width: 250.0, stays: true, at: None }, cx)
     }
 }

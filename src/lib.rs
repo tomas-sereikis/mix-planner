@@ -5,6 +5,7 @@ mod bar;
 pub mod export;
 mod list;
 pub mod model;
+pub mod mp3;
 pub mod music;
 pub mod planner;
 pub mod play;

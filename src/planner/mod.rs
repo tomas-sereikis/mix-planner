@@ -25,7 +25,7 @@ use std::time::Duration;
 
 pub use carrying::Carried;
 pub use document::Papers;
-pub use exporting::{Progress, EVERY};
+pub use exporting::{Exporting, Progress, EVERY};
 pub use folders::TreeView;
 pub use listing::{Filters, Listing, OfferAfter, Special};
 pub use memory::window_place;
@@ -110,7 +110,7 @@ pub struct Planner {
     pub wants_letter: bool,
     /// The edge of the folder tree is held: its width less the place of the mouse when it was taken
     pub tree_edge: Option<f32>,
-    pub exporting: exporting::Exporting,
+    pub exporting: Exporting,
     watching: Option<Task<()>>,
     /// What was wrong when the library was read last
     wrong_library: Option<String>,
@@ -125,7 +125,7 @@ impl gpui::EventEmitter<Moved> for Planner {}
 impl Planner {
     pub fn new(backend: Backend, cx: &mut Context<Self>) -> Self {
         let memory = memory::Memory::read(&backend.window_file());
-        let exporting = exporting::Exporting::new(backend.export_settings());
+        let exporting = Exporting::new(backend.export_settings());
         crate::app_menu::set(exporting.set.auto, cx);
         let mut planner = Self {
             backend,
