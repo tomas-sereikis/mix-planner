@@ -3,6 +3,7 @@
 mod carrying;
 mod commands;
 mod document;
+mod exporting;
 mod folders;
 mod listing;
 mod memory;
@@ -24,6 +25,7 @@ use std::time::Duration;
 
 pub use carrying::Carried;
 pub use document::Papers;
+pub use exporting::{Progress, EVERY};
 pub use folders::TreeView;
 pub use listing::{Filters, Listing, OfferAfter, Special};
 pub use memory::window_place;
@@ -52,6 +54,7 @@ pub enum Menu {
     /// Its tags
     Tags(String, Point<Pixels>),
     Traktor,
+    Export,
     /// Of a track of the list, by its file, at a place of the window
     Track(String, Point<Pixels>),
 }
@@ -107,6 +110,7 @@ pub struct Planner {
     pub wants_letter: bool,
     /// The edge of the folder tree is held: its width less the place of the mouse when it was taken
     pub tree_edge: Option<f32>,
+    pub exporting: exporting::Exporting,
     watching: Option<Task<()>>,
     /// What was wrong when the library was read last
     wrong_library: Option<String>,
@@ -121,6 +125,8 @@ impl gpui::EventEmitter<Moved> for Planner {}
 impl Planner {
     pub fn new(backend: Backend, cx: &mut Context<Self>) -> Self {
         let memory = memory::Memory::read(&backend.window_file());
+        let exporting = exporting::Exporting::new(backend.export_settings());
+        crate::app_menu::set(exporting.set.auto, cx);
         let mut planner = Self {
             backend,
             tracks: Vec::new(),
@@ -158,6 +164,7 @@ impl Planner {
             wants_tag: false,
             wants_letter: false,
             tree_edge: None,
+            exporting,
             watching: None,
             wrong_library: None,
             has_read: false,

@@ -21,7 +21,13 @@ Everything Mix Planner does. The short version is in the [README](../README.md).
 
 ## Export
 
-`MIXES`, then one of the three. The app asks where to save; your collections are not touched.
+The `Export` line under the folders writes the open mix into a folder you choose, for the software ticked in its menu. Your collections are not touched.
+
+- **Now:** `⌘E`, or *Export now* in the menu of the line.
+- **Auto:** tick it, and the files follow the mix by themselves: a minute after a change at the latest, and at once when you open another mix, go to another program or quit. The line counts down to the next export and says when it is done. The mix needs a name first. A file in the folder that is not from Mix Planner is never written over.
+- **Once, somewhere else:** `MIXES`, then *Export for…* one of the three.
+
+How to take the files in:
 
 - **rekordbox:** in rekordbox open *Preferences → Advanced → Database*, choose the saved file under *rekordbox xml*, and turn on *rekordbox xml* under *Preferences → View → Layout*. The playlist is then in the tree on the left; drag it to your playlists. The mix points come as memory cues named In, Swap in, Next in, Swap out and Out. If rekordbox asks whether to load the information of the tracks from the file, answering yes replaces the cues and grids you already have for them.
 - **Serato:** save into `Music/_Serato_/Subcrates` (offered by itself if you use Serato on this Mac) while Serato is closed. The mix is a crate the next time it opens. Tracks on another drive belong into `_Serato_/Subcrates` on that drive.

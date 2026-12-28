@@ -25,6 +25,10 @@ impl Item {
     pub fn on(self, on: bool) -> Self {
         Self { on, ..self }
     }
+    /// Something that is on or off
+    pub fn check(self, on: bool) -> Self {
+        Self { note: if on { "✓" } else { "" }.into(), on, ..self }
+    }
     pub fn danger(self, danger: bool) -> Self {
         Self { danger, ..self }
     }

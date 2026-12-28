@@ -117,9 +117,10 @@ impl Planner {
             items.push(Item::new(label, act).danger(true));
         }
         if !self.mix.clips.is_empty() {
-            let formats =
-                [("Export for rekordbox…", Format::Rekordbox), ("Export for Serato…", Format::Serato), ("Export for Traktor and others…", Format::Playlist)];
-            for (i, (label, format)) in formats.into_iter().enumerate() {
+            items.push(Item::new("Export now", Self::export_now).note("⌘E").apart(true));
+            items.push(Item::new("Auto export", Self::toggle_auto_export).check(self.exporting.set.auto));
+            for (i, format) in Format::ALL.into_iter().enumerate() {
+                let label = format!("Export for {}…", format.software());
                 items.push(Item::new(label, move |me: &mut Self, cx| me.ask_where_to_export(format, cx)).apart(i == 0));
             }
         }

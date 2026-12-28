@@ -65,6 +65,9 @@ impl Store {
         let bytes = fs::read(self.path(id)).map_err(|e| format!("Cannot open the mix: {e}"))?;
         serde_json::from_slice(&bytes).map_err(|e| format!("The mix file is damaged: {e}"))
     }
+    pub fn has(&self, id: &str) -> bool {
+        self.path(id).exists()
+    }
     /// Steps of undo; none kept yet: empty
     pub fn history(&self, id: &str) -> Result<History, String> {
         match fs::read(self.history_path(id)) {

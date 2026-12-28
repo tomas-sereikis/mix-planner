@@ -38,7 +38,7 @@ impl Backend {
     fn settings_file(&self) -> PathBuf {
         self.0.folders.data.join("settings.json")
     }
-    fn change(&self, change: impl FnOnce(&mut Settings) -> Result<(), String>) -> Result<(), String> {
+    pub(super) fn change(&self, change: impl FnOnce(&mut Settings) -> Result<(), String>) -> Result<(), String> {
         let mut settings = self.0.settings.lock().unwrap();
         let mut new = settings.clone();
         change(&mut new)?;
@@ -111,12 +111,13 @@ impl Backend {
         self.permit(&self.0.settings.lock().unwrap().clone());
         self.0.watch.lock().unwrap().changed()
     }
-    fn permit(&self, settings: &Settings) {
+    pub(super) fn permit(&self, settings: &Settings) {
         let collection = match &settings.traktor {
             Traktor::File(path) => Some(path.clone()),
             _ => None,
         };
-        self.0.permits.lock().unwrap().over(&settings.folders.iter().cloned().chain(collection).collect::<Vec<_>>());
+        let read = settings.folders.iter().cloned().chain(collection).collect::<Vec<_>>();
+        self.0.permits.lock().unwrap().over(&read, settings.export.folder.as_deref());
     }
     /// A folder that cannot be read keeps the tracks it had the last time
     pub fn library(&self) -> Library {

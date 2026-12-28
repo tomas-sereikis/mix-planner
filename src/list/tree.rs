@@ -59,6 +59,7 @@ impl Planner {
             .w(px(view.width))
             .child(head)
             .child(div().flex_1().min_h_0().py(px(4.0)).child(list.track_scroll(rows).size_full()))
+            .child(self.export_line(cx))
             .child(self.traktor_line(cx))
             .child(Self::tree_edge(cx))
             .into_any_element()

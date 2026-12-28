@@ -1,4 +1,5 @@
 //! What the user set up: music folders, their tags and Traktor. One file that can be read and copied to another computer.
+use super::Export;
 use crate::model::folders::{is_in, Tags};
 use crate::store;
 use serde::{Deserialize, Serialize};
@@ -11,6 +12,7 @@ pub struct Settings {
     #[serde(with = "traktor")]
     pub traktor: Traktor,
     pub tags: Tags,
+    pub export: Export,
 }
 /// Where Traktor's collection is taken from
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -40,7 +42,8 @@ impl Settings {
             other => other,
         };
         let tags = self.tags.into_iter().map(|(p, tags)| (change(&p), tags)).collect();
-        Self { folders: self.folders.iter().map(|p| change(p)).collect(), traktor, tags }
+        let export = Export { folder: self.export.folder.map(|p| change(&p)), ..self.export };
+        Self { folders: self.folders.iter().map(|p| change(p)).collect(), traktor, tags, export }
     }
     /// A folder that already is among them, or inside one of them, is refused; those inside the new one become part of it
     pub fn add(&mut self, folder: &Path) -> Result<(), String> {

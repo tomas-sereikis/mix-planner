@@ -1,7 +1,8 @@
 use crate::desk::Desk;
 use crate::editing::same;
 
-pub const ALL: &[(&str, fn())] = &[("steps", steps), ("as-left", as_left), ("naming", naming), ("export", export), ("crash", crash), ("feedback", feedback)];
+pub const ALL: &[(&str, fn())] =
+    &[("steps", steps), ("as-left", as_left), ("naming", naming), ("export", export), ("auto-export", auto_export), ("crash", crash), ("feedback", feedback)];
 const NAME: &str = "qa <b>set</b>";
 
 /// Undo and redo outlive closing the app
@@ -116,6 +117,65 @@ fn export() {
         }
         assert!(std::path::Path::new(std::str::from_utf8(&bytes).unwrap()).exists(), "{place}");
     }
+}
+
+/// The files of the folder follow the mix, at most once a minute
+fn auto_export() {
+    use mix_planner::planner::Progress;
+    let mut desk = Desk::with_set("auto-export", 2);
+    let folder = desk.data.join("exports");
+    std::fs::create_dir_all(&folder).unwrap();
+    // Not ours: it is left alone
+    std::fs::write(folder.join("set.xml"), "mine").unwrap();
+    let names = || {
+        let mut names: Vec<_> = std::fs::read_dir(&folder).unwrap().flatten().map(|f| f.file_name().to_string_lossy().into_owned()).collect();
+        names.sort();
+        names
+    };
+    let tracks = |name: &str| std::fs::read_to_string(folder.join(name)).unwrap().matches("#EXTINF").count();
+    let to = folder.clone();
+    desk.with(|p, cx| p.use_export_folder(&to, true, cx));
+    desk.settle();
+    assert_eq!(names(), ["set.xml"], "a mix without a name is not exported by itself");
+    desk.shot("export-unnamed");
+    desk.with(|p, cx| p.rename("set", cx));
+    desk.skip(1.0);
+    assert!(desk.with(|p, _| matches!(p.exporting.progress, Progress::Waiting(_))));
+    desk.key("cmd-e");
+    desk.until("exporting", |p| p.exporting.progress == Progress::Done);
+    assert_eq!(names(), ["set 2.xml", "set.m3u8", "set.xml"]);
+    desk.shot("export-done");
+
+    desk.add("rave till my grave");
+    for _ in 0..20 {
+        desk.skip(1.0);
+    }
+    desk.shot("export-waiting");
+    assert_eq!(tracks("set.m3u8"), 2, "not yet");
+    for _ in 0..45 {
+        desk.skip(1.0);
+    }
+    desk.until("the minute", |p| p.exporting.progress == Progress::Done);
+    assert_eq!(tracks("set.m3u8"), 3);
+
+    // Under a new name the old files go; leaving the mix does not wait for the minute
+    desk.with(|p, cx| p.rename("other", cx));
+    desk.with(|p, cx| p.new_mix(cx));
+    assert_eq!(names(), ["other.m3u8", "other.xml", "set.xml"]);
+    assert_eq!(std::fs::read_to_string(folder.join("set.xml")).unwrap(), "mine");
+
+    desk.click("export");
+    desk.shot("export-menu");
+    desk.choose("For Serato");
+    desk.key("escape");
+    desk.click("auto export");
+    let mut desk = desk.reopen();
+    let set = desk.with(|p, _| p.exporting.set.clone());
+    assert!(!set.auto && set.formats.len() == 3 && set.folder == Some(folder.to_string_lossy().into()), "{set:?}");
+    desk.add("rave angel");
+    desk.with(|p, cx| p.rename("third", cx));
+    desk.skip(1.0);
+    assert!(desk.with(|p, _| p.exporting.progress == Progress::Idle));
 }
 
 /// Takes the place of the form everything is sent to, and gives what came

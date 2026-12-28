@@ -14,11 +14,12 @@ pub fn home(home: &Path) -> PathBuf {
     own.unwrap_or(home).into()
 }
 
-/// The bookmark of a file or folder that can be read now
-pub fn keep(path: &Path) -> Option<Vec<u8>> {
+/// The bookmark of a file or folder that can be read now; `write`: and written to, also later
+pub fn keep(path: &Path, write: bool) -> Option<Vec<u8>> {
     let url = NSURL::fileURLWithPath(&NSString::from_str(path.to_str()?));
-    let only_read = NSURLBookmarkCreationOptions::WithSecurityScope | NSURLBookmarkCreationOptions::SecurityScopeAllowOnlyReadAccess;
-    let kept = url.bookmarkDataWithOptions_includingResourceValuesForKeys_relativeToURL_error(only_read, None, None).ok()?;
+    let only_read = if write { NSURLBookmarkCreationOptions::empty() } else { NSURLBookmarkCreationOptions::SecurityScopeAllowOnlyReadAccess };
+    let options = NSURLBookmarkCreationOptions::WithSecurityScope | only_read;
+    let kept = url.bookmarkDataWithOptions_includingResourceValuesForKeys_relativeToURL_error(options, None, None).ok()?;
     Some(kept.to_vec())
 }
 

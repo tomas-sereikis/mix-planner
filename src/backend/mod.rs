@@ -1,5 +1,6 @@
 //! The files behind the app: the library with the user's own marks, saved mixes, and what the analysis found out.
 //! Everything here may take a while, so it is called away from the window.
+mod exporting;
 mod library;
 mod permits;
 mod settings;
@@ -13,6 +14,8 @@ use crate::music::unknown::Unknown;
 use crate::music::{audio, beatgrid};
 use crate::play::{Kind, Player};
 use crate::store::{self, MixSummary, Store};
+pub use exporting::Export;
+use exporting::Exported;
 pub use library::{Collection, Library};
 use permits::Permits;
 use serde::{Deserialize, Serialize};
@@ -51,6 +54,7 @@ struct Inside {
     /// The library is being read
     reading: Mutex<()>,
     mixes: Store,
+    exported: Mutex<Exported>,
     grids: Mutex<HashMap<String, Correction>>,
     marks: Mutex<HashMap<String, Mark>>,
     sounds: Arc<Sounds>,
@@ -113,6 +117,7 @@ impl Backend {
             permits: Mutex::new(Permits::read(folders.data.join("permits.json"))),
             reading: Mutex::default(),
             mixes: Store::new(folders.data.join("mixes"))?,
+            exported: Mutex::new(Exported::read(folders.data.join("exports.json"))),
             grids: Mutex::new(read(&folders.data.join("grids.json"))),
             marks: Mutex::new(read(&folders.data.join("marks.json"))),
             folders,

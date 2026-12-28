@@ -1,9 +1,11 @@
 //! A mix as a playlist for DJ software. It is written to a file of its own; no collection is touched.
 use crate::model::Mix;
+use serde::{Deserialize, Serialize};
 use std::fmt::Write;
 use std::path::Path;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum Format {
     /// rekordbox XML: the order, the beat grids, and cues where each track goes in, swaps and goes out
     Rekordbox,
@@ -13,6 +15,15 @@ pub enum Format {
     Playlist,
 }
 impl Format {
+    pub const ALL: [Self; 3] = [Self::Rekordbox, Self::Serato, Self::Playlist];
+    /// The software it is for
+    pub fn software(self) -> &'static str {
+        match self {
+            Self::Rekordbox => "rekordbox",
+            Self::Serato => "Serato",
+            Self::Playlist => "Traktor and others",
+        }
+    }
     pub fn extension(self) -> &'static str {
         match self {
             Self::Rekordbox => "xml",

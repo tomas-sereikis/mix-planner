@@ -98,7 +98,7 @@ impl Planner {
         self.in_background(move |backend| backend.remove_folder(&path), cx, |me, (), cx| me.read_again(None, cx));
     }
     /// Asks for a folder or a file, and goes on if one was chosen
-    fn ask_for_path(
+    pub(super) fn ask_for_path(
         &self,
         folder: bool,
         prompt: &'static str,

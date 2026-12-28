@@ -1,4 +1,5 @@
 //! The whole window: the bar, the timeline, the list under it, and the keys that work anywhere.
+use crate::app_menu::{AutoExport, ExportFolder, ExportNow};
 use crate::backend::Backend;
 use crate::bar::{Bar, ZOOM_STEP};
 use crate::list::ListView;
@@ -63,7 +64,11 @@ impl Screen {
         .detach();
         cx.observe_window_activation(window, |me, window, cx| {
             if !window.is_window_active() {
-                me.planner.update(cx, |p, _| p.flush());
+                me.planner.update(cx, |p, cx| {
+                    p.flush();
+                    p.finish_export();
+                    cx.notify();
+                });
             }
         })
         .detach();
@@ -80,6 +85,7 @@ impl Screen {
         cx.on_app_quit(|me, cx| {
             me.planner.update(cx, |p, _| {
                 p.flush();
+                p.finish_export();
                 p.keep_view();
             });
             async {}
@@ -114,6 +120,12 @@ impl Screen {
         .detach();
         self.letter = Some(letter);
         cx.notify();
+    }
+    /// From the menu at the top of the screen
+    fn unless_writing(&self, cx: &mut Context<Self>, act: impl FnOnce(&mut Planner, &mut Context<Planner>)) {
+        if self.letter.is_none() {
+            self.planner.update(cx, act);
+        }
     }
     fn typing(&self, window: &Window, cx: &gpui::App) -> Typing {
         let fields = [(&self.search, Typing::Search), (&self.name, Typing::Name), (&self.tempo, Typing::Tempo), (&self.tag, Typing::Tag)];
@@ -412,6 +424,9 @@ impl Render for Screen {
             .track_focus(&self.focus)
             .capture_any_mouse_down(cx.listener(Self::pressed))
             .on_key_down(cx.listener(Self::key))
+            .on_action(cx.listener(|me, _: &ExportNow, _, cx| me.unless_writing(cx, Planner::export_now)))
+            .on_action(cx.listener(|me, _: &AutoExport, _, cx| me.unless_writing(cx, Planner::toggle_auto_export)))
+            .on_action(cx.listener(|me, _: &ExportFolder, _, cx| me.unless_writing(cx, |p, cx| p.ask_for_export_folder(false, cx))))
             .child(top)
             .child(div().h(px(height as f32)).flex_none().child(gpui::AnyView::from(self.timeline.clone()).cached(StyleRefinement::default().size_full())))
             .child(self.splitter(height, cx))

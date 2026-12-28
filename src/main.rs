@@ -1,12 +1,11 @@
-use gpui::{px, size, App, Bounds, KeyBinding, Menu, MenuItem, OsAction, Pixels, TaskExt, TitlebarOptions, WindowBounds, WindowOptions};
+use gpui::{px, size, App, Bounds, Pixels, TaskExt, TitlebarOptions, WindowBounds, WindowOptions};
+use mix_planner::app_menu::{Hide, HideOthers, Minimize, Quit};
 use mix_planner::backend::{Backend, Folders};
 use mix_planner::planner::window_place;
 use mix_planner::play::Kind;
 use mix_planner::report;
 use mix_planner::screen::Screen;
 use std::path::PathBuf;
-
-gpui::actions!(mix_planner, [Quit, Hide, HideOthers, Minimize, Cut, Copy, Paste, SelectAll]);
 
 const ID: &str = "com.tomassereikis.mixplanner";
 
@@ -64,28 +63,8 @@ fn main() {
                 let _ = window.update(cx, |_, window, _| window.minimize_window());
             }
         });
-        cx.bind_keys([
-            KeyBinding::new("cmd-q", Quit, None),
-            KeyBinding::new("cmd-w", Quit, None),
-            KeyBinding::new("cmd-h", Hide, None),
-            KeyBinding::new("alt-cmd-h", HideOthers, None),
-            KeyBinding::new("cmd-m", Minimize, None),
-        ]);
         mix_planner::prepare(cx);
         cx.on_window_closed(|cx, _| cx.quit()).detach();
-        let app = [
-            MenuItem::action("Hide Mix Planner", Hide),
-            MenuItem::action("Hide Others", HideOthers),
-            MenuItem::separator(),
-            MenuItem::action("Quit Mix Planner", Quit),
-        ];
-        let edit = [
-            MenuItem::os_action("Cut", Cut, OsAction::Cut),
-            MenuItem::os_action("Copy", Copy, OsAction::Copy),
-            MenuItem::os_action("Paste", Paste, OsAction::Paste),
-            MenuItem::os_action("Select All", SelectAll, OsAction::SelectAll),
-        ];
-        cx.set_menus([Menu::new("Mix Planner").items(app), Menu::new("Edit").items(edit), Menu::new("Window").items([MenuItem::action("Minimize", Minimize)])]);
         if let Err(why) = open(cx) {
             eprintln!("{why}");
             cx.quit();

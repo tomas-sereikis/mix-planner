@@ -1,10 +1,8 @@
 //! The open mix as a file: its name, saving, and undo that is kept with it.
 use super::Planner;
-use crate::export::{self, Format};
 use crate::model::{Document, GridChange, History, Mix, SavedClip, Snapshot, Step, UNTITLED};
 use gpui::{AppContext, Context, Task};
 use std::hash::{BuildHasher, Hasher, RandomState};
-use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -187,6 +185,7 @@ impl Planner {
     fn leave(&mut self, cx: &mut Context<Self>) {
         self.stop(cx);
         self.flush();
+        self.leave_export();
         self.keep_view();
         self.menu = None;
         self.hold = None;
@@ -208,31 +207,10 @@ impl Planner {
         }
     }
 
-    pub fn ask_where_to_export(&mut self, format: Format, cx: &mut Context<Self>) {
-        let (folder, name) = (export::folder(self.backend.home(), format), export::file_name(self.papers.name(), format));
-        let asked = cx.prompt_for_new_path(&folder, Some(&name));
-        cx.spawn(async move |this, cx| {
-            if let Ok(Ok(Some(path))) = asked.await {
-                let _ = this.update(cx, |me, cx| me.export(format, path, cx));
-            }
-        })
-        .detach();
-    }
-    pub fn export(&mut self, format: Format, path: PathBuf, cx: &mut Context<Self>) {
-        let bytes = format.write(self.papers.name(), &self.mix);
-        self.in_background(
-            // Straight into the file: the app of the App Store may write that one alone, and nothing beside it
-            move |_| std::fs::write(&path, &bytes).map(|()| path).map_err(|e| format!("Cannot export: {e}")),
-            cx,
-            |me, path, cx| {
-                me.say(format!("Exported to {}", path.file_name().unwrap_or_default().to_string_lossy()), cx);
-            },
-        );
-    }
-
     /* ---------- saving ---------- */
 
     fn save_soon(&mut self, cx: &mut Context<Self>) {
+        self.export_soon(cx);
         self.papers.waiting = Some(cx.spawn(async move |this, cx| {
             cx.background_executor().timer(SAVE_AFTER).await;
             let _ = this.update(cx, |me, cx| {

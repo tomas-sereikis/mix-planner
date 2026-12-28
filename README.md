@@ -33,7 +33,7 @@ Runs on macOS 12 and later, on Apple silicon and Intel.
 
 ## Take it to the decks
 
-`MIXES → Export` writes the mix as a playlist, in order:
+`⌘E` writes the mix as a playlist into a folder you choose, in order. Tick `Auto` and the files stay up to date by themselves:
 
 | For | File | What is in it |
 | --- | --- | --- |
@@ -88,7 +88,7 @@ A new version: *Actions → Release → Run workflow* on GitHub, and choose whic
 
 `cargo run --release --example downbeat` measures the analysis against Traktor's own grids, `keylock` the key lock, `check_unknown` the tempo and key found from the sound alone. No source file may pass 600 lines.
 
-Mixes are in `~/Library/Application Support/com.tomassereikis.mixplanner`. Music folders, their tags and the choice of Traktor are in `settings.json` there.
+Mixes are in `~/Library/Application Support/com.tomassereikis.mixplanner`. Music folders, their tags, the choice of Traktor and of the export folder are in `settings.json` there.
 
 ## Contribute
 
