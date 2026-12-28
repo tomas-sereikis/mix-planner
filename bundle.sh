@@ -7,6 +7,8 @@ app="target/release/Mix Planner.app"
 version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
 if [[ "$1" == (universal|store) ]]; then
   both=(aarch64-apple-darwin x86_64-apple-darwin)
+  # The MP3 encoder asks which Intel processor it is on, with a function of clang that Rust leaves out
+  export CARGO_TARGET_X86_64_APPLE_DARWIN_RUSTFLAGS="-C link-arg=$(xcrun clang -print-resource-dir)/lib/darwin/libclang_rt.osx.a"
   for target in $both; do cargo build --release --target $target; done
   mkdir -p target/release
   lipo -create -output target/release/mix-planner target/${^both}/release/mix-planner

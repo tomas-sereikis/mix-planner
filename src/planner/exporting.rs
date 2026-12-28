@@ -182,7 +182,7 @@ impl Planner {
         if self.exporting.set.formats.is_empty() {
             return self.say("Choose what to export first", cx);
         }
-        if self.exporting.set.folder.is_none() {
+        if self.exporting.set.folder.is_none() || !self.backend.may_export() {
             return self.ask_for_export_folder(false, cx);
         }
         self.enqueue(None, true, cx);

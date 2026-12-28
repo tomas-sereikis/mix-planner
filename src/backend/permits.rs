@@ -13,6 +13,10 @@ impl Permits {
     pub fn read(file: PathBuf) -> Self {
         Self { kept: super::read(&file), file, open: HashSet::new() }
     }
+    /// Whether mixes may be written into this folder
+    pub fn may_export(&self, folder: &str) -> bool {
+        !access::is_limited() || self.open.contains(&format!("export {folder}"))
+    }
     /// Before these are read, and mixes are exported into the last one. What was pointed at just now is kept, and what was
     /// kept is opened: a disk may have come back
     pub fn over(&mut self, read: &[String], export: Option<&str>) {

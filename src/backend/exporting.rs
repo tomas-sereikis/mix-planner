@@ -104,6 +104,12 @@ impl Backend {
             Ok(())
         })
     }
+    /// Whether the folder was chosen in this app: what another edition of it was allowed does not count
+    pub fn may_export(&self) -> bool {
+        let settings = self.0.settings.lock().unwrap().clone();
+        self.permit(&settings);
+        settings.export.folder.is_none_or(|f| self.0.permits.lock().unwrap().may_export(&f))
+    }
     /// Its files are there, but it was changed after they were made, e.g. the app was quit meanwhile
     pub fn is_export_old(&self, id: &str, name: &str, mix: &Mix) -> bool {
         let set = self.export_settings();
@@ -118,6 +124,9 @@ impl Backend {
         let settings = self.0.settings.lock().unwrap().clone();
         let folder = PathBuf::from(settings.export.folder.as_ref().ok_or("Choose a folder for exports first")?);
         self.permit(&settings);
+        if !self.may_export() {
+            return Err("macOS lets Mix Planner export there once you press EXPORT and choose the folder".into());
+        }
         if !folder.is_dir() {
             return Err(format!("Cannot export: the folder {} is not there", folder.display()));
         }
