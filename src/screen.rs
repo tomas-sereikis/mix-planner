@@ -247,6 +247,7 @@ impl Screen {
         self.planner.update(cx, |p, cx| {
             p.close_menu(cx);
             p.drop_carried(cx);
+            p.stop_looping(cx);
             if typing == Typing::Search {
                 p.set_text("", cx);
             }
@@ -294,7 +295,7 @@ impl Screen {
                 "i" => p.cut(Edge::Start, cx),
                 "o" => p.cut(Edge::End, cx),
                 "l" if held => (),
-                "l" => p.toggle_loop(cx),
+                "l" => p.toggle_looping(cx),
                 "backspace" | "delete" => p.remove_loop_here(cx),
                 "f" => p.toggle_follow(cx),
                 "s" | "n" => {

@@ -24,72 +24,84 @@ fn loops() {
     let mut desk = Desk::with_set("loops", 4);
     let mix = desk.mix();
     let (bar, scale, clip) = (mix.bar(), 9.0, mix.clips[1].clone());
-    let middle = (clip.start + clip.end) / 2.0;
-    desk.zoom_to(scale, middle);
-    desk.with(|p, cx| p.seek(middle, false, cx));
-    desk.key("l");
+    let wide = bar * scale;
+    // A line a third in
+    let line = clip.track.lines(32).into_iter().map(|l| mix.to_mix(&clip, l)).find(|s| *s > clip.start + (clip.end - clip.start) / 3.0).unwrap();
+    desk.zoom_to(scale, line);
+    let lane = desk.with(|p, _| (p.view.height - 56.0) / 2.0);
+    let from = desk.on_timeline(line, 24.0 + lane + 20.0 + 60.0);
+    let from = (from.0 + 3.0, from.1);
+    // LOOP, then over the bars: from inside of the first to inside of the third
+    desk.click("loop");
+    desk.hover(from);
+    desk.shot("loop-pick");
+    desk.hold(from, (2.0 * wide, 0.0), Modifiers::default());
+    desk.shot("loop-held");
+    assert_eq!(desk.mix().clips[1].start, mix.clips[1].start, "the track itself stays");
+    desk.up((from.0 + 2.0 * wide, from.1), gpui::MouseButton::Left, 1);
     let first = the_loops(&mut desk, 1)[0];
-    assert_eq!((first.beats, first.times), (16, 2));
-    assert!((desk.mix().total() - mix.total() - 4.0 * bar).abs() < 1e-6);
-    assert!((desk.mix().clips[2].start - mix.clips[2].start - 4.0 * bar).abs() < 1e-6, "what follows moves along");
+    assert_eq!((first.beats, first.times), (12, 2));
+    assert!((desk.mix().total() - mix.total() - 3.0 * bar).abs() < 1e-6);
+    assert!((desk.mix().clips[2].start - mix.clips[2].start - 3.0 * bar).abs() < 1e-6, "what follows moves along");
+    assert!(desk.with(|p, _| !p.looping.on && p.chosen_loop() == Some((1, 0))), "its buttons are there at once");
     desk.shot("loop");
-    // Its last edge sets how often, the end of the first pass how long, the strip where
-    let pass = 4.0 * bar * scale;
-    let end = on_strip(&mut desk, 1, 2.0 * pass - 2.0);
-    desk.drag(end, (2.0 * pass, 0.0));
-    assert_eq!(the_loops(&mut desk, 1)[0].times, 4);
-    let strip = on_strip(&mut desk, 1, 2.5 * pass);
-    desk.hover(strip);
-    desk.shot("loop-touched");
-    desk.drag(strip, (2.0 * bar * scale, 0.0));
-    let moved = the_loops(&mut desk, 1)[0];
-    assert!((moved.at - first.at - 2.0 * clip.track.bar()).abs() < 1e-6);
-    // In the order of the buttons: half, twice, one less, one more, away
+    // Less, more, half, twice as long, away
     let press = |desk: &mut Desk, x: f64| {
-        let strip = on_strip(desk, 1, pass.min(200.0));
-        desk.hover(strip);
         let (x, y) = on_strip(desk, 1, x);
-        let button = (x, y - 16.0);
-        desk.click_at(button);
+        desk.click_at((x, y - 20.0));
         the_loops(desk, 1).first().map(|l| (l.beats, l.times))
     };
-    assert_eq!(press(&mut desk, 9.0), Some((8, 4)));
-    assert_eq!(press(&mut desk, 53.0), Some((16, 4)));
-    assert_eq!(press(&mut desk, 71.0), Some((16, 3)));
-    assert_eq!(press(&mut desk, 115.0), Some((16, 4)));
+    let (fewer, more, half, twice, away) = (10.0, 66.0, 94.0, 175.0, 204.0);
+    assert_eq!(press(&mut desk, more), Some((12, 3)));
+    assert_eq!(press(&mut desk, more), Some((12, 4)));
+    assert_eq!(press(&mut desk, fewer), Some((12, 3)));
+    assert_eq!(press(&mut desk, twice), Some((24, 3)));
+    assert_eq!(press(&mut desk, half), Some((12, 3)));
+    // The last edge sets how often, the end of the first pass how long, the strip where
+    let pass = 3.0 * wide;
+    let end = on_strip(&mut desk, 1, 3.0 * pass - 2.0);
+    desk.drag(end, (pass, 0.0));
+    assert_eq!(the_loops(&mut desk, 1)[0].times, 4);
+    let edge = on_strip(&mut desk, 1, pass);
+    desk.drag(edge, (wide, 0.0));
+    assert_eq!(the_loops(&mut desk, 1)[0].beats, 16);
+    let strip = on_strip(&mut desk, 1, 2.5 * pass);
+    desk.drag(strip, (2.0 * wide, 0.0));
+    assert!((the_loops(&mut desk, 1)[0].at - first.at - 2.0 * clip.track.bar()).abs() < 1e-6);
     let looped = desk.mix();
-    assert_eq!(press(&mut desk, 133.0), None);
+    // The buttons go when something else is pressed, and come when the loop is
+    let elsewhere = desk.in_clip(1, 0.95, 60.0);
+    desk.click_at(elsewhere);
+    assert_eq!(desk.with(|p, _| p.chosen_loop()), None);
+    let strip = on_strip(&mut desk, 1, 100.0);
+    desk.click_at((strip.0, strip.1 - 40.0));
+    assert_eq!(desk.with(|p, _| p.chosen_loop()), Some((1, 0)));
+    assert_eq!(press(&mut desk, away), None);
     desk.key("cmd-z");
     assert!(same(&desk.mix(), &looped));
     // Kept with the mix
     let mut desk = desk.reopen();
     assert!(same(&desk.mix(), &looped));
-    let strip = on_strip(&mut desk, 1, 200.0);
+    let strip = on_strip(&mut desk, 1, 50.0);
     desk.double_click_at(strip);
     assert!(the_loops(&mut desk, 1).is_empty());
-    desk.keys("cmd-z", 1);
-    // The keys: at the playhead when the pointer is elsewhere
+    desk.key("cmd-z");
+    let strip = on_strip(&mut desk, 1, 50.0);
+    desk.click_at(strip);
     desk.hover((5.0, 5.0));
-    let mix = desk.mix();
-    let inside = mix.to_mix(&mix.clips[1], moved.at) + 3.0;
-    desk.with(|p, cx| p.seek(inside, false, cx));
     desk.key("backspace");
     assert!(the_loops(&mut desk, 1).is_empty());
-    desk.key("cmd-z");
+    // By the key, a press alone takes one bar, and Escape gives it up
     desk.key("l");
-    assert!(the_loops(&mut desk, 1).is_empty(), "L ends the loop it is in");
-    // By the button of the track, as often as there is room, at its very start too
-    desk.with(|p, cx| p.seek(0.0, false, cx));
+    desk.key("escape");
+    assert!(desk.with(|p, _| !p.looping.on));
     desk.click("fit");
-    let button = desk.clip_button(0, 5);
-    desk.click_at((button.0 - 21.0, button.1));
-    assert_eq!(the_loops(&mut desk, 0).len(), 1, "from the button");
+    desk.key("l");
+    let place = desk.in_clip(0, 0.4, 60.0);
+    desk.click_at(place);
+    assert_eq!(the_loops(&mut desk, 0)[0].beats, 4);
+    desk.click("fit");
     desk.shot("loop-fit");
-    // A whole transition over a loop, dragged with shift too
-    let strip = on_strip(&mut desk, 0, 5.0);
-    desk.drag_with(strip, (300.0, 0.0), Modifiers { shift: true, ..Modifiers::default() });
-    let (track, at) = (desk.mix().clips[0].track.clone(), the_loops(&mut desk, 0)[0].at);
-    assert!(at > 0.0 && track.phrases().iter().any(|p| (p - at).abs() < 1e-6));
 }
 
 /// What is heard goes on when a loop is set, changed and taken away
@@ -110,7 +122,7 @@ fn goes_on() {
     };
     // One that is over already: the playhead moves along with the music
     desk.with(|p, cx| {
-        p.mix.add_loop(0, 20.0);
+        p.mix.loop_bars(0, p.mix.bars_between(0, 20.0, 26.0, false).unwrap());
         p.changed(cx);
     });
     let more = desk.mix().total();
@@ -122,9 +134,9 @@ fn goes_on() {
     check(&mut desk, "none");
     // Around what is heard, and it comes back to the start
     let l = desk.with(|p, cx| {
-        let i = p.mix.add_loop(0, p.head).unwrap();
+        let i = p.mix.loop_bars(0, p.mix.bars_between(0, p.head, p.head, false).unwrap()).unwrap();
         let shortest = p.mix.clips[0].loops[i].with_beats(1.0);
-        assert!(p.mix.set_loop(0, i, shortest, false));
+        assert!(p.mix.set_loop(0, i, shortest, false).is_some());
         p.changed(cx);
         p.mix.clips[0].loops[i]
     });
@@ -141,9 +153,9 @@ fn kicks() {
     let mut desk = Desk::with_set("loop-kicks", 2);
     for beats in [1.0, 16.0] {
         desk.with(|p, cx| {
-            let i = p.mix.add_loop(0, p.mix.clips[0].start + 60.0).unwrap();
+            let i = p.mix.loop_bars(0, p.mix.bars_between(0, 60.0, 61.0, false).unwrap()).unwrap();
             let l = p.mix.clips[0].loops[i].with_beats(beats).with_times(3.0);
-            assert!(p.mix.set_loop(0, i, l, false));
+            assert!(p.mix.set_loop(0, i, l, false).is_some());
             p.changed(cx);
         });
         check_kicks(&desk.mix(), 15.0);

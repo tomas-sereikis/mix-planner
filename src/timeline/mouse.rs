@@ -32,6 +32,8 @@ enum Drag {
     /// Mix second at which the clip started. Going far left cuts the end of the track before; coming back gives it back
     Slide(f64, Box<Mix>),
     Loop(Box<Mix>),
+    /// Bars from this mix second on
+    Bars(f64),
     /// Played second of the edge, mix second of the clip, and the place of the view
     Trim {
         at: f64,
@@ -69,6 +71,11 @@ impl Planner {
                 Drag::Trim { at, start: clip.start, scroll: self.view.scroll, mix: Box::new(self.mix.clone()) }
             }
             Hit::Loop(_, _, LoopPart::Strip | LoopPart::Beats | LoopPart::Times) => Drag::Loop(Box::new(self.mix.clone())),
+            Hit::Bars(j) => {
+                let second = self.view.second_at(at.0);
+                self.looping.picked = self.mix.bars_between(j, second, second, shift).map(|bars| (j, bars));
+                Drag::Bars(second)
+            }
             Hit::Swap(j) => Drag::Swap(self.mix.clips[j].swap * self.mix.overlap_seconds(&self.mix.clips[j])),
             Hit::Level(j, name) => match self.shown {
                 Shown::Band(band) => Drag::Level(self.mix.clips[j].levels[band as usize].get(name)),
@@ -89,7 +96,7 @@ impl Planner {
         let Some(mut hold) = self.hold.take() else {
             let was = self.hover;
             self.look_under_pointer();
-            if was != self.hover {
+            if was != self.hover || self.looping.on {
                 cx.emit(Moved);
             }
             return;
@@ -129,6 +136,9 @@ impl Planner {
                     self.view.scroll = scroll - ((long - clip.length()) / rate + start - clip.start) * self.view.scale;
                 }
             }
+            (Drag::Bars(from), Hit::Bars(j)) => {
+                self.looping.picked = self.mix.bars_between(j, *from, from + seconds, coarse).map(|bars| (j, bars));
+            }
             (Drag::Loop(mix), Hit::Loop(j, i, part)) => {
                 self.mix.clone_from(mix);
                 self.drag_loop((j, i, part), seconds, coarse);
@@ -157,7 +167,9 @@ impl Planner {
         let Some(hold) = self.hold.take() else { return };
         self.view.hold(false);
         let second = self.view.second_at(at.0);
-        if hold.dragging {
+        if let Some((j, bars)) = self.looping.picked.take() {
+            self.loop_bars(j, bars, cx);
+        } else if hold.dragging {
             self.view.scroll_to(self.view.scroll, self.mix.total());
             self.changed(cx);
         } else {
@@ -168,11 +180,14 @@ impl Planner {
                 (Hit::TempoPoint(_), Drag::Tempo(placed)) if double => self.remove_tempo(*placed, cx),
                 (Hit::Level(j, name), _) if double => self.reset_level(j, name, cx),
                 (Hit::Button(j, button), _) if self.hit(at) == hold.hit => self.press(j, button, hold.shift, cx),
-                (Hit::Loop(j, i, LoopPart::Strip), _) if double => self.remove_loop(j, i, cx),
+                (Hit::Loop(j, i, LoopPart::Strip), _) if !double => self.choose_loop(j, Some(i)),
+                (Hit::Loop(j, i, LoopPart::Strip), _) => self.remove_loop(j, i, cx),
                 (Hit::Loop(j, i, part), Drag::Nothing) if self.hit(at) == hold.hit => self.press_loop((j, i, part), cx),
                 (Hit::Clip(_) | Hit::Overlap(_) | Hit::Nothing, _) => {
+                    self.looping.chosen = None;
                     if let Some(j) = hold.hit.clip() {
                         self.select(j);
+                        self.choose_loop(j, self.mix.loop_at(j, second));
                     }
                     self.seek(second, double, cx);
                 }
@@ -190,7 +205,7 @@ impl Planner {
     fn press(&mut self, j: usize, button: Button, shift: bool, cx: &mut Context<Self>) {
         let beats = if shift { 1.0 } else { 4.0 };
         match button {
-            Button::Loop => self.loop_clip(j, cx),
+            Button::Loop => self.toggle_looping(cx),
             Button::GridBack => self.shift_grid(j, -beats, cx),
             Button::GridForward => self.shift_grid(j, beats, cx),
             Button::Earlier => self.move_clip(j, -1, cx),

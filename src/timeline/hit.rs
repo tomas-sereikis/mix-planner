@@ -20,6 +20,8 @@ pub enum Hit {
     Nothing,
     Ruler,
     Clip(usize),
+    /// A clip whose bars are picked for a loop
+    Bars(usize),
     /// The transition into a clip, between the lanes
     Overlap(usize),
     Edge(usize, Edge),
@@ -37,7 +39,14 @@ impl Hit {
     /// The clip it belongs to
     pub fn clip(self) -> Option<usize> {
         match self {
-            Self::Clip(j) | Self::Overlap(j) | Self::Edge(j, _) | Self::Swap(j) | Self::Level(j, _) | Self::Button(j, _) | Self::Loop(j, ..) => Some(j),
+            Self::Clip(j)
+            | Self::Bars(j)
+            | Self::Overlap(j)
+            | Self::Edge(j, _)
+            | Self::Swap(j)
+            | Self::Level(j, _)
+            | Self::Button(j, _)
+            | Self::Loop(j, ..) => Some(j),
             _ => None,
         }
     }
@@ -84,6 +93,12 @@ impl Planner {
         }
         if y < RULER {
             return Hit::Ruler;
+        }
+        if self.looping.on {
+            let bars = || self.clip_at(x, y, lanes).filter(|&j| y >= lanes.top(j) + HEADER).map(Hit::Bars);
+            if let Some(hit) = self.loop_hit(x, y, lanes).or_else(bars) {
+                return hit;
+            }
         }
         self.handle_hit(x, y, lanes)
             .or_else(|| self.loop_hit(x, y, lanes))

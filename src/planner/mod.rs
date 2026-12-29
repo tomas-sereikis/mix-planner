@@ -16,7 +16,7 @@ use crate::backend::{Backend, Wave};
 use crate::model::{Band, Mix, Track};
 use crate::music::library;
 use crate::store::MixSummary;
-use crate::timeline::{Hit, Hold, KeyPlace, Range};
+use crate::timeline::{Hit, Hold, KeyPlace, Looping, Range};
 use gpui::{AppContext, Context, Pixels, Point, Task};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
@@ -95,6 +95,7 @@ pub struct Planner {
     /// Where the mouse is on the timeline, and what is there
     pub pointer: Option<(f64, f64)>,
     pub hover: Hit,
+    pub looping: Looping,
     /// Where the keys in the title lines were painted last
     pub key_places: Vec<KeyPlace>,
     /// BPM between which the tempo line is drawn
@@ -156,6 +157,7 @@ impl Planner {
             hold: None,
             pointer: None,
             hover: Hit::Nothing,
+            looping: Looping::default(),
             key_places: Vec::new(),
             range: Range::default(),
             carried: None,

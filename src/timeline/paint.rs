@@ -34,6 +34,10 @@ pub struct Picture {
     head_x: f64,
     hover: Hit,
     pub(super) held: Option<Hit>,
+    /// The loop that was pressed or made last
+    pub(super) chosen: Option<(usize, usize)>,
+    /// A clip, played seconds of it, and whether they are held by the mouse
+    pub(super) picking: Option<(usize, (f64, f64), bool)>,
     range: Range,
     /// Where a track carried from the list would land
     landing: Option<f64>,
@@ -62,6 +66,8 @@ impl Picture {
             head: p.head,
             hover: p.hover,
             held: p.hold.as_ref().map(|h| h.hit()),
+            chosen: p.chosen_loop(),
+            picking: p.picking(),
             range: p.range,
             landing: p.carried.as_ref().and_then(|c| c.place).map(|(_, x)| x),
             tiles,
@@ -90,6 +96,7 @@ impl Picture {
             }
             transitions.iter().for_each(|&j| self.swap(pen, j));
             self.buttons(pen);
+            self.picked_bars(pen);
             transitions.iter().for_each(|&j| self.levels(pen, j));
             if self.shown == Shown::Tempo {
                 self.tempo(pen);

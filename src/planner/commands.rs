@@ -94,31 +94,33 @@ impl Planner {
         self.changed(cx);
         self.view.reveal(self.head);
     }
-    /// `L`: loops the track at the playhead, or ends the loop that is there
-    pub fn toggle_loop(&mut self, cx: &mut Context<Self>) {
-        let Some(j) = self.mix.leading(self.head) else { return };
-        match self.mix.loop_at(j, self.head) {
-            Some(i) => self.remove_loop(j, i, cx),
-            None => self.add_loop(j, self.head, cx),
-        }
+    /// `L`: the next bars that are dragged over on a track are looped
+    pub fn toggle_looping(&mut self, cx: &mut Context<Self>) {
+        self.looping.on = !self.looping.on && !self.mix.clips.is_empty();
+        self.looping.picked = None;
+        cx.notify();
     }
-    /// At the playhead if it is in clip j, else in the middle of what is seen of the clip
-    pub fn loop_clip(&mut self, j: usize, cx: &mut Context<Self>) {
-        let clip = &self.mix.clips[j];
-        let (left, right) = (clip.start.max(self.view.second_at(0.0)), clip.end.min(self.view.second_at(self.view.width)));
-        let at = if clip.covers(self.head) { self.head } else { (left + right) / 2.0 };
-        self.add_loop(j, at, cx);
+    pub fn stop_looping(&mut self, cx: &mut Context<Self>) {
+        self.looping = Default::default();
+        cx.notify();
     }
-    fn add_loop(&mut self, j: usize, second: f64, cx: &mut Context<Self>) {
-        if self.mix.add_loop(j, second).is_none() {
-            return self.say("There is no room for a loop in this track", cx);
-        }
+    /// Its buttons stay on the screen, for the number of times is wanted next
+    pub fn choose_loop(&mut self, j: usize, i: Option<usize>) {
+        self.looping.chosen = i.map(|i| (self.mix.clips[j].id, self.mix.clips[j].loops[i].at));
+    }
+    pub fn loop_bars(&mut self, j: usize, bars: (f64, f64), cx: &mut Context<Self>) {
+        let Some(i) = self.mix.loop_bars(j, bars) else {
+            return self.say("There is a loop in these bars already", cx);
+        };
+        self.looping.on = false;
+        self.choose_loop(j, Some(i));
         self.changed(cx);
     }
     pub fn change_loop(&mut self, j: usize, i: usize, to: Loop, cx: &mut Context<Self>) {
-        if !self.mix.set_loop(j, i, to, false) {
+        let Some(i) = self.mix.set_loop(j, i, to, false) else {
             return self.say("There is no room for a longer loop here", cx);
-        }
+        };
+        self.choose_loop(j, Some(i));
         self.changed(cx);
     }
     pub fn remove_loop(&mut self, j: usize, i: usize, cx: &mut Context<Self>) {
@@ -128,7 +130,7 @@ impl Planner {
     /// `⌫`: the loop under the pointer, or else the one at the playhead
     pub fn remove_loop_here(&mut self, cx: &mut Context<Self>) {
         let at_head = || self.mix.leading(self.head).and_then(|j| Some((j, self.mix.loop_at(j, self.head)?)));
-        if let Some((j, i)) = self.hover.on_loop().or_else(at_head) {
+        if let Some((j, i)) = self.hover.on_loop().or_else(|| self.chosen_loop()).or_else(at_head) {
             self.remove_loop(j, i, cx);
         }
     }

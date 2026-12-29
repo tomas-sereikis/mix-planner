@@ -9,6 +9,7 @@ mod tiles;
 mod wave;
 
 pub use hit::Hit;
+pub use loops::Looping;
 pub use mouse::Hold;
 pub use paint::KeyPlace;
 pub use tempo::Range;
@@ -121,6 +122,7 @@ impl Planner {
             Hit::Clip(j) if j > 0 => CursorStyle::OpenHand,
             Hit::Button(..) | Hit::Loop(..) | Hit::Overlap(_) => CursorStyle::PointingHand,
             Hit::Ruler => CursorStyle::IBeam,
+            Hit::Bars(_) => CursorStyle::Crosshair,
             Hit::TempoLine => CursorStyle::DragCopy,
             Hit::Clip(_) | Hit::Nothing => CursorStyle::Arrow,
         }

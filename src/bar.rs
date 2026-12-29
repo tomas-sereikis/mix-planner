@@ -67,6 +67,7 @@ impl Planner {
             .child(self.play_button(bar, cx))
             .child(digits.child(format!("{}.{}", clock(time), (time * 10.0) as u64 % 10)))
             .child(self.follow_button(bar, cx))
+            .child(self.loop_button(bar, cx))
             .children(summary)
             .children(self.decks(bar.width > 1760.0))
             .children(self.transition_buttons(bar, cx))
@@ -200,6 +201,13 @@ impl Planner {
             .tooltip(tip("The view runs along with the playhead while playing (F). Scrolling pauses it: press again, or play from anywhere, to return"))
             .on_click(cx.listener(|me, _, _, cx| me.toggle_follow(cx)))
     }
+    fn loop_button(&self, bar: &Bar, cx: &mut Context<Self>) -> impl IntoElement {
+        let on = self.looping.on;
+        bar.button("loop", "LOOP", false)
+            .when(on, |b| filled(b, look::GOOD))
+            .tooltip(tip("Repeat a part of a track (L): press, then drag over its bars on the timeline"))
+            .on_click(cx.listener(|me, _, _, cx| me.toggle_looping(cx)))
+    }
     /// For each track being heard: which 32 and beat it is at
     fn decks(&self, wide: bool) -> Vec<Div> {
         let mut heard: Vec<usize> =
@@ -299,7 +307,7 @@ impl Planner {
             value.child(bar.tempo.clone())
         };
         let line = bar
-            .button("tempo line", if bar.width > 1240.0 { "TEMPO LINE" } else { "LINE" }, self.shown == Shown::Tempo)
+            .button("tempo line", if bar.width > 1580.0 { "TEMPO LINE" } else { "LINE" }, self.shown == Shown::Tempo)
             .ml(px(4.0))
             .tooltip(tip("Change the tempo along the mix: a line with points over the timeline"))
             .on_click(cx.listener(|me, _, _, cx| me.show(if me.shown == Shown::Tempo { Shown::Band(Band::Volume) } else { Shown::Tempo }, cx)));
