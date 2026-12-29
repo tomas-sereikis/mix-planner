@@ -1,5 +1,5 @@
 use super::{OfferAfter, Planner, Shown};
-use crate::model::{usual, Edge, GridChange, GridState, LevelName, PlacedTempo, FASTEST, SLOWEST};
+use crate::model::{usual, Edge, GridChange, GridState, LevelName, Loop, PlacedTempo, FASTEST, SLOWEST};
 use gpui::Context;
 use std::time::Duration;
 
@@ -93,6 +93,44 @@ impl Planner {
         }
         self.changed(cx);
         self.view.reveal(self.head);
+    }
+    /// `L`: loops the track at the playhead, or ends the loop that is there
+    pub fn toggle_loop(&mut self, cx: &mut Context<Self>) {
+        let Some(j) = self.mix.leading(self.head) else { return };
+        match self.mix.loop_at(j, self.head) {
+            Some(i) => self.remove_loop(j, i, cx),
+            None => self.add_loop(j, self.head, cx),
+        }
+    }
+    /// At the playhead if it is in clip j, else in the middle of what is seen of the clip
+    pub fn loop_clip(&mut self, j: usize, cx: &mut Context<Self>) {
+        let clip = &self.mix.clips[j];
+        let (left, right) = (clip.start.max(self.view.second_at(0.0)), clip.end.min(self.view.second_at(self.view.width)));
+        let at = if clip.covers(self.head) { self.head } else { (left + right) / 2.0 };
+        self.add_loop(j, at, cx);
+    }
+    fn add_loop(&mut self, j: usize, second: f64, cx: &mut Context<Self>) {
+        if self.mix.add_loop(j, second).is_none() {
+            return self.say("There is no room for a loop in this track", cx);
+        }
+        self.changed(cx);
+    }
+    pub fn change_loop(&mut self, j: usize, i: usize, to: Loop, cx: &mut Context<Self>) {
+        if !self.mix.set_loop(j, i, to, false) {
+            return self.say("There is no room for a longer loop here", cx);
+        }
+        self.changed(cx);
+    }
+    pub fn remove_loop(&mut self, j: usize, i: usize, cx: &mut Context<Self>) {
+        self.mix.remove_loop(j, i);
+        self.changed(cx);
+    }
+    /// `⌫`: the loop under the pointer, or else the one at the playhead
+    pub fn remove_loop_here(&mut self, cx: &mut Context<Self>) {
+        let at_head = || self.mix.leading(self.head).and_then(|j| Some((j, self.mix.loop_at(j, self.head)?)));
+        if let Some((j, i)) = self.hover.on_loop().or_else(at_head) {
+            self.remove_loop(j, i, cx);
+        }
     }
     pub fn show(&mut self, shown: Shown, cx: &mut Context<Self>) {
         self.shown = shown;

@@ -9,6 +9,7 @@ pub mod audio;
 pub mod beatgrid;
 pub mod key;
 pub mod library;
+pub mod repeats;
 pub mod sound;
 pub mod sounds;
 pub mod speed;

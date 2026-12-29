@@ -7,6 +7,7 @@ mod editing;
 mod files;
 mod folders;
 mod listing;
+mod loops;
 mod music;
 mod playing;
 
@@ -15,7 +16,7 @@ use std::process::{Command, Stdio};
 use std::sync::Mutex;
 
 type Scenario = (&'static str, fn());
-const ALL: &[&[Scenario]] = &[editing::ALL, listing::ALL, files::ALL, folders::ALL, playing::ALL];
+const ALL: &[&[Scenario]] = &[editing::ALL, loops::ALL, listing::ALL, files::ALL, folders::ALL, playing::ALL];
 /// Has the scenarios run with the made-up library also where the real one is
 const MADE_UP: &str = "MIXPLANNER_MADE_UP";
 

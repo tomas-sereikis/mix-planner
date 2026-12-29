@@ -200,7 +200,15 @@ mod tests {
         let (answer, opened) = channel();
         wake.send(answer).unwrap();
         opened.recv().unwrap().unwrap();
-        let part = Part { file: "a".into(), speed: crate::music::speed::SpeedCurve::constant(1.0), at: 0.0, from: 0.0, to: None, fades: vec![] };
+        let part = Part {
+            file: "a".into(),
+            repeats: Default::default(),
+            speed: crate::music::speed::SpeedCurve::constant(1.0),
+            at: 0.0,
+            from: 0.0,
+            to: None,
+            fades: vec![],
+        };
         orders.send(Order::Play(Program::new(1, Arc::new(vec![part]), |_| Some(super::super::mixer::Sound::whole(vec![0.0; RATE as usize * 20]))))).unwrap();
         let pause = |ms| std::thread::sleep(Duration::from_millis(ms));
         pause(100);

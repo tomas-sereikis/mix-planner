@@ -1,6 +1,6 @@
 //! The file formats of a mix and of its undo steps. Field names must not change: people's mixes are stored with them.
 use super::levels::{usual, LevelName, Levels, LEVELS};
-use super::{Clip, Mix, TempoPoint, Track};
+use super::{Clip, Loop, Mix, TempoPoint, Track};
 use serde::{Deserialize, Serialize};
 
 pub const UNTITLED: &str = "New mix";
@@ -41,6 +41,8 @@ pub struct SavedClip {
     trimmed: bool,
     #[serde(default)]
     tempo: Vec<TempoPoint>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    loops: Vec<Loop>,
 }
 
 /// Everything about a mix that undo brings back
@@ -175,7 +177,7 @@ impl SavedClip {
         let [low, mid, high, volume] = clip.levels.map(SavedLevels::of);
         let Track { file, title, artist, .. } = clip.track.clone();
         let (from, to, ov, swap, trimmed, tempo) = (clip.from, clip.to, clip.overlap, clip.swap, clip.trimmed, clip.tempo.clone());
-        Self { file, title, artist, from, to, ov, swap, volume, eq: SavedEq { low, mid, high }, trimmed, tempo }
+        Self { file, title, artist, from, to, ov, swap, volume, eq: SavedEq { low, mid, high }, trimmed, tempo, loops: clip.loops.clone() }
     }
     fn load(&self, track: Track) -> Clip {
         let [low, mid, high, volume] = usual();
@@ -183,6 +185,7 @@ impl SavedClip {
         clip.levels = [self.eq.low.over(low), self.eq.mid.over(mid), self.eq.high.over(high), self.volume.over(volume)];
         (clip.overlap, clip.swap, clip.trimmed) = (self.ov, self.swap, self.trimmed);
         clip.tempo.clone_from(&self.tempo);
+        clip.loops.clone_from(&self.loops);
         if self.trimmed {
             (clip.from, clip.to) = (self.from, self.to);
         }

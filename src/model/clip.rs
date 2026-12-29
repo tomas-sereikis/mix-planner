@@ -1,4 +1,5 @@
 use super::levels::{usual, Levels};
+use super::loops::Loop;
 use super::Track;
 use serde::{Deserialize, Serialize};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -30,6 +31,8 @@ pub struct Clip {
     pub levels: [Levels; 4],
     /// Changes of the master tempo while this track plays: they go along when it is moved
     pub tempo: Vec<TempoPoint>,
+    /// In order, none over another
+    pub loops: Vec<Loop>,
     /// Cut by hand: a new analysis no longer moves its ends
     pub trimmed: bool,
 }
@@ -49,12 +52,13 @@ impl Clip {
             swap: 0.5,
             levels: usual(),
             tempo: Vec::new(),
+            loops: Vec::new(),
             trimmed: false,
         }
     }
-    /// Whole bars of the track in use
+    /// Whole bars that are played of it
     pub fn bars(&self) -> f64 {
-        ((self.to - self.from) / self.track.bar() + 1e-6).floor()
+        (self.length() / self.track.bar() + 1e-6).floor()
     }
     pub fn covers(&self, second: f64) -> bool {
         second >= self.start && second <= self.end

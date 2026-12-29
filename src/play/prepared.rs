@@ -3,6 +3,7 @@ use super::mixer::Sound;
 use super::score::Part;
 use super::{resample, RATE};
 use crate::music::audio;
+use crate::music::repeats::Repeats;
 use crate::music::speed::{SpeedCurve, SpeedPoint};
 use std::collections::HashMap;
 use std::path::Path;
@@ -18,7 +19,7 @@ type Slot = Arc<OnceLock<Result<Sound, String>>>;
 pub struct Prepared(Mutex<HashMap<String, Slot>>);
 
 fn key(part: &Part) -> String {
-    format!("{}@{:?}", part.file, part.speed)
+    format!("{}@{:?}{:?}", part.file, part.speed, part.repeats.0)
 }
 
 impl Prepared {
@@ -41,7 +42,7 @@ impl Prepared {
     /// How long a part is when it is played to its end
     pub fn seconds(part: &Part) -> Option<f64> {
         let (pcm, frames) = audio::decode_piece(Path::new(&part.file), 0, 1).ok()?;
-        Some(part.at - part.from + part.speed.time_of(frames? as f64 / f64::from(pcm.rate)))
+        Some(part.at - part.from + part.speed.time_of(frames? as f64 / f64::from(pcm.rate) + part.repeats.more()))
     }
     /// What is heard from `second` of the score on, at once; none: only the whole of it will do
     pub fn piece(&self, part: &Part, second: f64) -> Option<Sound> {
@@ -50,8 +51,8 @@ impl Prepared {
         }
         // From a whole second, so that both rates have a frame there; a little earlier for the stretching to settle
         let from = (part.speed.place_at((second - part.at).max(0.0) + part.from) - 0.5).max(0.0) as u32;
-        let (pcm, frames) = audio::decode_piece(Path::new(&part.file), from, PIECE).ok()?;
-        let whole = part.speed.time_of(frames? as f64 / f64::from(pcm.rate));
+        let (pcm, frames) = laid_out_piece(part, from)?;
+        let whole = part.speed.time_of(frames as f64 / f64::from(pcm.rate) + part.repeats.more());
         let points = part.speed.points().iter().map(|p| SpeedPoint { x: p.x - f64::from(from), ..*p }).collect();
         let data = stretched(pcm, &SpeedCurve::new(points));
         let frame = |second: f64| (second * f64::from(RATE)).round() as i64;
@@ -64,7 +65,29 @@ impl Prepared {
 }
 
 fn prepare(part: &Part) -> Result<Sound, String> {
-    Ok(Sound::whole(stretched(audio::decode(Path::new(&part.file))?, &part.speed)))
+    let mut pcm = audio::decode(Path::new(&part.file))?;
+    if part.repeats != Repeats::default() {
+        pcm = part.repeats.lay_out(&pcm, 0.0, 0.0, pcm.seconds() + part.repeats.more());
+    }
+    Ok(Sound::whole(stretched(pcm, &part.speed)))
+}
+/// A piece of what is played, and the frames of the whole file
+fn laid_out_piece(part: &Part, from: u32) -> Option<(audio::Pcm, u64)> {
+    let file = Path::new(&part.file);
+    let (begin, end) = (f64::from(from), f64::from(from + PIECE));
+    let needed = part.repeats.pieces(begin, end);
+    if let [only] = needed[..] {
+        if only.from == begin {
+            let (pcm, frames) = audio::decode_piece(file, from, PIECE).ok()?;
+            return Some((pcm, frames?));
+        }
+    }
+    // A little earlier, for the fade before a jump
+    let first = needed.iter().map(|p| p.from).reduce(f64::min)? - 0.01;
+    let last = needed.iter().map(|p| p.from + p.long).reduce(f64::max)?;
+    let first = first.max(0.0) as u32;
+    let (pcm, frames) = audio::decode_piece(file, first, last.ceil() as u32 - first).ok()?;
+    Some((part.repeats.lay_out(&pcm, first.into(), begin, end), frames?))
 }
 fn stretched(pcm: audio::Pcm, speed: &SpeedCurve) -> Vec<f32> {
     let data = resample::whole(pcm.data, pcm.rate, RATE);
@@ -74,6 +97,7 @@ fn stretched(pcm: audio::Pcm, speed: &SpeedCurve) -> Vec<f32> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::music::repeats::Repeat;
 
     /// A click every half a second, at 48 000 frames a second
     #[test]
@@ -82,8 +106,11 @@ mod tests {
         let click = |i: usize| if i % 24_000 < 480 { (i as f32 * 0.4).sin() * 0.8 } else { 0.0 };
         std::fs::write(&file, audio::Pcm { rate: 48_000, data: (0..48_000 * 60).flat_map(|i| [click(i); 2]).collect() }.wav()).unwrap();
         let curve = SpeedCurve::new([(0.0, 0.95), (60.0, 1.1)].map(|(x, speed)| SpeedPoint { x, speed }).to_vec());
-        for speed in [SpeedCurve::constant(1.0), SpeedCurve::constant(1.06), curve] {
-            let part = Part { file: file.to_string_lossy().into(), speed, at: 5.0, from: 0.0, to: None, fades: vec![] };
+        let curves = [SpeedCurve::constant(1.0), SpeedCurve::constant(1.06), curve];
+        // The piece begins before one repeat and ends in the other
+        let some = Repeats(vec![Repeat { from: 30.5, long: 1.0, times: 3 }, Repeat { from: 32.0, long: 4.0, times: 2 }]);
+        for (speed, repeats) in curves.into_iter().flat_map(|c| [(c.clone(), Repeats::default()), (c, some.clone())]) {
+            let part = Part { file: file.to_string_lossy().into(), repeats, speed, at: 5.0, from: 0.0, to: None, fades: vec![] };
             let made = Prepared::default();
             let piece = made.piece(&part, 35.0).unwrap();
             let whole = made.get(&part).unwrap();

@@ -1,4 +1,5 @@
 use super::hit::{Button, Hit};
+use super::loops::LoopPart;
 use crate::model::{Edge, Mix, PlacedTempo};
 use crate::planner::{Moved, Planner, Shown, REDRAW_EVERY};
 use gpui::Context;
@@ -30,7 +31,8 @@ enum Drag {
     Scrub,
     /// Mix second at which the clip started. Going far left cuts the end of the track before; coming back gives it back
     Slide(f64, Box<Mix>),
-    /// Track second of the edge, mix second of the clip, and the place of the view
+    Loop(Box<Mix>),
+    /// Played second of the edge, mix second of the clip, and the place of the view
     Trim {
         at: f64,
         start: f64,
@@ -63,9 +65,10 @@ impl Planner {
             Hit::Clip(j) if j > 0 => Drag::Slide(self.mix.clips[j].start, Box::new(self.mix.clone())),
             Hit::Edge(j, edge) => {
                 let clip = &self.mix.clips[j];
-                let at = if edge == Edge::Start { clip.from } else { clip.to };
+                let at = if edge == Edge::Start { clip.from } else { clip.from + clip.length() };
                 Drag::Trim { at, start: clip.start, scroll: self.view.scroll, mix: Box::new(self.mix.clone()) }
             }
+            Hit::Loop(_, _, LoopPart::Strip | LoopPart::Beats | LoopPart::Times) => Drag::Loop(Box::new(self.mix.clone())),
             Hit::Swap(j) => Drag::Swap(self.mix.clips[j].swap * self.mix.overlap_seconds(&self.mix.clips[j])),
             Hit::Level(j, name) => match self.shown {
                 Shown::Band(band) => Drag::Level(self.mix.clips[j].levels[band as usize].get(name)),
@@ -117,14 +120,18 @@ impl Planner {
             }
             (Drag::Trim { at, start, scroll, mix }, Hit::Edge(j, edge)) => {
                 self.mix.clone_from(mix);
-                let rate = self.mix.rate(&self.mix.clips[j].track);
+                let (rate, long) = (self.mix.rate(&self.mix.clips[j].track), self.mix.clips[j].length());
                 self.mix.trim(j, edge, at + seconds * rate, coarse);
                 // The first track always starts at 0, and there is no silence between tracks: then the sound would slide
                 // under the pointer, and the view goes along instead
                 if edge == Edge::Start {
                     let clip = &self.mix.clips[j];
-                    self.view.scroll = scroll - ((clip.from - at) / rate + start - clip.start) * self.view.scale;
+                    self.view.scroll = scroll - ((long - clip.length()) / rate + start - clip.start) * self.view.scale;
                 }
+            }
+            (Drag::Loop(mix), Hit::Loop(j, i, part)) => {
+                self.mix.clone_from(mix);
+                self.drag_loop((j, i, part), seconds, coarse);
             }
             (Drag::Swap(from), Hit::Swap(j)) => {
                 self.mix.set_swap(j, from + seconds, coarse);
@@ -161,6 +168,8 @@ impl Planner {
                 (Hit::TempoPoint(_), Drag::Tempo(placed)) if double => self.remove_tempo(*placed, cx),
                 (Hit::Level(j, name), _) if double => self.reset_level(j, name, cx),
                 (Hit::Button(j, button), _) if self.hit(at) == hold.hit => self.press(j, button, hold.shift, cx),
+                (Hit::Loop(j, i, LoopPart::Strip), _) if double => self.remove_loop(j, i, cx),
+                (Hit::Loop(j, i, part), Drag::Nothing) if self.hit(at) == hold.hit => self.press_loop((j, i, part), cx),
                 (Hit::Clip(_) | Hit::Overlap(_) | Hit::Nothing, _) => {
                     if let Some(j) = hold.hit.clip() {
                         self.select(j);
@@ -181,6 +190,7 @@ impl Planner {
     fn press(&mut self, j: usize, button: Button, shift: bool, cx: &mut Context<Self>) {
         let beats = if shift { 1.0 } else { 4.0 };
         match button {
+            Button::Loop => self.loop_clip(j, cx),
             Button::GridBack => self.shift_grid(j, -beats, cx),
             Button::GridForward => self.shift_grid(j, beats, cx),
             Button::Earlier => self.move_clip(j, -1, cx),

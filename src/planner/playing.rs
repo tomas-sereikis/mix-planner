@@ -113,7 +113,8 @@ impl Planner {
         }
         let file = file.to_string();
         self.sound.state = Sound::Listening { file: file.clone(), loading: true };
-        let parts = vec![Part { file: file.clone(), speed: SpeedCurve::constant(1.0), at: 0.0, from: 0.0, to: None, fades: Vec::new() }];
+        let parts =
+            vec![Part { file: file.clone(), repeats: Default::default(), speed: SpeedCurve::constant(1.0), at: 0.0, from: 0.0, to: None, fades: Vec::new() }];
         let start = Start::Share(share.unwrap_or(USUAL_SHARE));
         self.ask(Some(Sound::Listening { file, loading: false }), cx, move |player, turn| player.play(Request { turn, parts }, start));
         cx.notify();

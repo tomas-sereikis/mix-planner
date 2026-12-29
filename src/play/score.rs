@@ -1,4 +1,5 @@
 //! What is to be played. Its seconds are real time from the start of the mix.
+use crate::music::repeats::Repeats;
 use crate::music::speed::SpeedCurve;
 
 /// A second and how far low, mid, high and volume are turned up there, 0..1. Two at one second make a jump
@@ -8,6 +9,8 @@ pub type Knobs = [f64; 5];
 #[derive(Debug, Clone)]
 pub struct Part {
     pub file: String,
+    /// Its seconds, and so all below, are those of what is played, repeats included
+    pub repeats: Repeats,
     pub speed: SpeedCurve,
     /// When it starts
     pub at: f64,
@@ -25,12 +28,12 @@ impl Part {
     pub fn sounds_at(&self, second: f64) -> bool {
         second >= self.at && second < self.end()
     }
-    /// The second of the track itself that is heard at `second`
+    /// The second of the track, repeats included, that is heard at `second`
     fn place(&self, second: f64) -> f64 {
         self.speed.place_at(second - self.at + self.from)
     }
     pub fn is_same_sound(&self, other: &Self) -> bool {
-        self.file == other.file && self.speed == other.speed
+        self.file == other.file && self.repeats == other.repeats && self.speed == other.speed
     }
     pub fn knobs(&self, second: f64) -> [f64; 4] {
         let next = self.fades.partition_point(|k| k[0] <= second);
@@ -50,7 +53,7 @@ pub fn follow(old: &[Part], second: f64, new: &[Part]) -> (f64, Option<(usize, u
     let moved = heard.filter_map(|(i, was)| {
         let far = |p: &Part| (p.at - was.at).abs();
         let (j, now) = new.iter().enumerate().filter(|(_, p)| p.file == was.file).min_by(|a, b| far(a.1).total_cmp(&far(b.1)))?;
-        Some((now.at - now.from + now.speed.time_of(was.place(second)), i, j))
+        Some((now.at - now.from + now.speed.time_of(was.repeats.carry(was.place(second), &now.repeats)), i, j))
     });
     let mut first = None;
     for (to, i, j) in moved {
@@ -67,7 +70,7 @@ mod tests {
     use super::*;
 
     fn part(file: &str, speed: f64, at: f64, from: f64, to: f64) -> Part {
-        Part { file: file.into(), speed: SpeedCurve::constant(speed), at, from, to: Some(to), fades: vec![] }
+        Part { file: file.into(), repeats: Repeats::default(), speed: SpeedCurve::constant(speed), at, from, to: Some(to), fades: vec![] }
     }
 
     #[test]

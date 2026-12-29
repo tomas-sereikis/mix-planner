@@ -191,7 +191,7 @@ fn lateness(mix: &Mix, j: usize) -> f64 {
     let share = (most as f64 + 0.5) / 200.0;
     (if share > 0.5 { share - 1.0 } else { share }) * beat * 1000.0
 }
-fn check_kicks(mix: &Mix, most: f64) {
+pub fn check_kicks(mix: &Mix, most: f64) {
     let late: Vec<f64> = std::thread::scope(|s| {
         let all: Vec<_> = (0..mix.clips.len()).map(|j| s.spawn(move || lateness(mix, j))).collect();
         all.into_iter().map(|l| l.join().unwrap()).collect()

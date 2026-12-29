@@ -313,7 +313,7 @@ mod tests {
     const SECOND: usize = RATE as usize;
 
     fn part(file: &str, at: f64, from: f64, to: f64) -> Part {
-        Part { file: file.into(), speed: crate::music::speed::SpeedCurve::constant(1.0), at, from, to: Some(to), fades: vec![] }
+        Part { file: file.into(), repeats: Default::default(), speed: crate::music::speed::SpeedCurve::constant(1.0), at, from, to: Some(to), fades: vec![] }
     }
     /// A sound that says where it is: rising through a track of ten seconds
     fn ramp() -> Sound {

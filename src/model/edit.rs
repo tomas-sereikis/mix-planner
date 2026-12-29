@@ -33,7 +33,7 @@ impl Mix {
         let clip = &self.clips[j];
         let (length, rate) = (self.overlap_seconds(clip), self.rate(&clip.track));
         let place = |step: usize| {
-            let inside = clip.track.lines(step).into_iter().map(|line| (line - clip.from) / rate).filter(|v| (-0.01..=length + 0.01).contains(v));
+            let inside = clip.lines(step).into_iter().map(|line| (line - clip.from) / rate).filter(|v| (-0.01..=length + 0.01).contains(v));
             nearest(inside, x)
         };
         let place = if length > 0.0 { place(step(coarse)).or_else(|| place(4)) } else { None };
@@ -49,10 +49,10 @@ impl Mix {
     pub fn slide(&mut self, j: usize, want: f64, coarse: bool) {
         let (clip, before) = (&self.clips[j], &self.clips[j - 1]);
         let (swap, step) = (clip.swap * self.overlap_seconds(clip), step(coarse));
-        let own = clip.track.lines(step).into_iter().find(|&line| line >= clip.from - EPS).unwrap_or(clip.from);
+        let own = clip.lines(step).into_iter().find(|&line| line >= clip.from - EPS).unwrap_or(clip.from);
         let lead = (own - clip.from) / self.rate(&clip.track);
         let earliest = self.earliest(j);
-        let places = before.track.lines(step).into_iter().map(|line| self.to_mix(before, line) - lead);
+        let places = before.lines(step).into_iter().map(|line| self.from_played(before, line) - lead);
         let start = nearest(places.filter(|&v| v >= earliest - 0.01 && v <= before.end + 0.01), want).unwrap_or(want.max(earliest));
         self.make_room(j, start);
         self.clips[j].overlap = ((self.clips[j - 1].end - start) / self.bar()).round().max(0.0);
@@ -62,23 +62,23 @@ impl Mix {
     }
     fn make_room(&mut self, j: usize, start: f64) {
         let clip = &self.clips[j];
-        let longest = ((clip.to - clip.from) / self.rate(&clip.track) / self.bar() + 1e-6).floor() * self.bar();
+        let longest = (clip.length() / self.rate(&clip.track) / self.bar() + 1e-6).floor() * self.bar();
         let excess = self.clips[j - 1].end - (start + longest);
         if excess <= EPS {
             return;
         }
         let rate = self.rate(&self.clips[j - 1].track);
         let before = &mut self.clips[j - 1];
-        before.to -= excess * rate;
-        before.end -= excess;
+        before.cut_at(Edge::End, before.from + before.length() - excess * rate, f64::floor);
+        before.end = before.start + before.length() / rate;
         before.trimmed = true;
     }
     /// Beats by which clip j's 32 lines miss those of the clip before it, measured where the bass changes over. 0 = on the 32
     pub fn off_by(&self, j: usize) -> usize {
         let (clip, before) = (&self.clips[j], &self.clips[j - 1]);
-        let swap_at = self.to_track(clip, self.swap_second(j));
-        let line = nearest(clip.track.phrases().iter().copied(), swap_at).unwrap_or(swap_at);
-        before.track.position(self.to_track(before, self.to_mix(clip, line))).1
+        let swap_at = self.to_played(clip, self.swap_second(j));
+        let line = nearest(clip.phrases(), swap_at).unwrap_or(swap_at);
+        before.beat_of_phrase(self.to_played(before, self.from_played(clip, line)))
     }
     /// Mix second at which the bass changes over to clip j
     pub fn swap_second(&self, j: usize) -> f64 {
@@ -88,19 +88,19 @@ impl Mix {
 
     /* ---------- cutting ---------- */
 
-    /// Moves one end of clip j to a track second. Its sound and the other tracks stay where they are in the mix, only
+    /// Moves one end of clip j to a played second. Its sound and the other tracks stay where they are in the mix, only
     /// the overlap changes; a neighbour comes closer only when there would be silence between them.
     pub fn trim(&mut self, j: usize, edge: Edge, to: f64, coarse: bool) {
         // The transition at that edge
         let index = if edge == Edge::Start { j } else { j + 1 };
         let changed = (index > 0 && index < self.clips.len()).then_some(index);
         let swap_at = changed.map_or(0.0, |k| self.swap_second(k));
-        let line = nearest(self.clips[j].track.lines(step(coarse)), to).unwrap_or(to);
+        let line = nearest(self.clips[j].lines(step(coarse)), to).unwrap_or(to);
         let start = self.set_end(j, edge, line);
         self.clips[j].trimmed = true;
         if edge == Edge::End {
             let clip = &self.clips[j];
-            self.clips[j].end = start + (clip.to - clip.from) / self.rate(&clip.track);
+            self.clips[j].end = start + clip.length() / self.rate(&clip.track);
         }
         let Some(k) = changed else { return self.layout() };
         let wanted = if edge == Edge::Start { start } else { self.clips[k].start };
@@ -112,17 +112,25 @@ impl Mix {
     fn set_end(&mut self, j: usize, edge: Edge, line: f64) -> f64 {
         let rate = self.rate(&self.clips[j].track);
         let clip = &mut self.clips[j];
-        let bar = clip.track.bar();
+        let (bar, was, long) = (clip.track.bar(), clip.clone(), clip.length());
+        let end = clip.from + long;
         if edge == Edge::Start {
-            let was = clip.from;
-            clip.from = line.min((clip.to - SHORTEST * bar).max(0.0)).max(0.0);
-            return clip.start + (clip.from - was) / rate;
+            clip.cut_at(edge, line.min((end - SHORTEST * bar).max(0.0)).max(0.0), f64::round);
+        } else {
+            clip.cut_at(edge, line.max(clip.from + SHORTEST * bar), f64::round);
+            while clip.to > clip.track.len + EPS {
+                clip.to -= bar;
+            }
         }
-        clip.to = line.max(clip.from + SHORTEST * bar);
-        while clip.to > clip.track.len + EPS {
-            clip.to -= bar;
+        // A loop goes by whole passes: too little may be left then
+        if clip.length() < (SHORTEST * bar).min(long) - EPS {
+            *clip = was;
         }
-        clip.start
+        if edge == Edge::Start {
+            clip.start + (long - clip.length()) / rate
+        } else {
+            clip.start
+        }
     }
     /// Cuts the track that plays at `second` so that it starts or ends there. In a transition the start is the incoming
     /// track's and the end the outgoing one's. Returns the clip's index, or none when too little of it would be left.
@@ -130,8 +138,8 @@ impl Mix {
         let playing: Vec<usize> = (0..self.clips.len()).filter(|&j| self.clips[j].start <= second + EPS && self.clips[j].end > second + EPS).collect();
         let j = *if edge == Edge::Start { playing.last() } else { playing.first() }?;
         let clip = &self.clips[j];
-        let at = nearest(clip.track.lines(4), self.to_track(clip, second))?;
-        let left = if edge == Edge::Start { clip.to - at } else { at - clip.from };
+        let at = nearest(clip.lines(4), self.to_played(clip, second))?;
+        let left = if edge == Edge::Start { clip.from + clip.length() - at } else { at - clip.from };
         if left < SHORTEST * clip.track.bar() - EPS {
             return None;
         }

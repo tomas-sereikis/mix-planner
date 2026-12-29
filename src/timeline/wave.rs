@@ -4,6 +4,7 @@ use super::places::{span, HEADER};
 use super::tiles;
 use crate::backend::Wave;
 use crate::model::Clip;
+use crate::music::repeats::{Piece, Repeats};
 use crate::planner::Shown;
 use crate::ui::look::{self, faint, letters};
 use crate::ui::pen::Pen;
@@ -19,6 +20,7 @@ struct Strip<'a> {
     picture: &'a Picture,
     j: usize,
     clip: &'a Clip,
+    repeats: Repeats,
     left: f64,
     right: f64,
     top: f64,
@@ -28,11 +30,16 @@ struct Strip<'a> {
 }
 
 impl Strip<'_> {
-    fn track_second(&self, x: f64) -> f64 {
-        self.picture.mix.to_track(self.clip, self.picture.view.second_at(x))
+    /// The second of what is played of the track
+    fn played(&self, x: f64) -> f64 {
+        self.picture.mix.to_played(self.clip, self.picture.view.second_at(x))
     }
-    fn x_of(&self, second: f64) -> f64 {
-        self.picture.view.x_of(self.picture.mix.to_mix(self.clip, second))
+    fn x_of(&self, played: f64) -> f64 {
+        self.picture.view.x_of(self.picture.mix.from_played(self.clip, played))
+    }
+    /// The track without its jumps, and a little beyond the right place, so that a line on it is there too
+    fn pieces(&self, left: f64, right: f64) -> Vec<Piece> {
+        self.repeats.pieces(self.played(left), self.played(right) + 1.0)
     }
 }
 
@@ -44,6 +51,7 @@ impl Picture {
             picture: self,
             j,
             clip,
+            repeats: clip.repeats(),
             left: left.max(0.0),
             right: right.min(self.view.width),
             top: self.lanes.top(j) + HEADER,
@@ -71,11 +79,13 @@ impl Strip<'_> {
     /// Every other 32 is a little lighter
     fn phrases(&self, pen: &mut Pen) {
         let phrases = self.clip.track.phrases();
-        for (i, &line) in phrases.iter().enumerate().skip(1).step_by(2) {
-            let end = phrases.get(i + 1).copied().unwrap_or(line + 32.0 * self.clip.track.beat());
-            let (from, to) = (self.x_of(line).max(self.left), self.x_of(end).min(self.right));
-            if to > from {
-                pen.rect([from, self.top, to - from, self.height], faint(WHITE, 0.055));
+        for piece in self.pieces(self.left, self.right) {
+            for (i, &line) in phrases.iter().enumerate().skip(1).step_by(2) {
+                let end = phrases.get(i + 1).copied().unwrap_or(line + 32.0 * self.clip.track.beat()).min(piece.from + piece.long);
+                let (from, to) = (self.x_of(piece.at(line.max(piece.from))), self.x_of(piece.at(end)).min(self.right));
+                if to > from {
+                    pen.rect([from, self.top, to - from, self.height], faint(WHITE, 0.055));
+                }
             }
         }
     }
@@ -131,9 +141,10 @@ impl Strip<'_> {
     /// Half of the height of each band at so many places from one on
     fn heights(&self, wave: &Wave, first: f64, step: f64, count: usize) -> [Vec<f64>; 3] {
         let mut heights = COLORS.map(|_| Vec::with_capacity(count));
-        let (start, per_step) = (self.track_second(first) * wave.fps, (self.track_second(first + step) - self.track_second(first)) * wave.fps);
+        let (start, long) = (self.played(first), self.played(first + step) - self.played(first));
+        let per_step = long * wave.fps;
         for i in 0..count {
-            let from = start + i as f64 * per_step;
+            let from = self.repeats.heard(start + i as f64 * long) * wave.fps;
             let gains = self.picture.mix.gains(self.j, self.picture.view.second_at(first + i as f64 * step));
             for (k, band) in wave.bands.iter().enumerate() {
                 heights[k].push((level(band, from, from + per_step) / 99.0).powf(1.3) * gains[k] * gains[3] * self.height * COLORS[k].1);
@@ -146,24 +157,31 @@ impl Strip<'_> {
         let (track, beat) = (&self.clip.track, self.clip.track.beat());
         let origin = track.grid.unwrap_or(0.0);
         let mut lines = Vec::new();
-        let mut add = |second: f64, alpha: f32| lines.push((self.x_of(second), alpha));
-        if self.beat * 4.0 >= 7.0 {
-            let number = |x: f64| ((self.track_second(x) - origin) / beat).ceil() as i64;
-            for k in number(left)..=number(right) {
-                if k % 4 == 0 || self.beat >= 9.0 {
-                    add(origin + k as f64 * beat, if k % 4 == 0 { 0.26 } else { 0.1 });
+        let eights = if self.beat * 8.0 >= 12.0 { track.lines(8) } else { Vec::new() };
+        for piece in self.pieces(left, right) {
+            let mut add = |second: f64, alpha: f32| {
+                if piece.has(second) {
+                    lines.push((self.x_of(piece.at(second)), alpha));
+                }
+            };
+            if self.beat * 4.0 >= 7.0 {
+                let number = |second: f64| ((second - origin) / beat).floor() as i64;
+                for k in number(piece.from)..=number(piece.from + piece.long) + 1 {
+                    if k % 4 == 0 || self.beat >= 9.0 {
+                        add(origin + k as f64 * beat, if k % 4 == 0 { 0.26 } else { 0.1 });
+                    }
                 }
             }
-        }
-        if self.beat * 8.0 >= 12.0 {
-            track.lines(8).into_iter().for_each(|second| add(second, 0.42));
+            eights.iter().for_each(|&second| add(second, 0.42));
         }
         lines.retain(|(x, _)| (left..=right).contains(x));
         lines
     }
     fn numbers(&self, pen: &mut Pen) {
-        for (i, &second) in self.clip.track.phrases().iter().enumerate() {
-            let x = self.x_of(second);
+        let (phrases, pieces) = (self.clip.track.phrases(), self.pieces(self.left - 40.0, self.right));
+        let lines = pieces.iter().flat_map(|piece| phrases.iter().enumerate().filter(|(_, s)| piece.has(**s)).map(|(i, &s)| (i, piece.at(s))));
+        for (i, played) in lines {
+            let x = self.x_of(played);
             if x < self.left - 40.0 || x > self.right {
                 continue;
             }

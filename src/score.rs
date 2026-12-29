@@ -34,7 +34,7 @@ impl Score {
         let mut heard = None;
         for Entry { clip, speed, part } in &self.0 {
             let Some(clip) = mix.clips.iter().find(|c| c.id == *clip).filter(|_| part.sounds_at(time)) else { continue };
-            let second = mix.to_mix(clip, speed.place_at(time - part.at + part.from));
+            let second = mix.from_played(clip, part.repeats.carry(speed.place_at(time - part.at + part.from), &clip.repeats()));
             if clip.covers(second) {
                 return second;
             }
@@ -48,8 +48,9 @@ impl Entry {
     fn new(mix: &Mix, j: usize) -> Self {
         let clip = &mix.clips[j];
         let speed = mix.speed_of(clip);
-        let (from, to) = (speed.time_of(clip.from), speed.time_of(clip.to));
-        let part = Part { file: clip.track.file.clone(), speed: speed.clone(), at: mix.to_clock(clip.start), from, to: Some(to), fades: fades(mix, j) };
+        let (from, to) = (speed.time_of(clip.from), speed.time_of(clip.from + clip.length()));
+        let (file, at) = (clip.track.file.clone(), mix.to_clock(clip.start));
+        let part = Part { file, repeats: clip.repeats(), speed: speed.clone(), at, from, to: Some(to), fades: fades(mix, j) };
         Self { clip: clip.id, speed, part }
     }
 }

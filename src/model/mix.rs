@@ -66,10 +66,18 @@ impl Mix {
         clip.overlap * self.bar()
     }
     pub fn to_track(&self, clip: &Clip, second: f64) -> f64 {
+        clip.repeats().heard(self.to_played(clip, second))
+    }
+    /// Where a track second is first heard
+    pub fn to_mix(&self, clip: &Clip, track_second: f64) -> f64 {
+        self.from_played(clip, clip.repeats().played(track_second))
+    }
+    /// The same with the repeats of its loops counted as seconds of the track
+    pub fn to_played(&self, clip: &Clip, second: f64) -> f64 {
         clip.from + (second - clip.start) * self.rate(&clip.track)
     }
-    pub fn to_mix(&self, clip: &Clip, track_second: f64) -> f64 {
-        clip.start + (track_second - clip.from) / self.rate(&clip.track)
+    pub fn from_played(&self, clip: &Clip, played: f64) -> f64 {
+        clip.start + (played - clip.from) / self.rate(&clip.track)
     }
 
     /* ---------- order and positions ---------- */
@@ -78,7 +86,7 @@ impl Mix {
     pub fn layout(&mut self) {
         for j in 0..self.clips.len() {
             let clip = &self.clips[j];
-            let length = (clip.to - clip.from) / self.rate(&clip.track);
+            let length = clip.length() / self.rate(&clip.track);
             let (mut start, mut overlap) = (0.0, clip.overlap);
             if j > 0 {
                 let before = self.clips[j - 1].end;
@@ -124,6 +132,7 @@ impl Mix {
     pub fn regrid(&mut self, track: &Track) {
         for clip in self.clips.iter_mut().filter(|c| c.track.file == track.file) {
             clip.track = track.clone();
+            clip.settle_loops();
             if !clip.trimmed {
                 clip.use_whole();
             }
@@ -151,8 +160,10 @@ impl Mix {
         self.points = points;
     }
     fn snap_tempo(&self, clip: &Clip, second: f64) -> f64 {
-        let at = self.to_track(clip, second);
-        nearest(clip.track.lines(4), at).unwrap_or(at).max(clip.from).min(clip.to)
+        let (repeats, played) = (clip.repeats(), self.to_played(clip, second));
+        // A tempo belongs to the music: in a loop it is that of its first pass
+        let at = nearest(clip.track.lines(4).into_iter().map(|line| repeats.played(line)), played).unwrap_or(played);
+        repeats.heard(at).max(clip.from).min(clip.to)
     }
     /// Adds a place where the tempo can be set, without changing it yet. It belongs to the track heard there
     pub fn add_tempo(&mut self, second: f64) -> Option<PlacedTempo> {
@@ -179,10 +190,10 @@ impl Mix {
         self.clips[placed.clip].tempo.remove(placed.index);
         self.layout();
     }
-    /// How fast a clip's track is played at each of its own seconds
+    /// How fast a clip's track is played at each of its played seconds
     pub fn speed_of(&self, clip: &Clip) -> SpeedCurve {
         let rate = self.rate(&clip.track);
-        let point = |second: f64, speed: f64| SpeedPoint { x: self.to_track(clip, second), speed: speed * rate };
+        let point = |second: f64, speed: f64| SpeedPoint { x: self.to_played(clip, second), speed: speed * rate };
         let edge = |second: f64| point(second, self.speeds.speed_at(second));
         let inside = self.speeds.points().iter().filter(|p| p.x > clip.start && p.x < clip.end).map(|p| point(p.x, p.speed));
         SpeedCurve::new([edge(clip.start)].into_iter().chain(inside).chain([edge(clip.end)]).collect())

@@ -61,7 +61,7 @@ impl Home {
 const GRID: &str = r#"<CUE_V2 TYPE="4" START="200.0"/>"#;
 /// One channel of a track as it is heard at a speed
 fn heard(p: &Path, speed: &SpeedCurve) -> Vec<f64> {
-    let part = Part { file: p.to_string_lossy().into(), speed: speed.clone(), at: 0.0, from: 0.0, to: None, fades: vec![] };
+    let part = Part { file: p.to_string_lossy().into(), repeats: Default::default(), speed: speed.clone(), at: 0.0, from: 0.0, to: None, fades: vec![] };
     Player::render(vec![part]).unwrap().iter().step_by(2).map(|v| f64::from(*v)).collect()
 }
 fn analysed(backend: &Backend, t: &library::Track) -> Track {

@@ -1,5 +1,6 @@
 //! The mix on two lanes, painted anew at every frame from the model.
 mod hit;
+mod loops;
 mod mouse;
 mod paint;
 mod places;
@@ -17,6 +18,7 @@ use gpui::{
     canvas, App, Bounds, Context, CursorStyle, DispatchPhase, Entity, Hitbox, HitboxBehavior, IntoElement, MouseButton, MouseDownEvent, MouseMoveEvent,
     MouseUpEvent, PinchEvent, Pixels, Render, ScrollEvent, Styled, Window,
 };
+use loops::LoopPart;
 use paint::Picture;
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -110,12 +112,14 @@ impl Planner {
     fn cursor(&self) -> CursorStyle {
         let held = self.hold.as_ref().filter(|h| h.is_dragging());
         match held.map_or(self.hover, Hold::hit) {
-            Hit::Edge(..) | Hit::Swap(_) => CursorStyle::ResizeLeftRight,
+            Hit::Edge(..) | Hit::Swap(_) | Hit::Loop(_, _, LoopPart::Beats | LoopPart::Times) => CursorStyle::ResizeLeftRight,
+            Hit::Loop(_, _, LoopPart::Strip) if held.is_some() => CursorStyle::ClosedHand,
+            Hit::Loop(_, _, LoopPart::Strip) => CursorStyle::OpenHand,
             Hit::Level(..) | Hit::TempoStart => CursorStyle::ResizeUpDown,
             Hit::Clip(_) | Hit::TempoPoint(_) if held.is_some() => CursorStyle::ClosedHand,
             Hit::TempoPoint(_) => CursorStyle::OpenHand,
             Hit::Clip(j) if j > 0 => CursorStyle::OpenHand,
-            Hit::Button(..) | Hit::Overlap(_) => CursorStyle::PointingHand,
+            Hit::Button(..) | Hit::Loop(..) | Hit::Overlap(_) => CursorStyle::PointingHand,
             Hit::Ruler => CursorStyle::IBeam,
             Hit::TempoLine => CursorStyle::DragCopy,
             Hit::Clip(_) | Hit::Nothing => CursorStyle::Arrow,

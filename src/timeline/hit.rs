@@ -1,10 +1,12 @@
 //! What is under the pointer.
+use super::loops::LoopPart;
 use super::places::{edge_x, level_clip, level_second, span, Lanes, HEADER, RULER};
 use crate::model::{Edge, LevelName, Mix, LEVELS};
 use crate::planner::{Planner, Shown, View};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Button {
+    Loop,
     GridBack,
     GridForward,
     Earlier,
@@ -24,6 +26,8 @@ pub enum Hit {
     Swap(usize),
     Level(usize, LevelName),
     Button(usize, Button),
+    /// The clip, which of its loops, and what of it
+    Loop(usize, usize, LoopPart),
     /// The start of the tempo line, when no point was put there
     TempoStart,
     TempoPoint(usize),
@@ -33,8 +37,16 @@ impl Hit {
     /// The clip it belongs to
     pub fn clip(self) -> Option<usize> {
         match self {
-            Self::Clip(j) | Self::Overlap(j) | Self::Edge(j, _) | Self::Swap(j) | Self::Level(j, _) | Self::Button(j, _) => Some(j),
+            Self::Clip(j) | Self::Overlap(j) | Self::Edge(j, _) | Self::Swap(j) | Self::Level(j, _) | Self::Button(j, _) | Self::Loop(j, ..) => Some(j),
             _ => None,
+        }
+    }
+    /// The clip and which of its loops
+    pub fn on_loop(self) -> Option<(usize, usize)> {
+        if let Self::Loop(j, i, _) = self {
+            Some((j, i))
+        } else {
+            None
         }
     }
 }
@@ -42,20 +54,21 @@ impl Hit {
 /// Width of a button in a clip's title line, and of the space around it
 pub const BUTTON: f64 = 20.0;
 pub const SPACE: f64 = 3.0;
-/// The word before the buttons that move the 32 grid
+/// The word before the buttons that move the 32 grid, which come after the first one
 pub const GRID_LABEL: f64 = 18.0;
 const LEFT: f64 = 8.0;
 const RIGHT: f64 = 12.0;
 
 /// The buttons of clip j with their left edges, and the left edge of them all. They stand at the visible end of the clip
 pub fn buttons(mix: &Mix, view: &View, j: usize) -> (f64, Vec<(Button, f64)>) {
-    let all = [Button::GridBack, Button::GridForward, Button::Earlier, Button::Later, Button::Alike, Button::Remove];
+    let all = [Button::Loop, Button::GridBack, Button::GridForward, Button::Earlier, Button::Later, Button::Alike, Button::Remove];
     let last = mix.clips.len() - 1;
     let shown: Vec<Button> = all.into_iter().filter(|b| !(*b == Button::Earlier && j == 0 || *b == Button::Later && j == last)).collect();
     let right = span(mix, view, j).1.min(view.width);
     let first = right - RIGHT - shown.len() as f64 * (BUTTON + SPACE) + SPACE;
-    let places = shown.into_iter().enumerate().map(|(i, b)| (b, first + i as f64 * (BUTTON + SPACE))).collect();
-    (first - SPACE - GRID_LABEL - LEFT, places)
+    let place = |(i, b)| (b, first + i as f64 * (BUTTON + SPACE) - if b == Button::Loop { GRID_LABEL + SPACE } else { 0.0 });
+    let places = shown.into_iter().enumerate().map(place).collect();
+    (first - GRID_LABEL - SPACE - LEFT, places)
 }
 
 impl Planner {
@@ -72,7 +85,11 @@ impl Planner {
         if y < RULER {
             return Hit::Ruler;
         }
-        self.handle_hit(x, y, lanes).or_else(|| self.clip_hit(x, y, lanes)).or_else(|| self.overlap_hit(x, y, lanes)).unwrap_or(Hit::Nothing)
+        self.handle_hit(x, y, lanes)
+            .or_else(|| self.loop_hit(x, y, lanes))
+            .or_else(|| self.clip_hit(x, y, lanes))
+            .or_else(|| self.overlap_hit(x, y, lanes))
+            .unwrap_or(Hit::Nothing)
     }
     fn overlaps(&self) -> impl DoubleEndedIterator<Item = usize> + '_ {
         (1..self.mix.clips.len()).filter(|&j| self.mix.clips[j].overlap > 0.0)

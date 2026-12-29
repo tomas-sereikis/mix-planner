@@ -1,4 +1,4 @@
-use super::hit::{buttons, Button, Hit, BUTTON};
+use super::hit::{buttons, Button, Hit, BUTTON, SPACE};
 use super::places::{edge_x, level_clip, level_second, span, Lanes, GAP, HEADER, RULER};
 use super::tempo::{places, Range};
 use super::tiles::Tiles;
@@ -33,7 +33,7 @@ pub struct Picture {
     head: f64,
     head_x: f64,
     hover: Hit,
-    held: Option<Hit>,
+    pub(super) held: Option<Hit>,
     range: Range,
     /// Where a track carried from the list would land
     landing: Option<f64>,
@@ -120,7 +120,11 @@ impl Picture {
         let (left, right) = span(&self.mix, &self.view, j);
         right > -ROOM_FOR_TIMES && left < self.view.width + ROOM_FOR_TIMES
     }
-    fn is_on(&self, hit: Hit) -> bool {
+    /// The loop under the pointer or held by it
+    pub(super) fn touched(&self) -> Option<(usize, usize)> {
+        self.held.unwrap_or(self.hover).on_loop()
+    }
+    pub(super) fn is_on(&self, hit: Hit) -> bool {
         self.held.map_or(self.hover == hit, |held| held == hit)
     }
 
@@ -230,6 +234,7 @@ impl Picture {
         for edge in [Edge::Start, Edge::End] {
             self.edge(pen, j, edge, edge_x((left, right), edge));
         }
+        self.loops(pen, j);
         key
     }
     /// Name, key and tempo stay on the screen while any of the clip does
@@ -300,7 +305,7 @@ impl Picture {
         let top = self.lanes.top(j);
         let right = span(&self.mix, &self.view, j).1.min(self.view.width);
         pen.rect([first, top + 1.0, right - first - 3.0, HEADER - 1.0], rgb(0x2b2b2b));
-        pen.text("32", [first + 8.0, top, HEADER], letters(11.0, 0x999999));
+        pen.text("32", [first + 8.0 + BUTTON + SPACE, top, HEADER], letters(11.0, 0x999999));
         for (button, x) in buttons {
             let on = self.hover == Hit::Button(j, button);
             let ground = match (on, button) {
@@ -310,6 +315,7 @@ impl Picture {
             };
             pen.rounded([x, top + 2.0, BUTTON, 16.0], 2.0, rgb(ground));
             let sign = match button {
+                Button::Loop => "↺",
                 Button::GridBack => "◀",
                 Button::GridForward => "▶",
                 Button::Earlier => "⇤",

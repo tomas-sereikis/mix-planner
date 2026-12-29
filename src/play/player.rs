@@ -282,7 +282,15 @@ mod tests {
             Self(dir)
         }
         fn part(&self, name: &str, speed: f64, at: f64, to: f64) -> Part {
-            Part { file: self.0.join(name).to_string_lossy().into(), speed: SpeedCurve::constant(speed), at, from: 0.0, to: Some(to), fades: vec![] }
+            Part {
+                file: self.0.join(name).to_string_lossy().into(),
+                repeats: Default::default(),
+                speed: SpeedCurve::constant(speed),
+                at,
+                from: 0.0,
+                to: Some(to),
+                fades: vec![],
+            }
         }
     }
     fn request(turn: u64, parts: Vec<Part>) -> Request {

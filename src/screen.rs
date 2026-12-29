@@ -293,6 +293,9 @@ impl Screen {
                 "-" => p.zoom(1.0 / ZOOM_STEP, p.view.width / 2.0, cx),
                 "i" => p.cut(Edge::Start, cx),
                 "o" => p.cut(Edge::End, cx),
+                "l" if held => (),
+                "l" => p.toggle_loop(cx),
+                "backspace" | "delete" => p.remove_loop_here(cx),
                 "f" => p.toggle_follow(cx),
                 "s" | "n" => {
                     if let Some(file) = p.current_file() {
