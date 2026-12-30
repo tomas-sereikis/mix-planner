@@ -193,7 +193,8 @@ fn auto_export() {
     let mut desk = desk.reopen();
     let set = desk.with(|p, _| p.exporting.set.clone());
     assert!(!set.auto && set.formats.len() == 3 && set.folder == Some(folder.to_string_lossy().into()), "{set:?}");
-    desk.add("rave angel");
+    // Not one of the two in the mix: a library with one version of it has nothing more to add
+    desk.add("rave till my grave");
     desk.skip(1.0);
     assert!(desk.with(|p, _| p.exporting.progress() == Progress::Idle));
 }
