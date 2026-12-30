@@ -94,7 +94,18 @@ impl Planner {
             let label = div().max_w(px(260.0)).truncate().child(format!("≈ {}  ×", a.title));
             button("alike", "", false).child(label).text_color(rgb(look::MOOD)).tooltip(tip(about)).on_click(cx.listener(|me, _, _, cx| me.stop_alike(cx)))
         });
-        let mut count = format!("{found} track{}", if found == 1 { "" } else { "s" });
+        let everything = self.tracks.iter().filter(|t| !t.hidden).count();
+        let by = self.narrowed_by();
+        let narrowed = (!by.is_empty()).then(|| {
+            let label = div().max_w(px(330.0)).truncate().child(by.join(" · "));
+            button("narrowed", "", false)
+                .child(label)
+                .child(div().font_weight(FontWeight::BOLD).child("SHOW ALL"))
+                .text_color(rgb(look::ENERGY))
+                .tooltip(tip(format!("Only these are shown: {}. Press to see all {everything} tracks", by.join(", "))))
+                .on_click(cx.listener(|me, _, _, cx| me.show_everything(cx)))
+        });
+        let mut count = if found < everything { format!("{found} of {everything}") } else { format!("{found} track{}", if found == 1 { "" } else { "s" }) };
         if let Some(a) = list.alike.as_ref().filter(|a| a.busy) {
             count += &format!(" · listening to the library {} / {}", a.known.len() + 1, self.comparable());
         }
@@ -118,7 +129,8 @@ impl Planner {
             )))
             .children(alike)
             .children(hidden)
-            .child(div().flex_none().text_color(rgb(look::DIM)).text_size(px(12.0)).child(count))
+            .child(div().flex_none().text_color(rgb(if narrowed.is_some() { look::TEXT } else { look::DIM })).text_size(px(12.0)).child(count))
+            .children(narrowed)
             .child(
                 button("reload", "", false)
                     .child(icon(Icon::Reload, 14.0, rgb(look::QUIET)))

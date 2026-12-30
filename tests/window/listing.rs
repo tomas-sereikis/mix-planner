@@ -14,6 +14,7 @@ pub const ALL: &[(&str, fn())] = &[
     ("offers", offers),
     ("carrying", carrying),
     ("in-mix", in_mix),
+    ("left-out", left_out),
 ];
 
 fn key(desk: &mut Desk) -> String {
@@ -305,4 +306,26 @@ fn in_mix() {
     desk.right_click_at(place);
     desk.choose("Remove from the mix");
     assert_eq!(desk.mix().clips.len(), 2);
+}
+
+/// Whatever leaves tracks out is told above the list, and goes with one press
+fn left_out() {
+    let mut desk = Desk::with_set("left-out", 2);
+    let all = desk.with(|p, _| p.tracks.iter().filter(|t| !t.hidden).count());
+    desk.with(|p, cx| {
+        p.choose_key("5d", cx);
+        p.set_key_choice(mix_planner::model::search::KeyChoice::Exact, cx);
+        p.set_tolerance(Some(3.0), cx);
+        p.set_added(30, cx);
+    });
+    desk.settle();
+    assert_eq!(desk.with(|p, _| p.narrowed_by()), ["5d exact", "BPM ±3%", "last 30 days"]);
+    assert!(desk.rows(|_| ()).len() < all);
+    desk.shot("left-out");
+    desk.click("narrowed");
+    assert_eq!(desk.rows(|_| ()).len(), all);
+    assert!(desk.find("narrowed").is_none() && desk.with(|p, _| p.narrowed_by().is_empty()));
+    // It stays so while the playhead goes to another track
+    desk.with(|p, cx| p.seek(p.mix.clips[1].end - 5.0, false, cx));
+    assert_eq!(desk.rows(|_| ()).len(), all);
 }

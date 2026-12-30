@@ -255,6 +255,48 @@ impl Planner {
         let all = !self.list.filters.all;
         self.set_filter(|f| f.all = all, cx);
     }
+    /// What leaves tracks out of the list now, in words
+    pub fn narrowed_by(&self) -> Vec<String> {
+        let f = &self.list.filters;
+        let mut by = Vec::new();
+        if f.only.is_some() {
+            return by;
+        }
+        // A search by words looks through every key and tempo
+        if !f.all && f.text.trim().is_empty() {
+            if !self.list.any_key_does() {
+                let choice = match self.list.key_choice {
+                    KeyChoice::Exact => "exact",
+                    KeyChoice::Matching => "matching",
+                    KeyChoice::Smooth => "smooth",
+                    KeyChoice::Up => "energy ↑",
+                    KeyChoice::Down => "energy ↓",
+                    KeyChoice::Mood => "mood",
+                };
+                by.push(format!("{} {choice}", f.key));
+            }
+            by.extend(f.tolerance.map(|t| format!("BPM ±{t}%")));
+        }
+        if f.year != 0 {
+            by.push(if f.year > 0 { format!("{} and newer", f.year) } else { format!("up to {}", -f.year) });
+        }
+        if f.added > 0 {
+            by.push(format!("last {} days", f.added));
+        }
+        match f.folders.as_slice() {
+            [] => (),
+            [one] => by.push(format!("in {}", one.rsplit('/').next().unwrap_or(one))),
+            more => by.push(format!("in {} folders", more.len())),
+        }
+        by.extend(f.tags.iter().cloned());
+        by
+    }
+    /// Takes everything away that leaves tracks out, the folders too
+    pub fn show_everything(&mut self, cx: &mut Context<Self>) {
+        self.list.alike = None;
+        self.list.filters.folders.clear();
+        self.show_all_here(cx);
+    }
     /// Everything there is in the chosen folders
     pub fn show_all_here(&mut self, cx: &mut Context<Self>) {
         self.list.offer_after = OfferAfter::Own;
