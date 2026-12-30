@@ -29,6 +29,7 @@ impl Planner {
             items.push(Item::new(format!("Show what goes after {key}"), move |me: &mut Self, cx| me.choose_key(&key, cx)));
         }
         items.push(press("Loop some bars: drag over them", Button::Loop).note("L").apart(true));
+        items.push(Item::new("Volume…", move |me: &mut Self, cx| me.open_volume(id, at, cx)));
         items.push(press("Move the 32 grid a bar back", Button::GridBack).note("◀"));
         items.push(press("Move the 32 grid a bar forward", Button::GridForward).note("▶"));
         let last = j + 1 == self.mix.clips.len();

@@ -75,6 +75,7 @@ impl Planner {
             .child(self.zoom_buttons(bar, cx))
             .child(self.tempo_buttons(bar, cx))
             .children(self.clip_menu(cx))
+            .children(self.volume_menu(cx))
     }
 
     fn file_buttons(&self, bar: &Bar, cx: &mut Context<Self>) -> Div {

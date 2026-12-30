@@ -141,13 +141,14 @@ impl Strip<'_> {
     /// Half of the height of each band at so many places from one on
     fn heights(&self, wave: &Wave, first: f64, step: f64, count: usize) -> [Vec<f64>; 3] {
         let mut heights = COLORS.map(|_| Vec::with_capacity(count));
+        let by_hand = 10f64.powf(self.clip.volume / 20.0);
         let (start, long) = (self.played(first), self.played(first + step) - self.played(first));
         let per_step = long * wave.fps;
         for i in 0..count {
             let from = self.repeats.heard(start + i as f64 * long) * wave.fps;
             let gains = self.picture.mix.gains(self.j, self.picture.view.second_at(first + i as f64 * step));
             for (k, band) in wave.bands.iter().enumerate() {
-                heights[k].push((level(band, from, from + per_step) / 99.0).powf(1.3) * gains[k] * gains[3] * self.height * COLORS[k].1);
+                heights[k].push((level(band, from, from + per_step) / 99.0).powf(1.3) * gains[k] * gains[3] * by_hand * self.height * COLORS[k].1);
             }
         }
         heights

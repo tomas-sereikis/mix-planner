@@ -28,13 +28,16 @@ pub struct Track {
     /// The grid was moved by hand
     #[serde(default)]
     pub corrected: bool,
+    /// LUFS of its loud parts, once analysed
+    #[serde(default)]
+    pub loudness: Option<f64>,
 }
 
 impl Track {
     /// None: its tempo is not known
     pub fn of(t: &library::Track) -> Option<Self> {
         let (file, title, artist, key) = (t.file.clone(), t.title.clone(), t.artist.clone(), t.key.clone());
-        Some(Self { file, title, artist, bpm: t.bpm?, key, len: t.len, grid: t.grid, phrases: Vec::new(), confidence: None, corrected: false })
+        Some(Self { file, title, artist, bpm: t.bpm?, key, len: t.len, grid: t.grid, phrases: Vec::new(), confidence: None, corrected: false, loudness: None })
     }
     pub fn beat(&self) -> f64 {
         60.0 / self.bpm

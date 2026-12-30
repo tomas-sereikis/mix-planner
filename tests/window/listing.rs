@@ -200,7 +200,12 @@ fn keys() {
     desk.click("MATCHING");
     // The key beside the title on the timeline
     let head = desk.with(|p, _| p.head);
-    let place = desk.with(|p, _| (f64::from(p.view.origin.x) + (p.key_places[0].1 + p.key_places[0].2) / 2.0, f64::from(p.view.origin.y) + 34.0));
+    let place = desk.with(|p, _| {
+        (
+            f64::from(p.view.origin.x) + p.key_places.iter().find(|k| matches!(k.0, mix_planner::planner::Hit::Button(..))).map(|k| (k.1 + k.2) / 2.0).unwrap(),
+            f64::from(p.view.origin.y) + 34.0,
+        )
+    });
     desk.click_at(place);
     assert_eq!((key(&mut desk).as_str(), desk.with(|p, _| p.head)), ("12m", head), "the playhead stays");
     // And the one of a track in the list

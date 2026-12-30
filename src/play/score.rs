@@ -19,6 +19,8 @@ pub struct Part {
     pub to: Option<f64>,
     /// With straight lines between them; none: everything is turned up
     pub fades: Vec<Knobs>,
+    /// How much it is turned up besides, 1: as it is
+    pub gain: f64,
 }
 
 impl Part {
@@ -38,11 +40,12 @@ impl Part {
     pub fn knobs(&self, second: f64) -> [f64; 4] {
         let next = self.fades.partition_point(|k| k[0] <= second);
         let (Some(a), b) = (self.fades.get(next.saturating_sub(1)), self.fades.get(next)) else {
-            return [1.0; 4];
+            return [1.0, 1.0, 1.0, self.gain];
         };
         let b = b.unwrap_or(a);
         let p = if b[0] > a[0] { ((second - a[0]) / (b[0] - a[0])).clamp(0.0, 1.0) } else { 0.0 };
-        std::array::from_fn(|i| a[i + 1] + (b[i + 1] - a[i + 1]) * p)
+        let [low, mid, high, volume] = std::array::from_fn(|i| a[i + 1] + (b[i + 1] - a[i + 1]) * p);
+        [low, mid, high, volume * self.gain]
     }
 }
 
@@ -70,7 +73,7 @@ mod tests {
     use super::*;
 
     fn part(file: &str, speed: f64, at: f64, from: f64, to: f64) -> Part {
-        Part { file: file.into(), repeats: Repeats::default(), speed: SpeedCurve::constant(speed), at, from, to: Some(to), fades: vec![] }
+        Part { file: file.into(), repeats: Repeats::default(), speed: SpeedCurve::constant(speed), at, from, to: Some(to), fades: vec![], gain: 1.0 }
     }
 
     #[test]
@@ -82,6 +85,8 @@ mod tests {
         assert_eq!(p.knobs(15.0), [0.0, 1.0, 1.0, 0.25]);
         assert_eq!(p.knobs(20.0), [1.0; 4]);
         assert_eq!(p.knobs(90.0), [1.0; 4]);
+        p.gain = 0.5;
+        assert_eq!(p.knobs(15.0), [0.0, 1.0, 1.0, 0.125]);
     }
     #[test]
     fn the_track_heard_goes_on_wherever_an_edit_puts_it() {

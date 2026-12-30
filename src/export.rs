@@ -211,6 +211,7 @@ mod tests {
                 phrases: vec![],
                 confidence: None,
                 corrected: false,
+                loudness: None,
             };
             mix.add(track, mix.clips.len());
         }

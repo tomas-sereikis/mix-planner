@@ -1,5 +1,6 @@
 //! What is under the pointer.
 use super::loops::LoopPart;
+use super::paint::KeyPlace;
 use super::places::{edge_x, level_clip, level_second, span, Lanes, HEADER, RULER};
 use crate::model::{Edge, LevelName, Mix, LEVELS};
 use crate::planner::{Planner, Shown, View};
@@ -29,6 +30,8 @@ pub enum Hit {
     Swap(usize),
     Level(usize, LevelName),
     Button(usize, Button),
+    /// How loud a clip is, in its title line
+    Volume(usize),
     /// The clip, which of its loops, and what of it
     Loop(usize, usize, LoopPart),
     /// The start of the tempo line, when no point was put there
@@ -42,6 +45,7 @@ impl Hit {
         match self {
             Self::Clip(j)
             | Self::Bars(j)
+            | Self::Volume(j)
             | Self::Overlap(j)
             | Self::Edge(j, _)
             | Self::Swap(j)
@@ -141,8 +145,9 @@ impl Planner {
     }
     fn clip_hit(&self, x: f64, y: f64, lanes: Lanes) -> Option<Hit> {
         let j = self.clip_at(x, y, lanes)?;
-        if self.key_places.iter().any(|&(k, left, right)| k == j && (left..right).contains(&x) && y < lanes.top(j) + HEADER) {
-            return Some(Hit::Button(j, Button::Key));
+        let on_sign = |&&(hit, left, right): &&KeyPlace| hit.clip() == Some(j) && (left..right).contains(&x) && y < lanes.top(j) + HEADER;
+        if let Some(&(hit, ..)) = self.key_places.iter().find(on_sign) {
+            return Some(hit);
         }
         let place = span(&self.mix, &self.view, j);
         let edge = [Edge::Start, Edge::End].into_iter().find(|&e| (x - edge_x(place, e)).abs() <= 12.0);

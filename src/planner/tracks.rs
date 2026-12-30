@@ -109,6 +109,10 @@ impl Planner {
         track
     }
 
+    /// All that can be known about the tracks of the mix is
+    pub(super) fn is_analysed(&self) -> bool {
+        self.mix.clips.iter().all(|c| self.waves.contains_key(&c.track.file) || self.failed.contains(&c.track.file))
+    }
     /// Works out the grid and waveform of every track in the mix that has none yet
     pub(super) fn analyse_all(&mut self, cx: &mut Context<Self>) {
         let tracks: Vec<Track> = self.mix.clips.iter().map(|c| c.track.clone()).filter(|t| !self.asked.contains(&t.file)).collect();
@@ -132,6 +136,7 @@ impl Planner {
                         }
                         me.settle_view();
                         me.sound_changed(cx);
+                        me.resume_export(cx);
                         cx.notify();
                     }
                     Err(why) => {
@@ -139,6 +144,7 @@ impl Planner {
                         // It is tried again when it is added again
                         me.asked.remove(&file);
                         me.failed.insert(file);
+                        me.resume_export(cx);
                     }
                 },
             );

@@ -33,7 +33,7 @@ pub struct Picture {
     head: f64,
     head_x: f64,
     pub(super) hover: Hit,
-    /// Where the mouse is, from the left
+    /// Where the mouse is, from the left, unless a menu is open
     pub(super) pointer: Option<f64>,
     pub(super) held: Option<Hit>,
     /// The loop that was pressed or made last
@@ -45,8 +45,8 @@ pub struct Picture {
     landing: Option<f64>,
     pub tiles: Rc<RefCell<Tiles>>,
 }
-/// Where the key of a clip was painted: the clip, left and right
-pub type KeyPlace = (usize, f64, f64);
+/// Where a sign that can be pressed was painted in a title line: what it is, left and right
+pub type KeyPlace = (Hit, f64, f64);
 
 impl Picture {
     /// `density`: pixels of the screen in one of ours
@@ -67,7 +67,7 @@ impl Picture {
             selected: p.selected,
             head: p.head,
             hover: p.hover,
-            pointer: p.pointer.map(|(x, _)| x),
+            pointer: p.pointer.filter(|_| p.menu.is_none()).map(|(x, _)| x),
             held: p.hold.as_ref().map(|h| h.hit()),
             chosen: p.chosen_loop(),
             picking: p.picking(),
@@ -227,7 +227,7 @@ impl Picture {
 
     /* ---------- clips ---------- */
 
-    fn clip(&self, pen: &mut Pen, j: usize) -> Option<KeyPlace> {
+    fn clip(&self, pen: &mut Pen, j: usize) -> Vec<KeyPlace> {
         let (left, right) = span(&self.mix, &self.view, j);
         let (top, lane) = (self.lanes.top(j), self.lanes.lane);
         let selected = j == self.selected || j + 1 == self.selected;
@@ -249,18 +249,19 @@ impl Picture {
         key
     }
     /// Name, key and tempo stay on the screen while any of the clip does
-    fn header(&self, pen: &mut Pen, j: usize, (left, right): (f64, f64)) -> Option<KeyPlace> {
+    fn header(&self, pen: &mut Pen, j: usize, (left, right): (f64, f64)) -> Vec<KeyPlace> {
         let clip = &self.mix.clips[j];
         let (track, top) = (&clip.track, self.lanes.top(j));
         let (from, to) = (left.max(0.0) + 8.0, right.min(self.view.width) - 8.0);
         if to <= from {
-            return None;
+            return Vec::new();
         }
         let bpm = self.mix.bpm_at(clip.start);
         let tempo = if (track.bpm - bpm).abs() > 0.05 { format!("{:.1} → {bpm:.1}", track.bpm) } else { format!("{:.1}", track.bpm) };
         let (title, dim, strong) = (format!("{}. {}", j + 1, track.title), letters(12.0, 0x999999), letters(12.0, WHITE).semibold());
         let unsure = track.confidence.is_some_and(|c| c < UNSURE);
-        let mut place = None;
+        let (volume, volume_look, volume_on) = self.volume_sign(j);
+        let mut places = Vec::new();
         pen.within([from, top, to - from, HEADER], |pen| {
             let mut x = from;
             if let Some(cover) = self.covers.get(&track.file) {
@@ -269,7 +270,7 @@ impl Picture {
             }
             // Names shorten first, the artist's sooner; tempo and key stay
             let key = if track.key.is_empty() { 0.0 } else { pen.width(&track.key, strong) + 10.0 + 8.0 };
-            let rest = key + pen.width(&tempo, dim) + 8.0 + if unsure { 30.0 } else { 0.0 };
+            let rest = key + pen.width(&tempo, dim) + 8.0 + pen.width(&volume, volume_look) + 18.0 + if unsure { 30.0 } else { 0.0 };
             let (wide, by) = (pen.width(&title, strong), pen.width(&track.artist, dim));
             let missing = (wide + by + 16.0 - (to - x - rest)).max(0.0);
             let from_artist = (missing * 4.0 * by / (4.0 * by + wide).max(1.0)).max(missing - wide).min(by);
@@ -277,17 +278,20 @@ impl Picture {
             if key > 0.0 {
                 let on = self.is_on(Hit::Button(j, Button::Key));
                 let long = pen.tag(&track.key, [x, top + 2.0, 16.0], strong, rgb(if on { 0x666666 } else { 0x3a3a3a }));
-                place = Some((j, x, x + long));
+                places.push((Hit::Button(j, Button::Key), x, x + long));
                 x += long + 8.0;
             }
             let artist = pen.short(&track.artist, by - from_artist + 0.5, [x, top, HEADER], dim);
             x += if artist > 0.0 { artist + 8.0 } else { 0.0 };
             x += pen.text(tempo, [x, top, HEADER], dim) + 8.0;
+            let long = pen.tag(&volume, [x, top + 2.0, 16.0], volume_look, rgb(if volume_on { 0x555555 } else { 0x2a2a2a }));
+            places.push((Hit::Volume(j), x, x + long));
+            x += long + 8.0;
             if unsure {
                 pen.text("32?", [x, top, HEADER], letters(12.0, look::ENERGY));
             }
         });
-        place
+        places
     }
     /// A grip to cut the clip with, and how much was cut off
     fn edge(&self, pen: &mut Pen, j: usize, edge: Edge, x: f64) {

@@ -110,7 +110,7 @@ mod tests {
         // The piece begins before one repeat and ends in the other
         let some = Repeats(vec![Repeat { from: 30.5, long: 1.0, times: 3 }, Repeat { from: 32.0, long: 4.0, times: 2 }]);
         for (speed, repeats) in curves.into_iter().flat_map(|c| [(c.clone(), Repeats::default()), (c, some.clone())]) {
-            let part = Part { file: file.to_string_lossy().into(), repeats, speed, at: 5.0, from: 0.0, to: None, fades: vec![] };
+            let part = Part { file: file.to_string_lossy().into(), repeats, speed, at: 5.0, from: 0.0, to: None, fades: vec![], gain: 1.0 };
             let made = Prepared::default();
             let piece = made.piece(&part, 35.0).unwrap();
             let whole = made.get(&part).unwrap();

@@ -1,11 +1,12 @@
 //! Grids and waveforms of tracks, worked out once and kept.
 use super::{listen, Backend, Correction, ANALYSIS};
 use crate::model::Track;
-use crate::music::{audio, beatgrid};
+use crate::music::{audio, beatgrid, loudness};
 use crate::store;
 use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
 use serde::{Deserialize, Serialize};
+use std::path::Path;
 
 /// Steps of a whole track in the list
 const OVERVIEW: usize = 800;
@@ -27,6 +28,9 @@ struct Analysis {
     phrases: Vec<f64>,
     confidence: f64,
     len: f64,
+    /// Missing in what older versions kept, null: silent
+    #[serde(default)]
+    loudness: Option<Option<f64>>,
     fps: f64,
     wave: [String; 3],
 }
@@ -41,7 +45,13 @@ impl Backend {
         let p = self.cached("waves", &track.file, (ANALYSIS + u32::from(grid.is_none()), Some(bpm.to_bits()), grid.map(f64::to_bits)));
         let hit = std::fs::read(&p).ok().and_then(|b| serde_json::from_slice::<Analysis>(&b).ok());
         let found = match hit {
-            Some(found) => found,
+            Some(found) if found.loudness.is_some() => found,
+            Some(mut found) => {
+                let _slot = self.0.heavy.take();
+                found.loudness = Some(loudness::of_loud_parts(&audio::decode(Path::new(&track.file))?));
+                store::write_atomic(&p, &serde_json::to_vec(&found).unwrap())?;
+                found
+            }
             None => {
                 let _slot = self.0.heavy.take();
                 let found = analyse(&track.file, bpm, grid)?;
@@ -51,6 +61,7 @@ impl Backend {
         };
         (track.bpm, track.len, track.grid, track.phrases, track.confidence, track.corrected) =
             (found.bpm, found.len, Some(found.grid), found.phrases, Some(found.confidence), false);
+        track.loudness = found.loudness.flatten();
         if let Some(Correction { grid, phrases }) = self.0.grids.lock().unwrap().get(&track.file).cloned() {
             (track.grid, track.phrases, track.confidence, track.corrected) = (Some(grid), phrases, Some(1.0), true);
         }
@@ -77,7 +88,16 @@ fn analyse(file: &str, bpm: f64, grid: Option<f64>) -> Result<Analysis, String> 
     let (pcm, x) = listen(file)?;
     let g = beatgrid::analyse(&x, bpm, grid, beatgrid::trusted(file));
     let fps = f64::from(beatgrid::SR) / HOP as f64;
-    Ok(Analysis { bpm: g.bpm, grid: g.start, phrases: g.phrases, confidence: g.confidence, len: pcm.seconds(), fps, wave: encode(&waves(&x)) })
+    Ok(Analysis {
+        bpm: g.bpm,
+        grid: g.start,
+        phrases: g.phrases,
+        confidence: g.confidence,
+        len: pcm.seconds(),
+        loudness: Some(loudness::of_loud_parts(&pcm)),
+        fps,
+        wave: encode(&waves(&x)),
+    })
 }
 
 fn encode(bands: &Bands) -> [String; 3] {

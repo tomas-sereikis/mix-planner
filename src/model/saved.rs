@@ -43,6 +43,13 @@ pub struct SavedClip {
     tempo: Vec<TempoPoint>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     loops: Vec<Loop>,
+    /// Decibels by hand
+    #[serde(default, skip_serializing_if = "is_zero")]
+    gain: f64,
+}
+
+fn is_zero(value: &f64) -> bool {
+    *value == 0.0
 }
 
 /// Everything about a mix that undo brings back
@@ -177,7 +184,7 @@ impl SavedClip {
         let [low, mid, high, volume] = clip.levels.map(SavedLevels::of);
         let Track { file, title, artist, .. } = clip.track.clone();
         let (from, to, ov, swap, trimmed, tempo) = (clip.from, clip.to, clip.overlap, clip.swap, clip.trimmed, clip.tempo.clone());
-        Self { file, title, artist, from, to, ov, swap, volume, eq: SavedEq { low, mid, high }, trimmed, tempo, loops: clip.loops.clone() }
+        Self { file, title, artist, from, to, ov, swap, volume, eq: SavedEq { low, mid, high }, trimmed, tempo, loops: clip.loops.clone(), gain: clip.volume }
     }
     fn load(&self, track: Track) -> Clip {
         let [low, mid, high, volume] = usual();
@@ -186,6 +193,7 @@ impl SavedClip {
         (clip.overlap, clip.swap, clip.trimmed) = (self.ov, self.swap, self.trimmed);
         clip.tempo.clone_from(&self.tempo);
         clip.loops.clone_from(&self.loops);
+        clip.set_volume(self.gain);
         if self.trimmed {
             (clip.from, clip.to) = (self.from, self.to);
         }

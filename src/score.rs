@@ -50,7 +50,16 @@ impl Entry {
         let speed = mix.speed_of(clip);
         let (from, to) = (speed.time_of(clip.from), speed.time_of(clip.from + clip.length()));
         let (file, at) = (clip.track.file.clone(), mix.to_clock(clip.start));
-        let part = Part { file, repeats: clip.repeats(), speed: speed.clone(), at, from, to: Some(to), fades: fades(mix, j) };
+        let part = Part {
+            file,
+            repeats: clip.repeats(),
+            speed: speed.clone(),
+            at,
+            from,
+            to: Some(to),
+            fades: fades(mix, j),
+            gain: 10f64.powf(clip.decibels() / 20.0),
+        };
         Self { clip: clip.id, speed, part }
     }
 }

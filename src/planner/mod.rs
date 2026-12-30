@@ -16,7 +16,8 @@ use crate::backend::{Backend, Wave};
 use crate::model::{Band, Mix, Track};
 use crate::music::library;
 use crate::store::MixSummary;
-use crate::timeline::{Hit, Hold, KeyPlace, Looping, Range};
+pub use crate::timeline::Hit;
+use crate::timeline::{Hold, KeyPlace, Looping, Range};
 use gpui::{AppContext, Context, Pixels, Point, Task};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
@@ -59,6 +60,8 @@ pub enum Menu {
     Track(String, Point<Pixels>),
     /// Of a clip of the timeline, by its number
     Clip(u64, Point<Pixels>),
+    /// How loud a clip is
+    Volume(u64, Point<Pixels>),
 }
 pub struct Planner {
     backend: Backend,

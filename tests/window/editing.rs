@@ -10,6 +10,7 @@ pub const ALL: &[(&str, fn())] = &[
     ("far", far),
     ("levels", levels),
     ("tempo", tempo),
+    ("volume", volume),
     ("clip-buttons", clip_buttons),
     ("zoom", zoom),
     ("steady", steady),
@@ -343,4 +344,53 @@ fn tiles() {
         // The tips of single kicks are smoothed a little differently; a wave off by a pixel would be thousands
         assert!(differ < 200, "at {scale} {differ} pixels differ");
     }
+}
+
+/// Tracks are brought to one loudness, heard and changed by hand
+fn volume() {
+    let mut desk = Desk::with_set("volume", 3);
+    desk.until("analysed", |p| p.mix.clips.iter().all(|c| c.track.loudness.is_some()));
+    let mix = desk.mix();
+    let even: Vec<f64> = mix.clips.iter().map(|c| c.track.loudness.unwrap() + c.decibels()).collect();
+    assert!(even.iter().all(|e| (e - even[0]).abs() < 1e-9), "{even:?}");
+    // As it is really played
+    let loud = |mix: &Mix, j: usize| {
+        let mut part = mix_planner::score::Score::new(mix).parts().swap_remove(j);
+        (part.at, part.fades) = (0.0, Vec::new());
+        let data = mix_planner::play::Player::render(vec![part]).unwrap();
+        mix_planner::music::loudness::of_loud_parts(&mix_planner::music::audio::Pcm { rate: mix_planner::play::RATE, data }).unwrap()
+    };
+    let heard: Vec<f64> = (0..3).map(|j| loud(&mix, j)).collect();
+    print!("LUFS {:.1?}, played {heard:.1?}", mix.clips.iter().map(|c| c.track.loudness.unwrap()).collect::<Vec<_>>());
+    assert!(heard.iter().all(|h| (h - heard[0]).abs() < 0.6), "{heard:?}");
+
+    // The sign in the title line: dragged, pressed, and set back
+    let sign = |desk: &mut Desk| {
+        let x = desk.with(|p, _| p.key_places.iter().find(|k| k.0 == mix_planner::planner::Hit::Volume(1)).map(|k| (k.1 + k.2) / 2.0).unwrap());
+        let (_, y) = desk.in_clip(1, 0.5, 10.0);
+        (desk.with(|p, _| f64::from(p.view.origin.x)) + x, y)
+    };
+    let by_hand = |desk: &mut Desk| desk.mix().clips[1].volume;
+    let place = sign(&mut desk);
+    desk.hover(place);
+    desk.shot("volume");
+    desk.drag(place, (0.0, -30.0));
+    assert_eq!(by_hand(&mut desk), 3.0);
+    assert!((loud(&desk.mix(), 1) - heard[1] - 3.0).abs() < 0.1);
+    let place = sign(&mut desk);
+    desk.click_at(place);
+    desk.shot("volume-menu");
+    desk.choose("Quieter");
+    desk.choose("Quieter");
+    assert_eq!(by_hand(&mut desk), 2.0);
+    desk.key("escape");
+    let mut desk = desk.reopen();
+    assert_eq!(by_hand(&mut desk), 2.0, "kept with the mix");
+    let place = sign(&mut desk);
+    desk.click_at(place);
+    desk.choose("As loud as the others");
+    assert_eq!(by_hand(&mut desk), 0.0);
+    desk.key("escape");
+    desk.key("cmd-z");
+    assert_eq!(by_hand(&mut desk), 2.0);
 }

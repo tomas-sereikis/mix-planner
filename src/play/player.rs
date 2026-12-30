@@ -290,6 +290,7 @@ mod tests {
                 from: 0.0,
                 to: Some(to),
                 fades: vec![],
+                gain: 1.0,
             }
         }
     }

@@ -170,7 +170,7 @@ impl Planner {
         self.select(kept.selected);
         self.follow_mix();
         (self.list.sort, self.list.filters) = (kept.sort, kept.filters);
-        if self.mix.clips.iter().all(|c| self.waves.contains_key(&c.track.file) || self.failed.contains(&c.track.file)) {
+        if self.is_analysed() {
             self.view.waiting = None;
         }
     }

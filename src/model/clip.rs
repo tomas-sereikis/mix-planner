@@ -4,6 +4,13 @@ use super::Track;
 use serde::{Deserialize, Serialize};
 use std::sync::atomic::{AtomicU64, Ordering};
 
+/// LUFS that the loud parts of every track are brought to: about what club tracks have, so that most change little
+/// and the limiter has nothing to do for it
+const EVEN: f64 = -5.5;
+/// Decibels by which a track may be turned up or down for that, and by hand
+const MATCHING: (f64, f64) = (-12.0, 6.0);
+const BY_HAND: f64 = 12.0;
+
 /// The master tempo at one place of the track; between two such places it changes evenly
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct TempoPoint {
@@ -33,6 +40,8 @@ pub struct Clip {
     pub tempo: Vec<TempoPoint>,
     /// In order, none over another
     pub loops: Vec<Loop>,
+    /// Decibels it is turned up by hand, beside what makes it as loud as the others
+    pub volume: f64,
     /// Cut by hand: a new analysis no longer moves its ends
     pub trimmed: bool,
 }
@@ -53,12 +62,24 @@ impl Clip {
             levels: usual(),
             tempo: Vec::new(),
             loops: Vec::new(),
+            volume: 0.0,
             trimmed: false,
         }
     }
     /// Whole bars that are played of it
     pub fn bars(&self) -> f64 {
         (self.length() / self.track.bar() + 1e-6).floor()
+    }
+    /// Decibels that make it as loud as the others
+    pub fn matching(&self) -> f64 {
+        self.track.loudness.map_or(0.0, |loud| (EVEN - loud).clamp(MATCHING.0, MATCHING.1))
+    }
+    /// All it is turned up or down by
+    pub fn decibels(&self) -> f64 {
+        self.matching() + self.volume
+    }
+    pub fn set_volume(&mut self, decibels: f64) {
+        self.volume = decibels.clamp(-BY_HAND, BY_HAND);
     }
     pub fn covers(&self, second: f64) -> bool {
         second >= self.start && second <= self.end

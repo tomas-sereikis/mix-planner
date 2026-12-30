@@ -45,6 +45,8 @@ enum Drag {
     Swap(f64),
     Level(f64),
     Tempo(PlacedTempo),
+    /// Decibels
+    Volume(f64),
 }
 
 fn round_to(value: f64, step: f64) -> f64 {
@@ -77,6 +79,7 @@ impl Planner {
                 Drag::Bars(second)
             }
             Hit::Swap(j) => Drag::Swap(self.mix.clips[j].swap * self.mix.overlap_seconds(&self.mix.clips[j])),
+            Hit::Volume(j) => Drag::Volume(self.mix.clips[j].volume),
             Hit::Level(j, name) => match self.shown {
                 Shown::Band(band) => Drag::Level(self.mix.clips[j].levels[band as usize].get(name)),
                 Shown::Tempo => Drag::Nothing,
@@ -147,6 +150,10 @@ impl Planner {
                 self.mix.set_swap(j, from + seconds, coarse);
                 self.redraw_sound(REDRAW_EVERY, cx);
             }
+            (Drag::Volume(from), Hit::Volume(j)) => {
+                self.drag_volume(j, *from, down);
+                self.redraw_sound(REDRAW_EVERY, cx);
+            }
             (Drag::Level(from), Hit::Level(j, name)) => {
                 let Shown::Band(band) = self.shown else { return };
                 let level = (from - down / lanes.volume_room()).clamp(0.0, 1.0);
@@ -178,6 +185,10 @@ impl Planner {
                 (Hit::TempoStart, Drag::Tempo(placed)) => self.mix.remove_tempo(*placed),
                 (Hit::TempoLine, _) => self.changed(cx),
                 (Hit::TempoPoint(_), Drag::Tempo(placed)) if double => self.remove_tempo(*placed, cx),
+                (Hit::Volume(j), _) => {
+                    let place = self.view.origin + gpui::point(gpui::px(at.0 as f32), gpui::px(at.1 as f32 + 14.0));
+                    self.open_volume(self.mix.clips[j].id, place, cx);
+                }
                 (Hit::Level(j, name), _) if double => self.reset_level(j, name, cx),
                 (Hit::Button(j, button), _) if self.hit(at) == hold.hit => self.press(j, button, hold.shift, cx),
                 (Hit::Loop(j, i, LoopPart::Strip), _) if !double => self.choose_loop(j, Some(i)),

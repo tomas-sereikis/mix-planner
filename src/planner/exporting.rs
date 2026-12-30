@@ -182,6 +182,9 @@ impl Planner {
         if self.exporting.set.formats.is_empty() {
             return self.say("Choose what to export first", cx);
         }
+        if !self.is_analysed() {
+            return self.say("The tracks are still being analysed, try again in a moment", cx);
+        }
         if self.exporting.set.folder.is_none() || !self.backend.may_export() {
             return self.ask_for_export_folder(false, cx);
         }
@@ -270,8 +273,11 @@ impl Planner {
         self.exporting.waiting = None;
         self.exporting.ended = Progress::Idle;
     }
-    /// What was changed when the app was quit goes out now
+    /// What was changed when the app was quit goes out now. Until its tracks are known a mix cannot be compared
     pub(super) fn resume_export(&mut self, cx: &mut Context<Self>) {
+        if !self.is_analysed() {
+            return;
+        }
         if let Some(id) = self.papers.id.as_ref().filter(|_| self.exports_itself()) {
             if self.backend.is_export_old(id, self.papers.name(), &self.mix) {
                 self.export_soon(cx);
