@@ -1,7 +1,7 @@
 use super::hit::{Button, Hit};
 use super::loops::LoopPart;
 use crate::model::{Edge, Mix, PlacedTempo};
-use crate::planner::{Moved, Planner, Shown, REDRAW_EVERY};
+use crate::planner::{KeyOf, Moved, Planner, Shown, REDRAW_EVERY};
 use gpui::Context;
 
 /// Pixels the mouse may move and still be a click
@@ -206,16 +206,17 @@ impl Planner {
                     self.mix.remove_turn(j, i);
                     self.changed(cx);
                 }
-                (Hit::Volume(_) | Hit::Cut(..), _) => {
+                (Hit::Volume(_) | Hit::Cut(..) | Hit::Button(_, Button::Key), _) => {
                     let place = self.view.origin + gpui::point(gpui::px(at.0 as f32), gpui::px(at.1 as f32 + 14.0));
                     match hold.hit {
                         Hit::Cut(j, i) => self.open_cut((j, i), place, cx),
+                        Hit::Button(j, _) => self.open_key_menu(KeyOf::Clip(self.mix.clips[j].id), place, cx),
                         Hit::Volume(j) => self.open_volume(self.mix.clips[j].id, place, cx),
                         _ => (),
                     }
                 }
                 (Hit::Level(j, name), _) if double => self.reset_level(j, name, cx),
-                (Hit::Button(j, button), _) if self.hit(at) == hold.hit => self.press(j, button, hold.shift, cx),
+                (Hit::Button(j, button), _) if button != Button::Key && self.hit(at) == hold.hit => self.press(j, button, hold.shift, cx),
                 (Hit::Loop(j, i, LoopPart::Strip), _) if !double => self.choose_loop(j, Some(i)),
                 (Hit::Loop(j, i, LoopPart::Strip), _) => self.remove_loop(j, i, cx),
                 (Hit::Loop(j, i, part), Drag::Nothing) if self.hit(at) == hold.hit => self.press_loop((j, i, part), cx),
@@ -249,7 +250,8 @@ impl Planner {
             Button::Remove => self.remove(j, cx),
             Button::Show => self.show_in_list(&self.mix.clips[j].track.file.clone(), cx),
             Button::Alike => self.find_alike(&self.mix.clips[j].track.file.clone(), cx),
-            Button::Key => self.choose_key(&self.mix.clips[j].last_key(), cx),
+            // It opens a menu where it is
+            Button::Key => (),
         }
     }
 

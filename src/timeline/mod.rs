@@ -13,7 +13,7 @@ mod titles;
 mod volume;
 mod wave;
 
-pub use hit::Hit;
+pub use hit::{Button, Hit};
 pub use loops::Looping;
 pub use mouse::Hold;
 pub use paint::KeyPlace;

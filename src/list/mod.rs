@@ -1,8 +1,11 @@
 //! What could go into the mix: the filters on the left, the tracks on the right.
 mod exporting;
 mod filters;
+mod keys;
 mod rows;
 mod tree;
+
+pub use keys::by_semitones;
 
 use crate::planner::{Menu, Planner, Special};
 use crate::ui::controls::{button, field, key_cap, raised, tip};

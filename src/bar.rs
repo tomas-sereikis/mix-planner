@@ -78,6 +78,7 @@ impl Planner {
             .children(self.clip_menu(cx))
             .children(self.volume_menu(cx))
             .children(self.cut_menu(cx))
+            .children(self.key_menu(cx))
     }
 
     fn file_buttons(&self, bar: &Bar, cx: &mut Context<Self>) -> Div {

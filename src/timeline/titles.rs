@@ -20,7 +20,7 @@ fn title(hit: Hit) -> Option<&'static str> {
             Button::Show => "Show the track in the list below",
             Button::Alike => "Find tracks that sound alike",
             Button::Remove => "Remove the track from the mix",
-            Button::Key => "Show tracks in this key",
+            Button::Key => "Find by this key, or play the track in another one",
         },
         Hit::Loop(_, _, part) => match part {
             LoopPart::Fewer => "Play it fewer times",

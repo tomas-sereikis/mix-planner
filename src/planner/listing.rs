@@ -152,7 +152,7 @@ impl Listing {
 
 impl Planner {
     /// The clip that what the list offers would follow
-    pub(super) fn goes_after(&self) -> Option<&Clip> {
+    pub fn goes_after(&self) -> Option<&Clip> {
         match self.list.offer_after {
             OfferAfter::Last => self.mix.clips.last(),
             _ => self.mix.clip_at(self.head),
@@ -409,6 +409,20 @@ impl Planner {
             self.listen_to_current(cx);
         }
         cx.notify();
+    }
+    /// Semitones a track of the list is tried higher
+    pub fn tuned(&self, file: &str) -> i32 {
+        self.tuned.get(file).copied().unwrap_or(0)
+    }
+    /// Tries a track in another key: it is heard so at once, from where it was
+    pub fn tune(&mut self, file: &str, semitones: i32, cx: &mut Context<Self>) {
+        if semitones == 0 {
+            self.tuned.remove(file);
+        } else {
+            self.tuned.insert(file.into(), semitones);
+        }
+        let share = self.sound.listened_share().filter(|_| self.sound.listened().is_some_and(|f| f == file));
+        self.listen(file, share, cx);
     }
     /// Starts quick listening, or stops it on the track already heard
     pub fn listen_to_current(&mut self, cx: &mut Context<Self>) {

@@ -11,13 +11,15 @@ pub struct Item {
     pub note: SharedString,
     pub on: bool,
     pub danger: bool,
+    /// A colour of its own
+    pub tone: Option<u32>,
     /// A line above it
     pub apart: bool,
     pub act: Act,
 }
 impl Item {
     pub fn new(label: impl Into<SharedString>, act: impl Fn(&mut Planner, &mut Context<Planner>) + 'static) -> Self {
-        Self { label: label.into(), note: SharedString::default(), on: false, danger: false, apart: false, act: Box::new(act) }
+        Self { label: label.into(), note: SharedString::default(), on: false, danger: false, tone: None, apart: false, act: Box::new(act) }
     }
     pub fn note(self, note: impl Into<SharedString>) -> Self {
         Self { note: note.into(), ..self }
@@ -31,6 +33,9 @@ impl Item {
     }
     pub fn danger(self, danger: bool) -> Self {
         Self { danger, ..self }
+    }
+    pub fn tone(self, tone: Option<u32>) -> Self {
+        Self { tone, ..self }
     }
     pub fn apart(self, apart: bool) -> Self {
         Self { apart, ..self }
@@ -47,11 +52,11 @@ pub struct Look {
 /// The items as an open menu
 pub fn menu(items: Vec<Item>, Look { width, stays, at }: Look, cx: &mut Context<Planner>) -> AnyElement {
     let row = |(i, item): (usize, Item)| {
-        let Item { label, note, on, danger, apart, act } = item;
+        let Item { label, note, on, danger, tone, apart, act } = item;
         let color = match (danger, on) {
             (true, _) => look::BAD,
             (_, true) => look::LIT,
-            _ => look::TEXT,
+            _ => tone.unwrap_or(look::TEXT),
         };
         let line = div()
             .id(("item", i))

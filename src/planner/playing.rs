@@ -1,7 +1,7 @@
 use super::tracks::AWAY;
 use super::Planner;
 use crate::music::speed::SpeedCurve;
-use crate::play::{Part, Player, Request, Start, Status};
+use crate::play::{Part, Pitch, Player, Request, Start, Status};
 use crate::score::Score;
 use gpui::{AppContext, Context, Task};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -113,6 +113,7 @@ impl Planner {
         }
         let file = file.to_string();
         self.sound.state = Sound::Listening { file: file.clone(), loading: true };
+        let semitones = self.tuned(&file);
         let parts = vec![Part {
             file: file.clone(),
             repeats: Default::default(),
@@ -122,7 +123,7 @@ impl Planner {
             to: None,
             fades: Vec::new(),
             gain: 1.0,
-            pitch: Default::default(),
+            pitch: Pitch(if semitones == 0 { Vec::new() } else { vec![(0.0, semitones)] }),
         }];
         let start = Start::Share(share.unwrap_or(USUAL_SHARE));
         self.ask(Some(Sound::Listening { file, loading: false }), cx, move |player, turn| player.play(Request { turn, parts }, start));

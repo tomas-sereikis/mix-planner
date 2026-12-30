@@ -16,7 +16,7 @@ use crate::backend::{Backend, Wave};
 use crate::model::{Band, Mix, Track};
 use crate::music::library;
 use crate::store::MixSummary;
-pub use crate::timeline::Hit;
+pub use crate::timeline::{Button, Hit};
 use crate::timeline::{Hold, KeyPlace, Looping, Range};
 use gpui::{AppContext, Context, Pixels, Point, Task};
 use serde::{Deserialize, Serialize};
@@ -42,6 +42,14 @@ pub enum Shown {
     Key,
     Tempo,
 }
+/// Whose key was pressed
+#[derive(Debug, Clone, PartialEq)]
+pub enum KeyOf {
+    /// A track of the list, by its file
+    Track(String),
+    /// A clip, by its number
+    Clip(u64),
+}
 /// The menu that is open
 #[derive(Debug, Clone, PartialEq)]
 pub enum Menu {
@@ -64,6 +72,7 @@ pub enum Menu {
     Clip(u64, Point<Pixels>),
     /// Of a cut: the number of its clip, and the track second
     Cut(u64, f64, Point<Pixels>),
+    Key(KeyOf, Point<Pixels>),
     /// How loud a clip is
     Volume(u64, Point<Pixels>),
 }
@@ -105,6 +114,8 @@ pub struct Planner {
     pub pointer: Option<(f64, f64)>,
     pub hover: Hit,
     pub looping: Looping,
+    /// Tracks of the list that are tried in another key, by file: semitones. They come into the mix so
+    tuned: HashMap<String, i32>,
     /// Where the keys in the title lines were painted last
     pub key_places: Vec<KeyPlace>,
     /// BPM between which the tempo line is drawn
@@ -167,6 +178,7 @@ impl Planner {
             pointer: None,
             hover: Hit::Nothing,
             looping: Looping::default(),
+            tuned: HashMap::new(),
             key_places: Vec::new(),
             range: Range::default(),
             carried: None,

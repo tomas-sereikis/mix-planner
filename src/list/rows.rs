@@ -1,7 +1,8 @@
+use super::by_semitones;
 use crate::model::search::{Match, SortBy};
-use crate::model::KeyRelation;
+use crate::model::{relate, transposed, KeyRelation};
 use crate::music::library::Track;
-use crate::planner::{Menu, Planner};
+use crate::planner::{KeyOf, Menu, Planner};
 use crate::ui::controls::{raised, tip};
 use crate::ui::icons::{icon, Icon};
 use crate::ui::look::{self, faint, key_tone};
@@ -19,7 +20,7 @@ const GOLD: u32 = 0xe8b33a;
 
 /// Widths of the columns after the title and the waveform, which share what is left
 const BPM: f32 = 60.0;
-const KEY: f32 = 46.0;
+const KEY: f32 = 56.0;
 const STARS: f32 = 92.0;
 const PLAYS: f32 = 58.0;
 const YEAR: f32 = 54.0;
@@ -283,27 +284,24 @@ impl Planner {
                 .child(canvas(|_, _, _| (), paint).size_full()),
         )
     }
-    fn key(&self, i: usize, track: &Track, relation: KeyRelation, cx: &mut Context<Self>) -> Stateful<Div> {
-        let key = track.key.clone();
-        let shown = if key.is_empty() { "—".to_string() } else { key.clone() };
-        let about = format!("Show what goes after {key}");
-        let known = !key.is_empty();
-        self.part(
-            "track key",
-            i,
-            move |me, _, cx| {
-                if known {
-                    me.choose_key(&key, cx);
-                }
-            },
-            cx,
-        )
-        .w(px(KEY))
-        .flex_none()
-        .font_weight(FontWeight::BOLD)
-        .when(relation != KeyRelation::Clash, |d| d.text_color(rgb(key_tone(relation))))
-        .when(known, |d| d.hover(|s| s.underline()).tooltip(tip(about)))
-        .child(shown)
+    fn key(&self, i: usize, track: &Track, found: KeyRelation, cx: &mut Context<Self>) -> Stateful<Div> {
+        let (file, semitones) = (track.file.clone(), self.tuned(&track.file));
+        // Tried in another key it may go or not
+        let relation = if semitones == 0 { found } else { relate(&self.list.filters.key, &transposed(&track.key, semitones)) };
+        let shown = if track.key.is_empty() { "—".to_string() } else { transposed(&track.key, semitones) };
+        let by = (semitones != 0).then(|| div().text_size(px(10.5)).child(by_semitones(semitones)));
+        self.part("track key", i, move |me, e, cx| me.open_key_menu(KeyOf::Track(file.clone()), e.position, cx), cx)
+            .w(px(KEY))
+            .flex_none()
+            .flex()
+            .items_center()
+            .gap(px(3.0))
+            .font_weight(FontWeight::BOLD)
+            .when(relation != KeyRelation::Clash, |d| d.text_color(rgb(key_tone(relation))))
+            .hover(|s| s.underline())
+            .tooltip(tip("Find by this key, or listen to the track in another one"))
+            .child(shown)
+            .children(by)
     }
     fn stars(&self, i: usize, track: &Track, cx: &mut Context<Self>) -> Div {
         let star = |n: u8| {
@@ -339,7 +337,7 @@ impl Planner {
     /// Everything that can be done with a track, on the right mouse button
     fn track_menu(&self, track: &Track, cx: &mut Context<Self>) -> AnyElement {
         let file = || track.file.clone();
-        let (f1, f2, f3, key) = (file(), file(), file(), track.key.clone());
+        let (f1, f2, f3, f4, key) = (file(), file(), file(), file(), track.key.clone());
         let mut items = vec![
             Item::new(if self.sound.listened() == Some(&track.file) { "Stop listening" } else { "Listen" }, Self::listen_to_current).note("P"),
             Item::new("Add to the mix", Self::add_current).note("Enter"),
@@ -352,6 +350,8 @@ impl Planner {
         if !key.is_empty() {
             items.push(Item::new(format!("Show what goes after {key}"), move |me: &mut Self, cx| me.choose_key(&key, cx)));
         }
+        let place = if let Some(Menu::Track(_, at)) = &self.menu { *at } else { gpui::Point::default() };
+        items.push(Item::new("Listen in another key…", move |me: &mut Self, cx| me.open_key_menu(KeyOf::Track(f4.clone()), place, cx)));
         items.push(
             Item::new(if track.hidden { "Show in the lists again" } else { "Never show again" }, move |me: &mut Self, cx| me.hide(&f3, cx))
                 .danger(!track.hidden),

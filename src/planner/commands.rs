@@ -43,6 +43,8 @@ impl Planner {
             self.stop(cx);
         }
         self.mix.add(track, at);
+        // In the key it was tried in
+        self.mix.set_semitones(at, None, self.tuned(file));
         self.analyse_all(cx);
         let start = self.mix.clips[at].start;
         if !self.sound.is_active() && self.list.offer_after == OfferAfter::Playhead {

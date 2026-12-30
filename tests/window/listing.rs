@@ -15,6 +15,7 @@ pub const ALL: &[(&str, fn())] = &[
     ("carrying", carrying),
     ("in-mix", in_mix),
     ("left-out", left_out),
+    ("key-menu", key_menu),
 ];
 
 fn key(desk: &mut Desk) -> String {
@@ -208,10 +209,12 @@ fn keys() {
         )
     });
     desk.click_at(place);
+    desk.choose("Find what goes with this key");
     assert_eq!((key(&mut desk).as_str(), desk.with(|p, _| p.head)), ("12m", head), "the playhead stays");
     // And the one of a track in the list
     desk.search("insomnia (daxson");
     desk.click("track key 0");
+    desk.choose("Find what goes with this key");
     assert_eq!((key(&mut desk).as_str(), desk.with(|p, _| p.list.filters.text.clone())), ("3m", String::new()));
     assert_eq!(desk.mix().clips.len(), 1, "nothing is added");
     // Tempos are offered around the master
@@ -328,4 +331,49 @@ fn left_out() {
     // It stays so while the playhead goes to another track
     desk.with(|p, cx| p.seek(p.mix.clips[1].end - 5.0, false, cx));
     assert_eq!(desk.rows(|_| ()).len(), all);
+}
+
+/// A key that is pressed: the track is tried in another one, by ear, and comes into the mix so
+fn key_menu() {
+    use mix_planner::model::transposed;
+    let mut desk = Desk::with_set("key-menu", 1);
+    desk.search("nifra - madness");
+    let (file, own) = desk.rows(|t| (t.file.clone(), t.key.clone()))[0].clone();
+    desk.click("track key 0");
+    desk.settle();
+    desk.shot("key-menu");
+    let listened = |desk: &mut Desk| desk.with(|p, _| p.sound.listened().cloned());
+    assert_eq!(listened(&mut desk), None, "nothing is heard yet");
+    desk.choose(&format!("Play in {}", transposed(&own, -1)));
+    assert_eq!((listened(&mut desk), desk.with(|p, _| p.tuned(&file))), (Some(file.clone()), -1));
+    desk.until("it is heard", |p| p.sound.listened_share().is_some());
+    desk.wait(1.0);
+    // Another one goes on from the same place, and the menu stays for the next
+    let was = desk.with(|p, _| p.sound.listened_share()).unwrap();
+    desk.choose(&format!("Play in {}", transposed(&own, 2)));
+    desk.until("it is heard again", |p| p.sound.listened_share().is_some());
+    let now = desk.with(|p, _| p.sound.listened_share()).unwrap();
+    assert!((now - was).abs() < 0.02, "{was} {now}");
+    desk.shot("key-tried");
+    desk.key("escape");
+    desk.key("enter");
+    let mix = desk.mix();
+    assert_eq!((mix.clips[1].semitones, mix.clips[1].last_key()), (2, transposed(&own, 2)));
+    // The same menu on the timeline; what the line does further on goes along
+    desk.with(|p, cx| {
+        let i = p.mix.add_turn(1, p.mix.clips[1].start + 100.0).unwrap();
+        p.mix.set_semitones(1, Some(i), 3);
+        p.changed(cx);
+    });
+    desk.click("fit");
+    let x = desk.with(|p, _| {
+        let sign = p.key_places.iter().find(|k| k.0 == mix_planner::planner::Hit::Button(1, mix_planner::planner::Button::Key)).unwrap();
+        f64::from(p.view.origin.x) + (sign.1 + sign.2) / 2.0
+    });
+    let (_, y) = desk.in_clip(1, 0.5, 10.0);
+    desk.click_at((x, y));
+    desk.shot("key-menu-clip");
+    desk.choose(&format!("Play in {own}"));
+    let clip = desk.mix().clips[1].clone();
+    assert_eq!((clip.semitones, clip.turns[0].semitones), (0, 1));
 }

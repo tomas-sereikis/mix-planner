@@ -2,6 +2,7 @@
 use super::hit::Hit;
 use super::paint::Picture;
 use super::places::{Lanes, HEADER};
+use crate::list::by_semitones;
 use crate::model::{transposed, KeyPart, FARTHEST};
 use crate::planner::Planner;
 use crate::ui::look::{self, faint, letters};
@@ -20,14 +21,6 @@ impl Lanes {
         self.top(j) + HEADER + (self.lane - HEADER) / 2.0 - f64::from(semitones) * self.semitone()
     }
 }
-pub fn by_semitones(semitones: i32) -> String {
-    match semitones {
-        0 => String::new(),
-        s if s < 0 => format!("−{}", -s),
-        s => format!("+{s}"),
-    }
-}
-
 impl Picture {
     pub(super) fn key_lines(&self, pen: &mut Pen, j: usize) {
         let clip = &self.mix.clips[j];
