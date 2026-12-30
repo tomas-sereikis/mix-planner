@@ -30,6 +30,7 @@ fn title(hit: Hit) -> Option<&'static str> {
             LoopPart::Remove => "Remove the loop",
             LoopPart::Strip | LoopPart::Beats | LoopPart::Times => return None,
         },
+        Hit::Cut(..) => "Cut out here. Press to change the fade or put it back",
         Hit::KeyLine(..) => "Drag up or down: another key. Press: the key can change from here on",
         Hit::KeyTurn(..) => "Drag it up, down or along. A double click removes it",
         _ => return None,
@@ -46,7 +47,7 @@ impl Picture {
                 let place = buttons(&self.mix, &self.view, j).1.into_iter().find(|(b, _)| *b == button).map(|(_, x)| x + BUTTON / 2.0);
                 (place.unwrap_or(pointer), self.lanes.top(j) + HEADER + 3.0)
             }
-            Hit::Volume(j) | Hit::KeyLine(j, _) | Hit::KeyTurn(j, _) => (pointer, self.lanes.top(j) + HEADER + 3.0),
+            Hit::Volume(j) | Hit::Cut(j, _) | Hit::KeyLine(j, _) | Hit::KeyTurn(j, _) => (pointer, self.lanes.top(j) + HEADER + 3.0),
             Hit::Loop(j, i, part) => {
                 let Some((x, top)) = self.loop_button_place((j, i), part) else { return };
                 (x, top - HEIGHT - 4.0)

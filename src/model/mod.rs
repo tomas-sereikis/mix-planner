@@ -1,5 +1,6 @@
 //! The mix without any screen or sound.
 mod clip;
+mod cuts;
 mod edit;
 pub mod folders;
 mod keys;
@@ -12,6 +13,7 @@ pub mod search;
 mod track;
 
 pub use clip::{Clip, TempoPoint};
+pub use cuts::{Cut, FADES};
 pub use edit::Edge;
 pub use keys::{relate, KeyRelation};
 pub use levels::{incoming, outgoing, usual, Band, Gains, LevelName, Levels, BANDS, LEVELS};

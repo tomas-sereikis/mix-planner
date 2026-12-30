@@ -94,11 +94,21 @@ impl Planner {
         self.changed(cx);
         self.view.reveal(self.head);
     }
-    /// `L`: the next bars that are dragged over on a track are looped
-    pub fn toggle_looping(&mut self, cx: &mut Context<Self>) {
-        self.looping.on = !self.looping.on && !self.mix.clips.is_empty();
+    /// `L`, `X`: the next bars that are dragged over on a track are looped, or cut out
+    pub fn toggle_looping(&mut self, cuts: bool, cx: &mut Context<Self>) {
+        let was = self.looping.on && self.looping.cuts == cuts;
+        (self.looping.on, self.looping.cuts) = (!was && !self.mix.clips.is_empty(), cuts);
         self.looping.picked = None;
         cx.notify();
+    }
+    pub fn cut_out(&mut self, j: usize, bars: (f64, f64), cx: &mut Context<Self>) {
+        match self.mix.cut_out(j, bars) {
+            Ok(()) => {
+                self.looping.on = false;
+                self.changed(cx);
+            }
+            Err(why) => self.say(why, cx),
+        }
     }
     pub fn stop_looping(&mut self, cx: &mut Context<Self>) {
         self.looping = Default::default();
@@ -127,9 +137,13 @@ impl Planner {
         self.mix.remove_loop(j, i);
         self.changed(cx);
     }
-    /// `⌫`: the loop under the pointer, or else the one at the playhead
+    /// `⌫`: the loop or cut under the pointer, or else the one at the playhead
     pub fn remove_loop_here(&mut self, cx: &mut Context<Self>) {
         let at_head = || self.mix.leading(self.head).and_then(|j| Some((j, self.mix.loop_at(j, self.head)?)));
+        if let crate::timeline::Hit::Cut(j, i) = self.hover {
+            self.mix.put_back(j, i);
+            return self.changed(cx);
+        }
         if let Some((j, i)) = self.hover.on_loop().or_else(|| self.chosen_loop()).or_else(at_head) {
             self.remove_loop(j, i, cx);
         }

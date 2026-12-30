@@ -24,9 +24,9 @@ impl Bar {
     /// Room beside the letters of a button
     fn pad(&self) -> f32 {
         match self.width {
-            w if w > 1580.0 => 10.0,
+            w if w > 1800.0 => 10.0,
             w if w > 1440.0 => 7.0,
-            w if w > 1200.0 => 6.0,
+            w if w > 1200.0 => 5.0,
             _ => 4.0,
         }
     }
@@ -77,6 +77,7 @@ impl Planner {
             .child(self.tempo_buttons(bar, cx))
             .children(self.clip_menu(cx))
             .children(self.volume_menu(cx))
+            .children(self.cut_menu(cx))
     }
 
     fn file_buttons(&self, bar: &Bar, cx: &mut Context<Self>) -> Div {
@@ -205,11 +206,19 @@ impl Planner {
             .on_click(cx.listener(|me, _, _, cx| me.toggle_follow(cx)))
     }
     fn loop_button(&self, bar: &Bar, cx: &mut Context<Self>) -> impl IntoElement {
-        let on = self.looping.on;
-        bar.button("loop", "LOOP", false)
-            .when(on, |b| filled(b, look::GOOD))
-            .tooltip(tip("Repeat a part of a track (L): press, then drag over its bars on the timeline"))
-            .on_click(cx.listener(|me, _, _, cx| me.toggle_looping(cx)))
+        let on = |cuts: bool| self.looping.on && self.looping.cuts == cuts;
+        group([
+            bar.button("loop", "LOOP", false)
+                .when(on(false), |b| filled(b, look::GOOD))
+                .tooltip(tip("Repeat a part of a track (L): press, then drag over its bars on the timeline"))
+                .on_click(cx.listener(|me, _, _, cx| me.toggle_looping(false, cx)))
+                .into_any_element(),
+            bar.button("cut out", "CUT", false)
+                .when(on(true), |b| filled(b, look::BAD))
+                .tooltip(tip("Take a part out of a track (X): press, then drag over its bars. What is left is joined with a fade of one bar"))
+                .on_click(cx.listener(|me, _, _, cx| me.toggle_looping(true, cx)))
+                .into_any_element(),
+        ])
     }
     /// For each track being heard: which 32 and beat it is at
     fn decks(&self, wide: bool) -> Vec<Div> {
@@ -314,7 +323,7 @@ impl Planner {
             value.child(bar.tempo.clone())
         };
         let line = bar
-            .button("tempo line", if bar.width > 1580.0 { "TEMPO LINE" } else { "LINE" }, self.shown == Shown::Tempo)
+            .button("tempo line", if bar.width > 1800.0 { "TEMPO LINE" } else { "LINE" }, self.shown == Shown::Tempo)
             .ml(px(4.0))
             .tooltip(tip("Change the tempo along the mix: a line with points over the timeline"))
             .on_click(cx.listener(|me, _, _, cx| me.show(if me.shown == Shown::Tempo { Shown::Band(Band::Volume) } else { Shown::Tempo }, cx)));

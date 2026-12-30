@@ -62,6 +62,8 @@ pub enum Menu {
     Track(String, Point<Pixels>),
     /// Of a clip of the timeline, by its number
     Clip(u64, Point<Pixels>),
+    /// Of a cut: the number of its clip, and the track second
+    Cut(u64, f64, Point<Pixels>),
     /// How loud a clip is
     Volume(u64, Point<Pixels>),
 }

@@ -9,7 +9,7 @@ use crate::ui::pen::Pen;
 use gpui::{rgb, Context};
 
 const FROM_BOTTOM: f64 = 20.0;
-const HEIGHT: f64 = 16.0;
+pub const HEIGHT: f64 = 16.0;
 const LABEL: u32 = 0x15402c;
 /// Of the buttons, which stand on the strip
 const TALL: f64 = 20.0;
@@ -54,7 +54,7 @@ const CELLS: [(Cell, f64); 9] = [
 fn all_cells() -> f64 {
     CELLS.iter().map(|c| c.1).sum()
 }
-fn how_long(beats: f64) -> String {
+pub fn how_long(beats: f64) -> String {
     let (count, one) = if beats < 4.0 { (beats, "beat") } else { (beats / 4.0, "bar") };
     format!("{count:.0} {one}{}", if count > 1.0 { "s" } else { "" })
 }
@@ -64,6 +64,8 @@ fn how_long(beats: f64) -> String {
 pub struct Looping {
     /// The next drag over a track picks bars
     pub on: bool,
+    /// They are cut out, not looped
+    pub cuts: bool,
     /// The clip, and its played seconds
     pub picked: Option<(usize, (f64, f64))>,
     /// The number of the clip, and where the loop is in the track
@@ -88,7 +90,7 @@ fn place(mix: &Mix, view: &View, j: usize, i: usize) -> Option<Place> {
     let buttons = left.max(0.0).min((view.width - all_cells()).max(0.0));
     Some(Place { left, first: x(from + long), right, buttons })
 }
-fn strip_top(lanes: Lanes, j: usize) -> f64 {
+pub fn strip_top(lanes: Lanes, j: usize) -> f64 {
     lanes.top(j) + lanes.lane - FROM_BOTTOM
 }
 
@@ -173,17 +175,18 @@ impl Picture {
     }
     /// The bars that will be looped
     pub(super) fn picked_bars(&self, pen: &mut Pen) {
+        let (color, label, word) = if self.cutting { (look::BAD, 0x7a2a25, "cut out") } else { (look::GOOD, LABEL, "loop") };
         let Some((j, (from, to), held)) = self.picking else { return };
         let clip = &self.mix.clips[j];
         let x = |played: f64| self.view.x_of(self.mix.from_played(clip, played));
         let (left, right, top) = (x(from), x(to), self.lanes.top(j) + super::places::HEADER);
         let height = self.lanes.lane - super::places::HEADER - 1.0;
-        pen.rect([left, top, right - left, height], faint(look::GOOD, 0.4));
+        pen.rect([left, top, right - left, height], faint(color, 0.4));
         for x in [left, right - 2.0] {
-            pen.rect([x, top, 2.0, height], rgb(look::GOOD));
+            pen.rect([x, top, 2.0, height], rgb(color));
         }
-        let text = if held { how_long((to - from) / clip.track.beat()) } else { "Drag over the bars to loop".into() };
-        pen.tag(&text, [left.max(0.0) + 4.0, top + (height - 20.0) / 2.0, 20.0], letters(12.0, 0xffffff).bold(), rgb(LABEL));
+        let text = if held { how_long((to - from) / clip.track.beat()) } else { format!("Drag over the bars to {word}") };
+        pen.tag(&text, [left.max(0.0) + 4.0, top + (height - 20.0) / 2.0, 20.0], letters(12.0, 0xffffff).bold(), rgb(label));
     }
 }
 

@@ -1,6 +1,6 @@
 //! The file formats of a mix and of its undo steps. Field names must not change: people's mixes are stored with them.
 use super::levels::{usual, LevelName, Levels, LEVELS};
-use super::{Clip, KeyTurn, Loop, Mix, TempoPoint, Track};
+use super::{Clip, Cut, KeyTurn, Loop, Mix, TempoPoint, Track};
 use serde::{Deserialize, Serialize};
 
 pub const UNTITLED: &str = "New mix";
@@ -43,6 +43,8 @@ pub struct SavedClip {
     tempo: Vec<TempoPoint>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     loops: Vec<Loop>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    cuts: Vec<Cut>,
     #[serde(default, skip_serializing_if = "is_none")]
     semitones: i32,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -201,6 +203,7 @@ impl SavedClip {
             trimmed,
             tempo,
             loops: clip.loops.clone(),
+            cuts: clip.cuts.clone(),
             gain: clip.volume,
             semitones: clip.semitones,
             turns: clip.turns.clone(),
@@ -213,6 +216,7 @@ impl SavedClip {
         (clip.overlap, clip.swap, clip.trimmed) = (self.ov, self.swap, self.trimmed);
         clip.tempo.clone_from(&self.tempo);
         clip.loops.clone_from(&self.loops);
+        clip.cuts.clone_from(&self.cuts);
         clip.set_volume(self.gain);
         clip.semitones = self.semitones;
         clip.turns.clone_from(&self.turns);

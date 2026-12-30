@@ -7,7 +7,7 @@ pub enum Edge {
     End,
 }
 /// The shortest a track may be cut to, in bars
-const SHORTEST: f64 = 8.0;
+pub(super) const SHORTEST: f64 = 8.0;
 
 /// A transition as it was before an edit
 #[derive(Clone, Copy)]

@@ -295,7 +295,9 @@ impl Screen {
                 "i" => p.cut(Edge::Start, cx),
                 "o" => p.cut(Edge::End, cx),
                 "l" if held => (),
-                "l" => p.toggle_looping(cx),
+                "l" => p.toggle_looping(false, cx),
+                "x" if held => (),
+                "x" => p.toggle_looping(true, cx),
                 "backspace" | "delete" => p.remove_loop_here(cx),
                 "f" => p.toggle_follow(cx),
                 "s" | "n" => {

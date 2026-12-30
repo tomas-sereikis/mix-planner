@@ -29,6 +29,7 @@ impl Planner {
             items.push(Item::new(format!("Show what goes after {key}"), move |me: &mut Self, cx| me.choose_key(&key, cx)));
         }
         items.push(press("Loop some bars: drag over them", Button::Loop).note("L").apart(true));
+        items.push(Item::new("Cut out some bars: drag over them", |me: &mut Self, cx| me.toggle_looping(true, cx)).note("X"));
         items.push(Item::new("Change the key…", |me: &mut Self, cx| me.show(Shown::Key, cx)));
         items.push(Item::new("Volume…", move |me: &mut Self, cx| me.open_volume(id, at, cx)));
         items.push(press("Move the 32 grid a bar back", Button::GridBack).note("◀"));

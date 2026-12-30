@@ -1,3 +1,4 @@
+use super::cuts::Cut;
 use super::levels::{usual, Levels};
 use super::loops::Loop;
 use super::pitch::KeyTurn;
@@ -41,6 +42,8 @@ pub struct Clip {
     pub tempo: Vec<TempoPoint>,
     /// In order, none over another
     pub loops: Vec<Loop>,
+    /// Places that are left out: in order, over no loop
+    pub cuts: Vec<Cut>,
     /// How much higher it is played, until the first of the turns
     pub semitones: i32,
     pub turns: Vec<KeyTurn>,
@@ -66,6 +69,7 @@ impl Clip {
             levels: usual(),
             tempo: Vec::new(),
             loops: Vec::new(),
+            cuts: Vec::new(),
             semitones: 0,
             turns: Vec::new(),
             volume: 0.0,

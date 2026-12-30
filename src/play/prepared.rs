@@ -77,15 +77,13 @@ fn laid_out_piece(part: &Part, from: u32) -> Option<(audio::Pcm, u64)> {
     let (begin, end) = (f64::from(from), f64::from(from + PIECE));
     let needed = part.repeats.pieces(begin, end);
     if let [only] = needed[..] {
-        if only.from == begin {
+        if only.from == begin && part.repeats.needed(begin, end).0 == begin {
             let (pcm, frames) = audio::decode_piece(file, from, PIECE).ok()?;
             return Some((pcm, frames?));
         }
     }
-    // A little earlier, for the fade before a jump
-    let first = needed.iter().map(|p| p.from).reduce(f64::min)? - 0.01;
-    let last = needed.iter().map(|p| p.from + p.long).reduce(f64::max)?;
-    let first = first.max(0.0) as u32;
+    let (first, last) = part.repeats.needed(begin, end);
+    let first = first as u32;
     let (pcm, frames) = audio::decode_piece(file, first, last.ceil() as u32 - first).ok()?;
     Some((part.repeats.lay_out(&pcm, first.into(), begin, end), frames?))
 }
@@ -108,7 +106,7 @@ mod tests {
         let curve = SpeedCurve::new([(0.0, 0.95), (60.0, 1.1)].map(|(x, speed)| SpeedPoint { x, speed }).to_vec());
         let curves = [SpeedCurve::constant(1.0), SpeedCurve::constant(1.06), curve];
         // The piece begins before one repeat and ends in the other
-        let some = Repeats(vec![Repeat { from: 30.5, long: 1.0, times: 3 }, Repeat { from: 32.0, long: 4.0, times: 2 }]);
+        let some = Repeats(vec![Repeat { from: 30.5, long: 1.0, times: 3, fade: 0.0 }, Repeat { from: 32.0, long: 4.0, times: 2, fade: 0.0 }]);
         for (speed, repeats) in curves.into_iter().flat_map(|c| [(c.clone(), Repeats::default()), (c, some.clone())]) {
             let part =
                 Part { file: file.to_string_lossy().into(), repeats, speed, at: 5.0, from: 0.0, to: None, fades: vec![], gain: 1.0, pitch: Default::default() };

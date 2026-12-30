@@ -187,7 +187,11 @@ impl Planner {
         self.view.hold(false);
         let second = self.view.second_at(at.0);
         if let Some((j, bars)) = self.looping.picked.take() {
-            self.loop_bars(j, bars, cx);
+            if self.looping.cuts {
+                self.cut_out(j, bars, cx);
+            } else {
+                self.loop_bars(j, bars, cx);
+            }
         } else if hold.dragging {
             self.view.scroll_to(self.view.scroll, self.mix.total());
             self.changed(cx);
@@ -202,9 +206,13 @@ impl Planner {
                     self.mix.remove_turn(j, i);
                     self.changed(cx);
                 }
-                (Hit::Volume(j), _) => {
+                (Hit::Volume(_) | Hit::Cut(..), _) => {
                     let place = self.view.origin + gpui::point(gpui::px(at.0 as f32), gpui::px(at.1 as f32 + 14.0));
-                    self.open_volume(self.mix.clips[j].id, place, cx);
+                    match hold.hit {
+                        Hit::Cut(j, i) => self.open_cut((j, i), place, cx),
+                        Hit::Volume(j) => self.open_volume(self.mix.clips[j].id, place, cx),
+                        _ => (),
+                    }
                 }
                 (Hit::Level(j, name), _) if double => self.reset_level(j, name, cx),
                 (Hit::Button(j, button), _) if self.hit(at) == hold.hit => self.press(j, button, hold.shift, cx),
@@ -233,7 +241,7 @@ impl Planner {
     pub(super) fn press(&mut self, j: usize, button: Button, shift: bool, cx: &mut Context<Self>) {
         let beats = if shift { 1.0 } else { 4.0 };
         match button {
-            Button::Loop => self.toggle_looping(cx),
+            Button::Loop => self.toggle_looping(false, cx),
             Button::GridBack => self.shift_grid(j, -beats, cx),
             Button::GridForward => self.shift_grid(j, beats, cx),
             Button::Earlier => self.move_clip(j, -1, cx),

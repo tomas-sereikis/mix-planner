@@ -40,6 +40,8 @@ pub struct Picture {
     pub(super) chosen: Option<(usize, usize)>,
     /// A clip, played seconds of it, and whether they are held by the mouse
     pub(super) picking: Option<(usize, (f64, f64), bool)>,
+    /// They are to be cut out
+    pub(super) cutting: bool,
     range: Range,
     /// Where a track carried from the list would land
     landing: Option<f64>,
@@ -71,6 +73,7 @@ impl Picture {
             held: p.hold.as_ref().map(|h| h.hit()),
             chosen: p.chosen_loop(),
             picking: p.picking(),
+            cutting: p.looping.cuts,
             range: p.range,
             landing: p.carried.as_ref().and_then(|c| c.place).map(|(_, x)| x),
             tiles,
@@ -248,6 +251,7 @@ impl Picture {
         for edge in [Edge::Start, Edge::End] {
             self.edge(pen, j, edge, edge_x((left, right), edge));
         }
+        self.cuts(pen, j);
         self.loops(pen, j);
         key
     }

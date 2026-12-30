@@ -48,19 +48,21 @@ impl Loop {
 
 impl Clip {
     fn repeat(&self, l: &Loop) -> Repeat {
-        Repeat { from: l.at, long: f64::from(l.beats) * self.track.beat(), times: l.times.max(1) }
+        Repeat { from: l.at, long: f64::from(l.beats) * self.track.beat(), times: l.times.max(1), fade: 0.0 }
     }
     fn is_whole(&self, l: &Loop) -> bool {
         l.at >= self.from - EPS && self.repeat(l).end() <= self.to + EPS
     }
     /// Those of its loops that lie whole between its ends; the others sleep until it is made longer again
     pub fn repeats(&self) -> Repeats {
-        Repeats(self.loops.iter().filter(|l| self.is_whole(l)).map(|l| self.repeat(l)).collect())
+        let mut all: Vec<Repeat> = self.loops.iter().filter(|l| self.is_whole(l)).map(|l| self.repeat(l)).chain(self.whole_cuts()).collect();
+        all.sort_by(|a, b| a.from.total_cmp(&b.from));
+        Repeats(all)
     }
     /// The loops that are heard: which it is, the played second at which it begins, and the length of a pass
     pub fn heard_loops(&self) -> Vec<(usize, f64, f64)> {
         let whole = (0..self.loops.len()).filter(|&i| self.is_whole(&self.loops[i]));
-        whole.zip(self.repeats().places()).map(|(i, (place, r))| (i, place, r.long)).collect()
+        whole.zip(self.repeats().places().filter(|(_, r)| !r.is_cut())).map(|(i, (place, r))| (i, place, r.long)).collect()
     }
     /// Track seconds that are played, repeats included
     pub fn length(&self) -> f64 {
@@ -80,7 +82,8 @@ impl Clip {
         }
         let gap = step as f64 * self.track.beat();
         let mut played = Vec::new();
-        for line in lines {
+        let is_out = |line: f64| repeats.0.iter().any(|r| r.is_cut() && line > r.from - EPS && line < r.end() - EPS);
+        for line in lines.into_iter().filter(|&line| !is_out(line)) {
             let first = repeats.played(line);
             played.push(first);
             // In a loop shorter than the step not every pass has one
@@ -90,6 +93,10 @@ impl Clip {
             }
         }
         played.sort_by(f64::total_cmp);
+        // There is always one to count from
+        if played.is_empty() {
+            played.push(self.from);
+        }
         played
     }
     /// The beat 0..31 after the last 32 line at a played second
@@ -106,7 +113,9 @@ impl Clip {
             played > place + EPS && played < end - EPS
         });
         let Some((i, place, long)) = inside else {
-            let second = self.repeats().heard(played);
+            // An end at a cut is before what is left out
+            let aside = if edge == Edge::End { EPS } else { 0.0 };
+            let second = self.repeats().heard(played - aside) + aside;
             *(if edge == Edge::Start { &mut self.from } else { &mut self.to }) = second;
             return;
         };
@@ -127,19 +136,21 @@ impl Clip {
     }
     /// The grid was moved: they stay on the beats
     pub(super) fn settle_loops(&mut self) {
-        if self.loops.is_empty() {
+        if self.loops.is_empty() && self.cuts.is_empty() {
             return;
         }
         let beats = self.track.lines(1);
-        for l in &mut self.loops {
-            l.at = nearest(beats.iter().copied(), l.at).filter(|at| (at - l.at).abs() > 1e-3).unwrap_or(l.at);
+        for at in self.loops.iter_mut().map(|l| &mut l.at).chain(self.cuts.iter_mut().map(|c| &mut c.at)) {
+            *at = nearest(beats.iter().copied(), *at).filter(|beat| (beat - *at).abs() > 1e-3).unwrap_or(*at);
         }
     }
     /// Whether a loop lies in the clip and over no other one that is heard but `but`
     fn has_room(&self, l: &Loop, but: Option<usize>) -> bool {
         let new = self.repeat(l);
         let free = |other: Repeat| new.end() <= other.from + EPS || new.from >= other.end() - EPS;
-        self.is_whole(l) && self.heard_loops().iter().all(|&(i, ..)| Some(i) == but || free(self.repeat(&self.loops[i])))
+        self.is_whole(l)
+            && self.whole_cuts().into_iter().all(free)
+            && self.heard_loops().iter().all(|&(i, ..)| Some(i) == but || free(self.repeat(&self.loops[i])))
     }
     /// Puts it in its place. One that sleeps there goes
     fn put_loop(&mut self, l: Loop) -> usize {
@@ -175,13 +186,12 @@ impl Mix {
         let lines: Vec<f64> = clip.lines(if coarse { PHRASE } else { 4 }).into_iter().filter(|l| (first..=last).contains(l)).collect();
         let from = lines.partition_point(|&l| l <= one.min(other) + EPS).saturating_sub(1).min(lines.len().checked_sub(2)?);
         let to = lines.partition_point(|&l| l < one.max(other) - EPS).clamp(from + 1, lines.len() - 1);
-        let longest = lines[from] + f64::from(LONGEST) * clip.track.beat();
-        Some((lines[from], lines[to].min(longest)))
+        Some((lines[from], lines[to]))
     }
     /// Loops these bars, twice. None: there is a loop in them already
     pub fn loop_bars(&mut self, j: usize, (from, to): (f64, f64)) -> Option<usize> {
         let clip = &self.clips[j];
-        let bars = ((to - from) / clip.track.bar()).round().max(1.0) as u32;
+        let bars = ((to - from) / clip.track.bar()).round().clamp(1.0, f64::from(LONGEST / 4)) as u32;
         let new = Loop { at: clip.repeats().heard(from), beats: bars * 4, times: 2 };
         if !clip.has_room(&new, None) {
             return None;
@@ -213,12 +223,12 @@ impl Mix {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::super::Track;
     use super::*;
 
     /// 120 BPM: a beat is half a second, a 32 is 16 s
-    fn mix() -> Mix {
+    pub fn mix() -> Mix {
         let track = |file: &str| Track {
             file: file.into(),
             title: file.into(),

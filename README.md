@@ -51,7 +51,7 @@ How to import each is in the [guide](docs/guide.md#export).
 | `Space` | play, stop | `↑` `↓` | step through the tracks |
 | `Enter` | add the track to the mix | `P` | listen to the track |
 | `I` `O` | cut the start, the end at the playhead | `S` | what sounds alike |
-| `L` | drag over bars to loop them | `N` | maybe for this mix |
+| `L` `X` | drag over bars to loop them, to cut them out | `N` | maybe for this mix |
 | `F` | follow the playhead | `⌫` | remove the loop |
 | `+` `-` | zoom | `←` `→` | the key beside |
 | `⌘F` | search | `M` | exact or matching keys |
