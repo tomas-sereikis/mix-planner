@@ -32,7 +32,9 @@ pub struct Picture {
     selected: usize,
     head: f64,
     head_x: f64,
-    hover: Hit,
+    pub(super) hover: Hit,
+    /// Where the mouse is, from the left
+    pub(super) pointer: Option<f64>,
     pub(super) held: Option<Hit>,
     /// The loop that was pressed or made last
     pub(super) chosen: Option<(usize, usize)>,
@@ -65,6 +67,7 @@ impl Picture {
             selected: p.selected,
             head: p.head,
             hover: p.hover,
+            pointer: p.pointer.map(|(x, _)| x),
             held: p.hold.as_ref().map(|h| h.hit()),
             chosen: p.chosen_loop(),
             picking: p.picking(),
@@ -102,6 +105,7 @@ impl Picture {
                 self.tempo(pen);
             }
             self.playhead(pen);
+            self.title(pen);
             self.landing(pen);
         });
         keys
@@ -327,6 +331,7 @@ impl Picture {
                 Button::GridForward => "▶",
                 Button::Earlier => "⇤",
                 Button::Later => "⇥",
+                Button::Show => "☰",
                 Button::Alike => "≈",
                 Button::Remove | Button::Key => "×",
             };

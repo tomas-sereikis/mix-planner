@@ -57,6 +57,8 @@ pub enum Menu {
     Export,
     /// Of a track of the list, by its file, at a place of the window
     Track(String, Point<Pixels>),
+    /// Of a clip of the timeline, by its number
+    Clip(u64, Point<Pixels>),
 }
 pub struct Planner {
     backend: Backend,

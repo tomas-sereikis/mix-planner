@@ -51,6 +51,9 @@ fn loops() {
         desk.click_at((x, y - 20.0));
         the_loops(desk, 1).first().map(|l| (l.beats, l.times))
     };
+    let (x, y) = on_strip(&mut desk, 1, 66.0);
+    desk.hover((x, y - 20.0));
+    desk.shot("title-loop");
     let (fewer, more, half, twice, away) = (10.0, 66.0, 94.0, 175.0, 204.0);
     assert_eq!(press(&mut desk, more), Some((12, 3)));
     assert_eq!(press(&mut desk, more), Some((12, 4)));

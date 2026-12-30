@@ -74,6 +74,7 @@ impl Planner {
             .child(div().flex_1().min_w_0().truncate().text_size(px(12.0)).text_color(rgb(look::ENERGY)).child(self.message.clone()))
             .child(self.zoom_buttons(bar, cx))
             .child(self.tempo_buttons(bar, cx))
+            .children(self.clip_menu(cx))
     }
 
     fn file_buttons(&self, bar: &Bar, cx: &mut Context<Self>) -> Div {

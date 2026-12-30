@@ -67,7 +67,7 @@ pub struct Criteria<'a> {
     pub only: Option<&'a dyn Fn(&Track) -> bool>,
     /// Only tracks it knows, the nearest first
     pub alike: Option<&'a HashMap<String, Alike>>,
-    /// Files already in the mix
+    /// Files already in the mix: after what is offered, and not among those of `only`
     pub used: HashSet<&'a str>,
     pub sort: SortBy,
 }
@@ -108,11 +108,11 @@ pub fn search(tracks: &[Track], texts: &[String], criteria: &Criteria) -> Vec<Ma
 
 impl Criteria<'_> {
     fn passes(&self, track: &Track) -> bool {
-        if self.used.contains(track.file.as_str()) || self.alike.is_some_and(|known| !known.contains_key(&track.file)) {
+        if self.alike.is_some_and(|known| !known.contains_key(&track.file)) {
             return false;
         }
         if let Some(only) = self.only {
-            return only(track);
+            return only(track) && !self.used.contains(track.file.as_str());
         }
         let year = match (self.year, track.year) {
             (0, _) => true,
@@ -145,6 +145,10 @@ impl Criteria<'_> {
             SortBy::Plays => found.sort_by_key(|m| Reverse(of(m).plays)),
             SortBy::Year => found.sort_by_key(|m| Reverse(of(m).year.unwrap_or(0))),
             SortBy::Added => found.sort_by_key(|m| Reverse(of(m).added)),
+        }
+        // Those that could come next go first; where everything is shown each has its place
+        if self.sort == SortBy::Match && self.key.is_some() {
+            found.sort_by_key(|m| self.used.contains(of(m).file.as_str()));
         }
     }
 }

@@ -157,6 +157,17 @@ impl Picture {
             x += wide;
         }
     }
+    /// The middle of one of its buttons, and their top
+    pub(super) fn loop_button_place(&self, (j, i): (usize, usize), part: LoopPart) -> Option<(f64, f64)> {
+        let mut x = place(&self.mix, &self.view, j, i)?.buttons;
+        for (cell, wide) in CELLS {
+            if cell == Cell::Press(part) {
+                return Some((x + wide / 2.0, strip_top(self.lanes, j) - TALL));
+            }
+            x += wide;
+        }
+        None
+    }
     fn shows_buttons(&self, it: (usize, usize)) -> bool {
         self.touched().or(self.chosen) == Some(it)
     }

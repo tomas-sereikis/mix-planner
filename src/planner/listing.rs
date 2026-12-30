@@ -255,7 +255,6 @@ impl Planner {
         let all = !self.list.filters.all;
         self.set_filter(|f| f.all = all, cx);
     }
-    /// A text search looks past the key, so it is cleared
     /// Everything there is in the chosen folders
     pub fn show_all_here(&mut self, cx: &mut Context<Self>) {
         self.list.offer_after = OfferAfter::Own;
@@ -273,6 +272,7 @@ impl Planner {
         let inside = |path: &str| chosen.iter().any(|f| f != path && is_in(path, f));
         chosen.iter().filter(|f| !inside(f)).filter_map(|f| self.list.tree.get(f)).map(|f| f.total).sum()
     }
+    /// A text search looks past the key, so it is cleared
     pub fn choose_key(&mut self, key: &str, cx: &mut Context<Self>) {
         self.list.offer_after = OfferAfter::Own;
         self.list.use_key();
@@ -337,6 +337,25 @@ impl Planner {
     }
     pub fn highlight(&mut self, row: usize, cx: &mut Context<Self>) {
         self.list.current = row;
+        cx.notify();
+    }
+    /// Highlights a track of the mix; if the filters leave it out, among all the tracks of its folder
+    pub fn show_in_list(&mut self, file: &str, cx: &mut Context<Self>) {
+        let row = |me: &Self| me.list.found.iter().position(|m| me.tracks[m.index].file == file);
+        let mut place = row(self);
+        if place.is_none() {
+            self.list.alike = None;
+            let folder = self.list.tree.folders.iter().map(|f| &f.path).filter(|f| is_in(file, f)).max_by_key(|f| f.len());
+            self.list.filters.folders = folder.cloned().into_iter().collect();
+            self.show_all_here(cx);
+            place = row(self);
+        }
+        let Some(place) = place else {
+            return self.say("This track is not in the list: it is hidden, or its folder is gone", cx);
+        };
+        // The list no longer changes with the playhead, or the track would be gone again
+        self.list.offer_after = OfferAfter::Own;
+        (self.list.current, self.list.reveal) = (place, true);
         cx.notify();
     }
     pub fn step_row(&mut self, by: isize, cx: &mut Context<Self>) {

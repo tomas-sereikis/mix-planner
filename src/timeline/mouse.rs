@@ -202,7 +202,7 @@ impl Planner {
             self.hover = self.pointer.map_or(Hit::Nothing, |at| self.hit(at));
         }
     }
-    fn press(&mut self, j: usize, button: Button, shift: bool, cx: &mut Context<Self>) {
+    pub(super) fn press(&mut self, j: usize, button: Button, shift: bool, cx: &mut Context<Self>) {
         let beats = if shift { 1.0 } else { 4.0 };
         match button {
             Button::Loop => self.toggle_looping(cx),
@@ -211,6 +211,7 @@ impl Planner {
             Button::Earlier => self.move_clip(j, -1, cx),
             Button::Later => self.move_clip(j, 1, cx),
             Button::Remove => self.remove(j, cx),
+            Button::Show => self.show_in_list(&self.mix.clips[j].track.file.clone(), cx),
             Button::Alike => self.find_alike(&self.mix.clips[j].track.file.clone(), cx),
             Button::Key => self.choose_key(&self.mix.clips[j].track.key.clone(), cx),
         }

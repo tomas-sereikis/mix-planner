@@ -91,7 +91,8 @@ fn year_date_folder_and_used_tracks() {
     assert_eq!(names(&Criteria { year: -2010, ..usual() }), ["Neighbour"]);
     assert!(!names(&Criteria { year: 2020, ..usual() }).contains(&"Neighbour".into()));
     assert_eq!(names(&Criteria { since: 5000, ..usual() }), ["Boost"]);
-    assert!(!names(&Criteria { used: HashSet::from(["/music/Same.flac"]), ..usual() }).contains(&"Same".into()));
+    let used = names(&Criteria { used: HashSet::from(["/music/Same.flac"]), ..usual() });
+    assert_eq!(used, ["Near tempo", "Neighbour", "Other mode", "Boost", "Same"], "what is in the mix comes last");
 }
 #[test]
 fn marked_tracks_show_whatever_the_filters() {

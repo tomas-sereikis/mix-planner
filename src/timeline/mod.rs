@@ -1,11 +1,13 @@
 //! The mix on two lanes, painted anew at every frame from the model.
 mod hit;
 mod loops;
+mod menu;
 mod mouse;
 mod paint;
 mod places;
 mod tempo;
 mod tiles;
+mod titles;
 mod wave;
 
 pub use hit::Hit;
@@ -78,6 +80,12 @@ fn take_mouse(planner: &Entity<Planner>, bounds: Bounds<Pixels>, hitbox: &Hitbox
     window.on_mouse_event(move |e: &MouseDownEvent, phase, window: &mut Window, cx: &mut App| {
         if phase == DispatchPhase::Bubble && e.button == MouseButton::Left && over.is_hovered(window) {
             p.update(cx, |p, cx| p.mouse_down(place(e.position), e.modifiers.shift, cx));
+        }
+    });
+    let (p, over) = (planner.clone(), hitbox.clone());
+    window.on_mouse_event(move |e: &MouseDownEvent, phase, window: &mut Window, cx: &mut App| {
+        if phase == DispatchPhase::Bubble && e.button == MouseButton::Right && over.is_hovered(window) {
+            p.update(cx, |p, cx| p.right_press(place(e.position), e.position, cx));
         }
     });
     let (p, over) = (planner.clone(), hitbox.clone());

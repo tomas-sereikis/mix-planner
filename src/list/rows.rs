@@ -213,6 +213,10 @@ impl Planner {
     fn names(&self, track: &Track) -> Div {
         let is_new = track.added > (crate::store::now_ms() / 1000) as i64 - NEW_FOR;
         let new = is_new.then(|| div().flex_none().text_size(px(10.0)).font_weight(FontWeight::BOLD).text_color(rgb(look::DECK_B)).child("NEW"));
+        let in_mix = self.mix.clips.iter().any(|c| c.track.file == track.file).then(|| {
+            let sign = div().flex_none().px(px(4.0)).rounded(px(2.0)).bg(faint(look::GOOD, 0.2)).text_color(rgb(look::GOOD));
+            sign.text_size(px(10.0)).line_height(px(14.0)).font_weight(FontWeight::BOLD).child("IN MIX")
+        });
         let close = self.list.alike.as_ref().and_then(|a| a.known.get(&track.file)).map_or([false; 4], |a| a.close);
         let part = |name: &'static str| {
             div()
@@ -231,7 +235,7 @@ impl Planner {
         let title = div().min_w_0().truncate().text_size(px(14.5)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(0xeeeeee)).child(track.title.clone());
         let artist = div().min_w_0().truncate().child(track.artist.clone());
         title_column()
-            .child(div().flex().items_center().gap(px(6.0)).child(title).children(new))
+            .child(div().flex().items_center().gap(px(6.0)).child(title).children(in_mix).children(new))
             .child(div().flex().items_center().gap(px(5.0)).mt(px(1.0)).text_size(px(13.0)).text_color(rgb(0x949494)).children(parts).child(artist))
     }
     /// The whole track: all of it can be pressed to play from there

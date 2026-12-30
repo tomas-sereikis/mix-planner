@@ -26,7 +26,7 @@ fn steps() {
         desk
     };
     let mix = desk.mix();
-    let place = desk.clip_button(1, 4);
+    let place = desk.clip_button(1, 5);
     desk.click_at(place);
     desk.overlap(1, 16.0);
     desk.key("n");

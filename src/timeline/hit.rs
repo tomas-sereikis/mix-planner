@@ -11,6 +11,7 @@ pub enum Button {
     GridForward,
     Earlier,
     Later,
+    Show,
     Alike,
     Remove,
     Key,
@@ -70,7 +71,7 @@ const RIGHT: f64 = 12.0;
 
 /// The buttons of clip j with their left edges, and the left edge of them all. They stand at the visible end of the clip
 pub fn buttons(mix: &Mix, view: &View, j: usize) -> (f64, Vec<(Button, f64)>) {
-    let all = [Button::Loop, Button::GridBack, Button::GridForward, Button::Earlier, Button::Later, Button::Alike, Button::Remove];
+    let all = [Button::Loop, Button::GridBack, Button::GridForward, Button::Earlier, Button::Later, Button::Show, Button::Alike, Button::Remove];
     let last = mix.clips.len() - 1;
     let shown: Vec<Button> = all.into_iter().filter(|b| !(*b == Button::Earlier && j == 0 || *b == Button::Later && j == last)).collect();
     let right = span(mix, view, j).1.min(view.width);

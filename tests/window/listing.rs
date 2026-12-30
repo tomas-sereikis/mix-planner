@@ -13,6 +13,7 @@ pub const ALL: &[(&str, fn())] = &[
     ("keys", keys),
     ("offers", offers),
     ("carrying", carrying),
+    ("in-mix", in_mix),
 ];
 
 fn key(desk: &mut Desk) -> String {
@@ -267,4 +268,36 @@ fn carrying() {
     let (x, y) = desk.place("row 0");
     desk.double_click_at((x - 400.0, y));
     assert_eq!(desk.mix().clips.len(), 5);
+}
+
+/// Tracks of the mix are in the list too, and are found from the timeline
+fn in_mix() {
+    let mut desk = Desk::with_set("in-mix", 3);
+    let track = desk.mix().clips[1].track.clone();
+    let current = |desk: &mut Desk| desk.with(|p, _| p.current_file());
+    desk.search("nifra - madness");
+    assert!(desk.rows(|t| t.file.clone()).contains(&track.file), "found by its name");
+    desk.key("escape");
+    // The filters leave it out: its folder is shown
+    desk.with(|p, cx| p.choose_key("5d", cx));
+    assert!(!desk.rows(|t| t.file.clone()).contains(&track.file));
+    let place = desk.clip_button(1, 2);
+    desk.click_at(place);
+    assert_eq!(current(&mut desk), Some(track.file.clone()));
+    desk.shot("in-mix");
+    let row = desk.with(|p, _| p.list.current);
+    assert!(desk.find(&format!("row {row}")).is_some(), "scrolled to");
+    // It stays when the playhead goes to another track
+    desk.with(|p, cx| p.seek(1.0, false, cx));
+    assert_eq!(current(&mut desk), Some(track.file));
+    // The same and the rest in words, on the right button
+    let place = desk.in_clip(2, 0.5, 60.0);
+    desk.right_click_at(place);
+    desk.shot("clip-menu");
+    desk.choose("Show in the list");
+    assert_eq!(current(&mut desk), Some(desk.mix().clips[2].track.file.clone()));
+    let place = desk.in_clip(2, 0.5, 60.0);
+    desk.right_click_at(place);
+    desk.choose("Remove from the mix");
+    assert_eq!(desk.mix().clips.len(), 2);
 }

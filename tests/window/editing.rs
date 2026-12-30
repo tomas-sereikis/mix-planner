@@ -197,20 +197,25 @@ fn tempo() {
 fn clip_buttons() {
     let mut desk = Desk::with_set("clip-buttons", 4);
     let (mix, titles) = (desk.mix(), desk.titles());
-    // From the right: × ≈ ⇥ ⇤ ▶ ◀
+    // From the right: × ≈ ☰ ⇥ ⇤ ▶ ◀
     let press = |desk: &mut Desk, j: usize, button: usize| {
         let place = desk.clip_button(j, button);
         desk.click_at(place);
     };
-    press(&mut desk, 1, 4);
+    press(&mut desk, 1, 5);
     let moved = (desk.mix().clips[1].from - mix.clips[1].from) / mix.clips[1].track.bar();
     assert!((moved.rem_euclid(8.0) - 1.0).abs() < 0.05, "the grid moved by {moved} bars");
     desk.shot("clip-buttons");
+    for button in 0..8 {
+        let place = desk.clip_button(1, button);
+        desk.hover(place);
+        desk.shot(&format!("title-{button}"));
+    }
     desk.click("undo");
     assert!(same(&desk.mix(), &mix), "the grid is undone too");
     desk.click("redo");
     assert!(((desk.mix().clips[1].from - mix.clips[1].from) / mix.clips[1].track.bar() - moved).abs() < 1e-6);
-    press(&mut desk, 1, 2);
+    press(&mut desk, 1, 3);
     assert_eq!(desk.titles()[2], titles[1]);
     press(&mut desk, 2, 0);
     assert!(!desk.titles().contains(&titles[1]));
