@@ -38,6 +38,8 @@ pub use view::View;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Shown {
     Band(Band),
+    /// The key of each track
+    Key,
     Tempo,
 }
 /// The menu that is open

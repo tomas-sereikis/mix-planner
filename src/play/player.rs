@@ -291,6 +291,7 @@ mod tests {
                 to: Some(to),
                 fades: vec![],
                 gain: 1.0,
+                pitch: Default::default(),
             }
         }
     }

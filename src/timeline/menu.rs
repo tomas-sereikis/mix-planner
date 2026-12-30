@@ -1,6 +1,6 @@
 //! Everything that can be done with a track of the mix, in words, on the right mouse button.
 use super::hit::{Button, Hit};
-use crate::planner::{Menu, Planner};
+use crate::planner::{Menu, Planner, Shown};
 use crate::ui::menus::{menu, Item, Look};
 use gpui::{AnyElement, Context, Pixels, Point};
 
@@ -23,12 +23,13 @@ impl Planner {
             })
         };
         let mut items = vec![press("Show in the list", Button::Show), press("Find what sounds alike", Button::Alike)];
-        let key = &self.mix.clips[j].track.key;
+        let key = &self.mix.clips[j].last_key();
         if !key.is_empty() {
             let key = key.clone();
             items.push(Item::new(format!("Show what goes after {key}"), move |me: &mut Self, cx| me.choose_key(&key, cx)));
         }
         items.push(press("Loop some bars: drag over them", Button::Loop).note("L").apart(true));
+        items.push(Item::new("Change the key…", |me: &mut Self, cx| me.show(Shown::Key, cx)));
         items.push(Item::new("Volume…", move |me: &mut Self, cx| me.open_volume(id, at, cx)));
         items.push(press("Move the 32 grid a bar back", Button::GridBack).note("◀"));
         items.push(press("Move the 32 grid a bar forward", Button::GridForward).note("▶"));

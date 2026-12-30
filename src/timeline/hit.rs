@@ -34,6 +34,10 @@ pub enum Hit {
     Volume(usize),
     /// The clip, which of its loops, and what of it
     Loop(usize, usize, LoopPart),
+    /// The place from which a clip is in another key
+    KeyTurn(usize, usize),
+    /// The key line of a clip, after that turn
+    KeyLine(usize, Option<usize>),
     /// The start of the tempo line, when no point was put there
     TempoStart,
     TempoPoint(usize),
@@ -51,6 +55,8 @@ impl Hit {
             | Self::Swap(j)
             | Self::Level(j, _)
             | Self::Button(j, _)
+            | Self::KeyTurn(j, _)
+            | Self::KeyLine(j, _)
             | Self::Loop(j, ..) => Some(j),
             _ => None,
         }
@@ -102,6 +108,11 @@ impl Planner {
         if self.looping.on {
             let bars = || self.clip_at(x, y, lanes).filter(|&j| y >= lanes.top(j) + HEADER).map(Hit::Bars);
             if let Some(hit) = self.loop_hit(x, y, lanes).or_else(bars) {
+                return hit;
+            }
+        }
+        if self.shown == Shown::Key {
+            if let Some(hit) = self.key_hit(x, y, lanes) {
                 return hit;
             }
         }

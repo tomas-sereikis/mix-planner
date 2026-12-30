@@ -1,5 +1,6 @@
 use super::levels::{usual, Levels};
 use super::loops::Loop;
+use super::pitch::KeyTurn;
 use super::Track;
 use serde::{Deserialize, Serialize};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -40,6 +41,9 @@ pub struct Clip {
     pub tempo: Vec<TempoPoint>,
     /// In order, none over another
     pub loops: Vec<Loop>,
+    /// How much higher it is played, until the first of the turns
+    pub semitones: i32,
+    pub turns: Vec<KeyTurn>,
     /// Decibels it is turned up by hand, beside what makes it as loud as the others
     pub volume: f64,
     /// Cut by hand: a new analysis no longer moves its ends
@@ -62,6 +66,8 @@ impl Clip {
             levels: usual(),
             tempo: Vec::new(),
             loops: Vec::new(),
+            semitones: 0,
+            turns: Vec::new(),
             volume: 0.0,
             trimmed: false,
         }

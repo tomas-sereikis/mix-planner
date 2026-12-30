@@ -117,26 +117,32 @@ impl Pcm {
 
     /// Faster or slower with the pitch kept (key lock). What was at `t` seconds is then at `speed.time_of(t)`.
     pub fn at_speed(self, speed: &SpeedCurve) -> Self {
+        self.at_speed_and_pitch(speed, |_| 0, false)
+    }
+    /// The same, and at each second so many semitones higher. `shifted`: whether it is anywhere
+    pub fn at_speed_and_pitch(self, speed: &SpeedCurve, semitones: impl Fn(f64) -> i32, shifted: bool) -> Self {
         // Chosen with `cargo run --example keylock`: the library's own preset puts bass notes up to half a semitone off
         let ms = |n: usize| self.rate as usize * n / 1000;
         let mut stretch = Stretch::new(2, ms(200), ms(40));
         let frames = (speed.time_of(self.seconds()) * self.rate as f64).round() as usize;
         match speed.as_constant() {
-            Some(v) if (v - 1.0).abs() < 1e-6 => self,
+            Some(v) if (v - 1.0).abs() < 1e-6 && !shifted => self,
             // Too short to stretch
             _ if frames <= 2 * stretch.output_latency() => self,
-            Some(_) => {
+            Some(_) if !shifted => {
                 let mut data = vec![0.0; frames * 2];
                 stretch.exact(&self.data, &mut data);
                 Self { rate: self.rate, data }
             }
-            None => self.at_changing_speed(speed, &mut stretch, frames),
+            _ => self.in_steps(speed, semitones, &mut stretch, frames),
         }
     }
 
-    /// The same in small steps, each at the speed of its place
-    fn at_changing_speed(self, speed: &SpeedCurve, stretch: &mut Stretch, frames: usize) -> Self {
+    /// In small steps, each at the speed and pitch of its place
+    fn in_steps(self, speed: &SpeedCurve, semitones: impl Fn(f64) -> i32, stretch: &mut Stretch, frames: usize) -> Self {
         const STEP: usize = 1024;
+        /// Above this the overtones are moved along instead of multiplied: hats stay hats
+        const TONAL: f32 = 8000.0;
         let (ahead, late) = (stretch.input_latency(), stretch.output_latency());
         let rate = self.rate as f64;
         let mut input = self.data;
@@ -145,9 +151,17 @@ impl Pcm {
         // Input wanted once `n` frames have come out
         let fed = |n: usize| ((speed.place_at(n as f64 / rate) * rate).round().max(0.0) as usize + ahead).min(last);
         let mut out = vec![0.0; (frames + late) * 2];
+        let mut now = semitones(speed.place_at(0.0));
+        let limit = Some(TONAL / rate as f32);
+        stretch.set_transpose_factor_semitones(now as f32, limit);
         stretch.seek(&input[..fed(0) * 2], (fed(STEP) - fed(0)) as f64 / STEP as f64);
         for from in (0..frames).step_by(STEP) {
             let to = (from + STEP).min(frames);
+            let wanted = semitones(speed.place_at((from + STEP / 2) as f64 / rate));
+            if wanted != now {
+                now = wanted;
+                stretch.set_transpose_factor_semitones(now as f32, limit);
+            }
             stretch.process(&input[fed(from) * 2..fed(to) * 2], &mut out[from * 2..to * 2]);
         }
         stretch.flush(&mut out[frames * 2..]);

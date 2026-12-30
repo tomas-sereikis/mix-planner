@@ -11,6 +11,7 @@ pub const ALL: &[(&str, fn())] = &[
     ("levels", levels),
     ("tempo", tempo),
     ("volume", volume),
+    ("key-line", key_line),
     ("clip-buttons", clip_buttons),
     ("zoom", zoom),
     ("steady", steady),
@@ -393,4 +394,58 @@ fn volume() {
     desk.key("escape");
     desk.key("cmd-z");
     assert_eq!(by_hand(&mut desk), 2.0);
+}
+
+/// The key of a track is changed on its line: all of it, or from a break on
+fn key_line() {
+    let mut desk = Desk::with_set("key-line", 3);
+    let mix = desk.mix();
+    let key = mix.clips[1].track.key.clone();
+    desk.click("KEY");
+    let line = |desk: &mut Desk, share: f64| {
+        let (x, top) = desk.in_clip(1, share, 0.0);
+        let lane = desk.with(|p, _| (p.view.height - 56.0) / 2.0);
+        (x, top + 20.0 + (lane - 20.0) / 2.0)
+    };
+    let step = desk.with(|p, _| ((p.view.height - 56.0) / 2.0 - 20.0) / 14.0);
+    // All of it a semitone down
+    let place = line(&mut desk, 0.3);
+    desk.hover(place);
+    desk.shot("key-line");
+    desk.drag(place, (0.0, step));
+    let lower = mix_planner::model::transposed(&key, -1);
+    assert_eq!((desk.mix().clips[1].semitones, desk.mix().clips[1].last_key()), (-1, lower.clone()));
+    assert_eq!(desk.mix().meeting_keys(2).0, lower, "the transition tells the new one");
+    desk.key("cmd-z");
+    assert!(same(&desk.mix(), &mix));
+    // From a place on: press there, then drag what is after it
+    let place = line(&mut desk, 0.5);
+    desk.click_at(place);
+    assert_eq!(desk.mix().clips[1].turns.len(), 1);
+    let after = line(&mut desk, 0.7);
+    desk.drag(after, (0.0, -2.0 * step));
+    let clip = desk.mix().clips[1].clone();
+    assert_eq!((clip.semitones, clip.turns[0].semitones), (0, 2));
+    assert_eq!((clip.key_at(clip.from + 5.0), clip.last_key()), (key, mix_planner::model::transposed(&clip.track.key, 2)));
+    desk.hover((5.0, 5.0));
+    desk.shot("key-turn");
+    // The point itself, along
+    let (x, y) = {
+        let mix = desk.mix();
+        let second = mix.to_mix(&mix.clips[1], clip.turns[0].at);
+        (desk.on_timeline(second, 0.0).0, after.1 - 2.0 * step)
+    };
+    let bar = desk.with(|p, _| p.mix.bar() * p.view.scale);
+    desk.drag((x, y), (8.0 * bar, 0.0));
+    let moved = (desk.mix().clips[1].turns[0].at - clip.turns[0].at) / clip.track.bar();
+    assert!((moved - 8.0).abs() < 1.1, "{moved} bars");
+    let edited = desk.mix();
+    let mut desk = desk.reopen();
+    assert!(same(&desk.mix(), &edited), "kept with the mix");
+    // The beat stays where it was
+    crate::playing::check_kicks(&edited, 15.0);
+    let second = edited.to_mix(&edited.clips[1], edited.clips[1].turns[0].at);
+    let x = desk.on_timeline(second, 0.0).0;
+    desk.double_click_at((x, y));
+    assert!(desk.mix().clips[1].turns.is_empty());
 }

@@ -1,6 +1,6 @@
 //! The file formats of a mix and of its undo steps. Field names must not change: people's mixes are stored with them.
 use super::levels::{usual, LevelName, Levels, LEVELS};
-use super::{Clip, Loop, Mix, TempoPoint, Track};
+use super::{Clip, KeyTurn, Loop, Mix, TempoPoint, Track};
 use serde::{Deserialize, Serialize};
 
 pub const UNTITLED: &str = "New mix";
@@ -43,13 +43,17 @@ pub struct SavedClip {
     tempo: Vec<TempoPoint>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     loops: Vec<Loop>,
+    #[serde(default, skip_serializing_if = "is_none")]
+    semitones: i32,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    turns: Vec<KeyTurn>,
     /// Decibels by hand
-    #[serde(default, skip_serializing_if = "is_zero")]
+    #[serde(default, skip_serializing_if = "is_none")]
     gain: f64,
 }
 
-fn is_zero(value: &f64) -> bool {
-    *value == 0.0
+fn is_none<T: Default + PartialEq>(value: &T) -> bool {
+    *value == T::default()
 }
 
 /// Everything about a mix that undo brings back
@@ -184,7 +188,23 @@ impl SavedClip {
         let [low, mid, high, volume] = clip.levels.map(SavedLevels::of);
         let Track { file, title, artist, .. } = clip.track.clone();
         let (from, to, ov, swap, trimmed, tempo) = (clip.from, clip.to, clip.overlap, clip.swap, clip.trimmed, clip.tempo.clone());
-        Self { file, title, artist, from, to, ov, swap, volume, eq: SavedEq { low, mid, high }, trimmed, tempo, loops: clip.loops.clone(), gain: clip.volume }
+        Self {
+            file,
+            title,
+            artist,
+            from,
+            to,
+            ov,
+            swap,
+            volume,
+            eq: SavedEq { low, mid, high },
+            trimmed,
+            tempo,
+            loops: clip.loops.clone(),
+            gain: clip.volume,
+            semitones: clip.semitones,
+            turns: clip.turns.clone(),
+        }
     }
     fn load(&self, track: Track) -> Clip {
         let [low, mid, high, volume] = usual();
@@ -194,6 +214,8 @@ impl SavedClip {
         clip.tempo.clone_from(&self.tempo);
         clip.loops.clone_from(&self.loops);
         clip.set_volume(self.gain);
+        clip.semitones = self.semitones;
+        clip.turns.clone_from(&self.turns);
         if self.trimmed {
             (clip.from, clip.to) = (self.from, self.to);
         }

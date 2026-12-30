@@ -5,6 +5,20 @@ use crate::music::speed::SpeedCurve;
 /// A second and how far low, mid, high and volume are turned up there, 0..1. Two at one second make a jump
 pub type Knobs = [f64; 5];
 
+/// Semitones by which a track is played higher, from played seconds on; empty: as it is
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Pitch(pub Vec<(f64, i32)>);
+impl Pitch {
+    pub fn at(&self, second: f64) -> i32 {
+        let next = self.0.partition_point(|p| p.0 <= second);
+        self.0.get(next.saturating_sub(1)).map_or(0, |p| p.1)
+    }
+    /// The same counted from another second
+    pub fn from(&self, second: f64) -> Self {
+        Self(self.0.iter().map(|p| (p.0 - second, p.1)).collect())
+    }
+}
+
 /// One track being played
 #[derive(Debug, Clone)]
 pub struct Part {
@@ -12,6 +26,7 @@ pub struct Part {
     /// Its seconds, and so all below, are those of what is played, repeats included
     pub repeats: Repeats,
     pub speed: SpeedCurve,
+    pub pitch: Pitch,
     /// When it starts
     pub at: f64,
     /// The seconds of the track at that speed between which it plays; no end: the whole of it
@@ -35,7 +50,7 @@ impl Part {
         self.speed.place_at(second - self.at + self.from)
     }
     pub fn is_same_sound(&self, other: &Self) -> bool {
-        self.file == other.file && self.repeats == other.repeats && self.speed == other.speed
+        self.file == other.file && self.repeats == other.repeats && self.pitch == other.pitch && self.speed == other.speed
     }
     pub fn knobs(&self, second: f64) -> [f64; 4] {
         let next = self.fades.partition_point(|k| k[0] <= second);
@@ -73,7 +88,17 @@ mod tests {
     use super::*;
 
     fn part(file: &str, speed: f64, at: f64, from: f64, to: f64) -> Part {
-        Part { file: file.into(), repeats: Repeats::default(), speed: SpeedCurve::constant(speed), at, from, to: Some(to), fades: vec![], gain: 1.0 }
+        Part {
+            file: file.into(),
+            repeats: Repeats::default(),
+            speed: SpeedCurve::constant(speed),
+            at,
+            from,
+            to: Some(to),
+            fades: vec![],
+            gain: 1.0,
+            pitch: Default::default(),
+        }
     }
 
     #[test]

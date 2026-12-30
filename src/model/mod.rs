@@ -6,6 +6,7 @@ mod keys;
 mod levels;
 mod loops;
 mod mix;
+mod pitch;
 mod saved;
 pub mod search;
 mod track;
@@ -16,6 +17,7 @@ pub use keys::{relate, KeyRelation};
 pub use levels::{incoming, outgoing, usual, Band, Gains, LevelName, Levels, BANDS, LEVELS};
 pub use loops::Loop;
 pub use mix::{Mix, PlacedTempo, FASTEST, SLOWEST};
+pub use pitch::{transposed, KeyPart, KeyTurn, FARTHEST};
 pub use saved::{Document, GridChange, GridState, History, SavedClip, Snapshot, Step, UNTITLED};
 pub use track::{Track, PHRASE};
 

@@ -13,7 +13,7 @@ mod score;
 pub use output::Kind;
 pub use player::{Player, Request, Start, Status};
 pub use record::record;
-pub use score::Part;
+pub use score::{Part, Pitch};
 
 /// Frames a second of everything that is mixed. Tracks and a sound card that differ are converted
 pub const RATE: u32 = 44_100;

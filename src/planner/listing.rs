@@ -223,7 +223,7 @@ impl Planner {
     }
     /// `keep_all`: only if the user is not looking at everything
     fn look_after(&mut self, keep_all: bool) {
-        let after = self.goes_after().map(|c| (c.id, c.track.key.clone()));
+        let after = self.goes_after().map(|c| (c.id, c.last_key()));
         self.list.after = after.as_ref().map(|a| a.0);
         if self.list.offer_after == OfferAfter::Own {
             return;

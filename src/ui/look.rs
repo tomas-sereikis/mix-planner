@@ -60,6 +60,7 @@ pub fn band(shown: Shown) -> (&'static str, u32) {
         Shown::Band(Band::Low) => ("LOW", 0x7ea6ff),
         Shown::Band(Band::Mid) => ("MID", 0xffb866),
         Shown::Band(Band::High) => ("HIGH", 0xffffff),
+        Shown::Key => ("KEY", 0xc58bff),
         Shown::Tempo => ("BPM", 0x7ee0a1),
     }
 }

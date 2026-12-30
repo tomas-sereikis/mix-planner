@@ -209,6 +209,7 @@ mod tests {
             to: None,
             fades: vec![],
             gain: 1.0,
+            pitch: Default::default(),
         };
         orders.send(Order::Play(Program::new(1, Arc::new(vec![part]), |_| Some(super::super::mixer::Sound::whole(vec![0.0; RATE as usize * 20]))))).unwrap();
         let pause = |ms| std::thread::sleep(Duration::from_millis(ms));

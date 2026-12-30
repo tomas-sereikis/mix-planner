@@ -101,6 +101,9 @@ impl Picture {
             self.buttons(pen);
             self.picked_bars(pen);
             transitions.iter().for_each(|&j| self.levels(pen, j));
+            if self.shown == Shown::Key {
+                (0..self.mix.clips.len()).filter(|&j| self.is_seen(j)).for_each(|j| self.key_lines(pen, j));
+            }
             if self.shown == Shown::Tempo {
                 self.tempo(pen);
             }
@@ -166,7 +169,7 @@ impl Picture {
         pen.rect(place, if selected { faint(look::DECK_B, 0.08) } else { faint(WHITE, 0.035) });
         pen.dashed_sides(place, rgb(if selected { look::DECK_B } else { 0x666666 }));
 
-        let (from, to) = (&mix.clips[j - 1].track.key, &clip.track.key);
+        let (from, to) = &mix.meeting_keys(j);
         let name = |key: &str| if key.is_empty() { "?".to_string() } else { key.to_string() };
         let keys = format!("{}→{}  ", name(from), name(to));
         let (on32, color) = match mix.off_by(j) {
@@ -269,7 +272,10 @@ impl Picture {
                 x += 24.0;
             }
             // Names shorten first, the artist's sooner; tempo and key stay
-            let key = if track.key.is_empty() { 0.0 } else { pen.width(&track.key, strong) + 10.0 + 8.0 };
+            let mut heard: Vec<String> = clip.key_parts().iter().map(|p| crate::model::transposed(&track.key, p.semitones)).collect();
+            heard.dedup();
+            let (sign, changed) = (heard.join("→"), clip.is_transposed());
+            let key = if track.key.is_empty() { 0.0 } else { pen.width(&sign, strong) + 10.0 + 8.0 };
             let rest = key + pen.width(&tempo, dim) + 8.0 + pen.width(&volume, volume_look) + 18.0 + if unsure { 30.0 } else { 0.0 };
             let (wide, by) = (pen.width(&title, strong), pen.width(&track.artist, dim));
             let missing = (wide + by + 16.0 - (to - x - rest)).max(0.0);
@@ -277,7 +283,18 @@ impl Picture {
             x += pen.short(&title, wide - (missing - from_artist) + 0.5, [x, top, HEADER], strong) + 8.0;
             if key > 0.0 {
                 let on = self.is_on(Hit::Button(j, Button::Key));
-                let long = pen.tag(&track.key, [x, top + 2.0, 16.0], strong, rgb(if on { 0x666666 } else { 0x3a3a3a }));
+                let long = pen.tag(
+                    &sign,
+                    [x, top + 2.0, 16.0],
+                    strong,
+                    rgb(if on {
+                        0x666666
+                    } else if changed {
+                        0x59407d
+                    } else {
+                        0x3a3a3a
+                    }),
+                );
                 places.push((Hit::Button(j, Button::Key), x, x + long));
                 x += long + 8.0;
             }

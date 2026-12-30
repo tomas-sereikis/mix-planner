@@ -122,6 +122,7 @@ impl Planner {
             to: None,
             fades: Vec::new(),
             gain: 1.0,
+            pitch: Default::default(),
         }];
         let start = Start::Share(share.unwrap_or(USUAL_SHARE));
         self.ask(Some(Sound::Listening { file, loading: false }), cx, move |player, turn| player.play(Request { turn, parts }, start));

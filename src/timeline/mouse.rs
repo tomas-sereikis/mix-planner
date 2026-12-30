@@ -47,6 +47,8 @@ enum Drag {
     Tempo(PlacedTempo),
     /// Decibels
     Volume(f64),
+    /// The semitones of a part, and the mix second it begins at
+    Key(i32, f64),
 }
 
 fn round_to(value: f64, step: f64) -> f64 {
@@ -79,10 +81,15 @@ impl Planner {
                 Drag::Bars(second)
             }
             Hit::Swap(j) => Drag::Swap(self.mix.clips[j].swap * self.mix.overlap_seconds(&self.mix.clips[j])),
+            Hit::KeyLine(j, turn) => Drag::Key(turn.map_or(self.mix.clips[j].semitones, |i| self.mix.clips[j].turns[i].semitones), 0.0),
+            Hit::KeyTurn(j, i) => {
+                let turn = self.mix.clips[j].turns[i];
+                Drag::Key(turn.semitones, self.mix.to_mix(&self.mix.clips[j], turn.at))
+            }
             Hit::Volume(j) => Drag::Volume(self.mix.clips[j].volume),
             Hit::Level(j, name) => match self.shown {
                 Shown::Band(band) => Drag::Level(self.mix.clips[j].levels[band as usize].get(name)),
-                Shown::Tempo => Drag::Nothing,
+                Shown::Tempo | Shown::Key => Drag::Nothing,
             },
             Hit::TempoPoint(i) => Drag::Tempo(self.mix.tempo_points()[i]),
             // A press on the line makes a new point there; the start needs one of its own only when it is changed
@@ -150,6 +157,11 @@ impl Planner {
                 self.mix.set_swap(j, from + seconds, coarse);
                 self.redraw_sound(REDRAW_EVERY, cx);
             }
+            (Drag::Key(from, _), Hit::KeyLine(j, turn)) => self.drag_key(j, turn, *from, down, lanes),
+            (Drag::Key(from, second), Hit::KeyTurn(j, i)) => {
+                self.drag_key(j, Some(i), *from, down, lanes);
+                self.mix.move_turn(j, i, second + seconds, coarse);
+            }
             (Drag::Volume(from), Hit::Volume(j)) => {
                 self.drag_volume(j, *from, down);
                 self.redraw_sound(REDRAW_EVERY, cx);
@@ -185,6 +197,11 @@ impl Planner {
                 (Hit::TempoStart, Drag::Tempo(placed)) => self.mix.remove_tempo(*placed),
                 (Hit::TempoLine, _) => self.changed(cx),
                 (Hit::TempoPoint(_), Drag::Tempo(placed)) if double => self.remove_tempo(*placed, cx),
+                (Hit::KeyLine(j, _), _) => self.turn_key_from(j, second, cx),
+                (Hit::KeyTurn(j, i), _) if double => {
+                    self.mix.remove_turn(j, i);
+                    self.changed(cx);
+                }
                 (Hit::Volume(j), _) => {
                     let place = self.view.origin + gpui::point(gpui::px(at.0 as f32), gpui::px(at.1 as f32 + 14.0));
                     self.open_volume(self.mix.clips[j].id, place, cx);
@@ -224,7 +241,7 @@ impl Planner {
             Button::Remove => self.remove(j, cx),
             Button::Show => self.show_in_list(&self.mix.clips[j].track.file.clone(), cx),
             Button::Alike => self.find_alike(&self.mix.clips[j].track.file.clone(), cx),
-            Button::Key => self.choose_key(&self.mix.clips[j].track.key.clone(), cx),
+            Button::Key => self.choose_key(&self.mix.clips[j].last_key(), cx),
         }
     }
 

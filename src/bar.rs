@@ -10,7 +10,7 @@ use crate::ui::text_input::TextInput;
 use gpui::prelude::*;
 use gpui::{div, px, relative, rgb, AnyElement, Context, Div, Entity, FontWeight, SharedString, Stateful};
 
-const SHOWN: [Shown; 4] = [Shown::Band(Band::Volume), Shown::Band(Band::Low), Shown::Band(Band::Mid), Shown::Band(Band::High)];
+const SHOWN: [Shown; 5] = [Shown::Band(Band::Volume), Shown::Band(Band::Low), Shown::Band(Band::Mid), Shown::Band(Band::High), Shown::Key];
 const TEMPO_STEP: f64 = 0.5;
 pub const ZOOM_STEP: f64 = 1.8;
 
@@ -24,7 +24,8 @@ impl Bar {
     /// Room beside the letters of a button
     fn pad(&self) -> f32 {
         match self.width {
-            w if w > 1440.0 => 10.0,
+            w if w > 1580.0 => 10.0,
+            w if w > 1440.0 => 7.0,
             w if w > 1200.0 => 6.0,
             _ => 4.0,
         }
@@ -247,14 +248,18 @@ impl Planner {
                 bar.button(label, label, on)
                     .px(px(if bar.is_narrow() { 6.0 } else { 9.0 }))
                     .when(on, |b| filled(b, color))
-                    .tooltip(tip(format!("Show and change the {label} of the transitions")))
+                    .tooltip(tip(if shown == Shown::Key {
+                        "Change the key of a track, or from a place in it on".into()
+                    } else {
+                        format!("Show and change the {label} of the transitions")
+                    }))
                     .on_click(choose)
                     .into_any_element()
             };
             parts.push(group(SHOWN.map(band)).into_any_element());
         }
         if transition {
-            let label = if bar.is_narrow() { "" } else { "PREVIEW" };
+            let label = if bar.width <= 1440.0 { "" } else { "PREVIEW" };
             parts.push(
                 bar.button("preview", label, false)
                     .flex_row_reverse()

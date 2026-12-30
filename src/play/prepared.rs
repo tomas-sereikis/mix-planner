@@ -1,6 +1,6 @@
 //! Tracks decoded and stretched to the speed they are played at. One takes over 100 MB, so only those near the playhead are kept.
 use super::mixer::Sound;
-use super::score::Part;
+use super::score::{Part, Pitch};
 use super::{resample, RATE};
 use crate::music::audio;
 use crate::music::repeats::Repeats;
@@ -19,7 +19,7 @@ type Slot = Arc<OnceLock<Result<Sound, String>>>;
 pub struct Prepared(Mutex<HashMap<String, Slot>>);
 
 fn key(part: &Part) -> String {
-    format!("{}@{:?}{:?}", part.file, part.speed, part.repeats.0)
+    format!("{}@{:?}{:?}{:?}", part.file, part.speed, part.repeats.0, part.pitch.0)
 }
 
 impl Prepared {
@@ -54,7 +54,7 @@ impl Prepared {
         let (pcm, frames) = laid_out_piece(part, from)?;
         let whole = part.speed.time_of(frames as f64 / f64::from(pcm.rate) + part.repeats.more());
         let points = part.speed.points().iter().map(|p| SpeedPoint { x: p.x - f64::from(from), ..*p }).collect();
-        let data = stretched(pcm, &SpeedCurve::new(points));
+        let data = stretched(pcm, &SpeedCurve::new(points), &part.pitch.from(f64::from(from)));
         let frame = |second: f64| (second * f64::from(RATE)).round() as i64;
         Some(Sound { data: Arc::new(data), first: frame(part.speed.time_of(from.into())), total: frame(whole) })
     }
@@ -69,7 +69,7 @@ fn prepare(part: &Part) -> Result<Sound, String> {
     if part.repeats != Repeats::default() {
         pcm = part.repeats.lay_out(&pcm, 0.0, 0.0, pcm.seconds() + part.repeats.more());
     }
-    Ok(Sound::whole(stretched(pcm, &part.speed)))
+    Ok(Sound::whole(stretched(pcm, &part.speed, &part.pitch)))
 }
 /// A piece of what is played, and the frames of the whole file
 fn laid_out_piece(part: &Part, from: u32) -> Option<(audio::Pcm, u64)> {
@@ -89,9 +89,9 @@ fn laid_out_piece(part: &Part, from: u32) -> Option<(audio::Pcm, u64)> {
     let (pcm, frames) = audio::decode_piece(file, first, last.ceil() as u32 - first).ok()?;
     Some((part.repeats.lay_out(&pcm, first.into(), begin, end), frames?))
 }
-fn stretched(pcm: audio::Pcm, speed: &SpeedCurve) -> Vec<f32> {
+fn stretched(pcm: audio::Pcm, speed: &SpeedCurve, pitch: &Pitch) -> Vec<f32> {
     let data = resample::whole(pcm.data, pcm.rate, RATE);
-    audio::Pcm { rate: RATE, data }.quieter(LEVEL).at_speed(speed).data
+    audio::Pcm { rate: RATE, data }.quieter(LEVEL).at_speed_and_pitch(speed, |second| pitch.at(second), !pitch.0.is_empty()).data
 }
 
 #[cfg(test)]
@@ -110,7 +110,8 @@ mod tests {
         // The piece begins before one repeat and ends in the other
         let some = Repeats(vec![Repeat { from: 30.5, long: 1.0, times: 3 }, Repeat { from: 32.0, long: 4.0, times: 2 }]);
         for (speed, repeats) in curves.into_iter().flat_map(|c| [(c.clone(), Repeats::default()), (c, some.clone())]) {
-            let part = Part { file: file.to_string_lossy().into(), repeats, speed, at: 5.0, from: 0.0, to: None, fades: vec![], gain: 1.0 };
+            let part =
+                Part { file: file.to_string_lossy().into(), repeats, speed, at: 5.0, from: 0.0, to: None, fades: vec![], gain: 1.0, pitch: Default::default() };
             let made = Prepared::default();
             let piece = made.piece(&part, 35.0).unwrap();
             let whole = made.get(&part).unwrap();
@@ -126,6 +127,47 @@ mod tests {
             let (a, b) = (clicks(&piece), clicks(&whole));
             assert!(a.len() >= 9 && a.len() == b.len(), "{a:?} {b:?}");
             assert!(a.iter().zip(&b).all(|(a, b)| a.abs_diff(*b) < RATE as usize / 250), "within 4 ms: {a:?} {b:?}");
+        }
+        let _ = std::fs::remove_file(file);
+    }
+
+    /// Hertz of a tone, by where it goes through zero
+    fn hertz(s: &Sound, from: f64) -> f64 {
+        let first = (from * f64::from(RATE)) as i64 - s.first;
+        let sound: Vec<f32> = (0..i64::from(RATE)).map(|i| s.data[((first + i) * 2) as usize]).collect();
+        sound.windows(2).filter(|w| w[0] < 0.0 && w[1] >= 0.0).count() as f64
+    }
+    #[test]
+    fn the_key_changes_at_its_place() {
+        let file = std::env::temp_dir().join(format!("mix-planner-pitch-{}.wav", std::process::id()));
+        // A tone with a click every second
+        let at = |i: usize| (i as f32 / 44_100.0 * 440.0 * std::f32::consts::TAU).sin() * 0.5;
+        std::fs::write(&file, audio::Pcm { rate: 44_100, data: (0..44_100 * 40).flat_map(|i| [at(i); 2]).collect() }.wav()).unwrap();
+        for speed in [1.0, 1.05] {
+            let pitch = Pitch(vec![(0.0, 0), (20.0, -1), (30.0, 4)]);
+            let speed_curve = SpeedCurve::constant(speed);
+            let part = Part {
+                file: file.to_string_lossy().into(),
+                repeats: Repeats::default(),
+                speed: speed_curve,
+                at: 0.0,
+                from: 0.0,
+                to: None,
+                fades: vec![],
+                gain: 1.0,
+                pitch,
+            };
+            let made = Prepared::default();
+            let piece = made.piece(&part, 19.0 / speed).unwrap();
+            let whole = made.get(&part).unwrap();
+            assert_eq!(whole.total, (40.0 / speed * f64::from(RATE)).round() as i64);
+            for (second, wanted) in [(18.7, 440.0), (20.2, 415.3), (28.5, 415.3), (30.2, 554.4)] {
+                let heard = hertz(&whole, second / speed);
+                assert!((heard - wanted).abs() < 3.0, "{heard} instead of {wanted} at {second}");
+                if second < 21.0 {
+                    assert!((hertz(&piece, second / speed) - wanted).abs() < 3.0, "the piece is the same");
+                }
+            }
         }
         let _ = std::fs::remove_file(file);
     }
