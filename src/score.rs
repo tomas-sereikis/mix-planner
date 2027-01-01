@@ -53,6 +53,7 @@ impl Entry {
         let part = Part {
             file,
             repeats: clip.repeats(),
+            tempos: clip.track.tempos.curve(clip.track.bpm),
             pitch: clip.pitch(),
             speed: speed.clone(),
             at,

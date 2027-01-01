@@ -13,10 +13,6 @@ impl Pitch {
         let next = self.0.partition_point(|p| p.0 <= second);
         self.0.get(next.saturating_sub(1)).map_or(0, |p| p.1)
     }
-    /// The same counted from another second
-    pub fn from(&self, second: f64) -> Self {
-        Self(self.0.iter().map(|p| (p.0 - second, p.1)).collect())
-    }
 }
 
 /// One track being played
@@ -25,6 +21,8 @@ pub struct Part {
     pub file: String,
     /// Its seconds, and so all below, are those of what is played, repeats included
     pub repeats: Repeats,
+    /// Its tempo on the way, if it changes: all seconds are even ones by it
+    pub tempos: SpeedCurve,
     pub speed: SpeedCurve,
     pub pitch: Pitch,
     /// When it starts
@@ -50,7 +48,7 @@ impl Part {
         self.speed.place_at(second - self.at + self.from)
     }
     pub fn is_same_sound(&self, other: &Self) -> bool {
-        self.file == other.file && self.repeats == other.repeats && self.pitch == other.pitch && self.speed == other.speed
+        self.file == other.file && self.repeats == other.repeats && self.tempos == other.tempos && self.pitch == other.pitch && self.speed == other.speed
     }
     pub fn knobs(&self, second: f64) -> [f64; 4] {
         let next = self.fades.partition_point(|k| k[0] <= second);
@@ -91,6 +89,7 @@ mod tests {
         Part {
             file: file.into(),
             repeats: Repeats::default(),
+            tempos: Default::default(),
             speed: SpeedCurve::constant(speed),
             at,
             from,

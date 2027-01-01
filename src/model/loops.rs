@@ -241,6 +241,7 @@ pub(super) mod tests {
             confidence: None,
             corrected: false,
             loudness: None,
+            tempos: Default::default(),
             gone: false,
             guessed: false,
         };

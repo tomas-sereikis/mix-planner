@@ -131,7 +131,8 @@ impl Mix {
     /// A track's analysis arrived or its grid was moved: clips that were not cut by hand follow it
     pub fn regrid(&mut self, track: &Track) {
         for clip in self.clips.iter_mut().filter(|c| c.track.file == track.file) {
-            clip.track = track.clone();
+            let old = std::mem::replace(&mut clip.track, track.clone());
+            let anew = clip.count_anew(&old, true);
             clip.settle_loops();
             if !clip.trimmed {
                 clip.use_whole();
@@ -141,7 +142,7 @@ impl Mix {
             let beats = track.lines(1);
             for end in [&mut clip.from, &mut clip.to] {
                 let near = nearest(beats.iter().copied(), *end).unwrap_or(*end);
-                if (near - *end).abs() > 0.1 * track.beat() {
+                if anew || (near - *end).abs() > 0.1 * track.beat() {
                     *end = near;
                 }
             }

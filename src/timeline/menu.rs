@@ -35,6 +35,11 @@ impl Planner {
         items.push(Item::new("Change the key…", move |me: &mut Self, cx| me.open_key_menu(KeyOf::Clip(id), at, cx)));
         items.push(Item::new("Change the key from a place on…", |me: &mut Self, cx| me.show(Shown::Key, cx)));
         items.push(Item::new("Volume…", move |me: &mut Self, cx| me.open_volume(id, at, cx)));
+        if !self.mix.clips[j].track.tempos.0.is_empty() {
+            items.push(Item::new("It changes its tempo…", move |me: &mut Self, _| me.menu = Some(Menu::Tempo(id, at))));
+        } else if self.other_tempos(j) {
+            items.push(Item::new("It does change its tempo on the way", move |me: &mut Self, cx| me.correct_tempos(id, true, cx)));
+        }
         items.push(press("Move the 32 grid a bar back", Button::GridBack).note("◀"));
         items.push(press("Move the 32 grid a bar forward", Button::GridForward).note("▶"));
         let last = j + 1 == self.mix.clips.len();

@@ -285,6 +285,7 @@ mod tests {
             Part {
                 file: self.0.join(name).to_string_lossy().into(),
                 repeats: Default::default(),
+                tempos: Default::default(),
                 speed: SpeedCurve::constant(speed),
                 at,
                 from: 0.0,

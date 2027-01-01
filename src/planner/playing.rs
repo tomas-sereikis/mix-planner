@@ -117,6 +117,7 @@ impl Planner {
         let parts = vec![Part {
             file: file.clone(),
             repeats: Default::default(),
+            tempos: Default::default(),
             speed: SpeedCurve::constant(1.0),
             at: 0.0,
             from: 0.0,

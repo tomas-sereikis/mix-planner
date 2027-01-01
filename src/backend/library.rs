@@ -168,6 +168,7 @@ impl Backend {
         for t in &mut tracks {
             let kept = self.kept_unknown(&t.file);
             unknown::complete(t, &kept);
+            t.tempos = self.known_tempos(&t.file);
         }
         let _ = store::write_atomic(&self.tracks_file(folder), &serde_json::to_vec(&tracks).unwrap());
         tracks

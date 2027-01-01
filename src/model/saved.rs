@@ -1,6 +1,7 @@
 //! The file formats of a mix and of its undo steps. Field names must not change: people's mixes are stored with them.
 use super::levels::{usual, LevelName, Levels, LEVELS};
 use super::{Clip, Cut, KeyTurn, Loop, Mix, TempoPoint, Track};
+use crate::music::tempos::Tempos;
 use serde::{Deserialize, Serialize};
 
 pub const UNTITLED: &str = "New mix";
@@ -28,6 +29,9 @@ struct Facts {
     len: f64,
     key: String,
     grid: Option<f64>,
+    /// The seconds of the clip are even ones by these
+    #[serde(default, skip_serializing_if = "is_none")]
+    tempos: Tempos,
 }
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SavedClip {
@@ -102,6 +106,8 @@ pub struct GridState {
     pub confidence: Option<f64>,
     #[serde(default)]
     pub corrected: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tempos: Option<Tempos>,
 }
 /// Grids belong to tracks, not to the mix, so a change of one goes along with its step
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -149,9 +155,18 @@ mod as_text {
 
 impl GridState {
     pub fn of(track: &Track) -> Self {
-        Self { grid: track.grid, phrases: track.phrases.clone(), confidence: track.confidence, corrected: Some(track.corrected) }
+        Self {
+            grid: track.grid,
+            phrases: track.phrases.clone(),
+            confidence: track.confidence,
+            corrected: Some(track.corrected),
+            tempos: Some(track.tempos.clone()),
+        }
     }
     pub fn restore(&self, track: &mut Track) {
+        if let Some(tempos) = &self.tempos {
+            track.set_tempos(tempos.clone());
+        }
         track.grid = self.grid;
         track.phrases.clone_from(&self.phrases);
         (track.confidence, track.corrected) = (self.confidence, self.corrected == Some(true));
@@ -197,8 +212,8 @@ impl Snapshot {
 impl SavedClip {
     fn of(clip: &Clip) -> Self {
         let [low, mid, high, volume] = clip.levels.map(SavedLevels::of);
-        let Track { file, title, artist, bpm, len, key, grid, guessed, .. } = clip.track.clone();
-        let track = (!guessed).then_some(Facts { bpm, len, key, grid });
+        let Track { file, title, artist, bpm, len, key, grid, guessed, tempos, .. } = clip.track.clone();
+        let track = (!guessed).then_some(Facts { bpm, len, key, grid, tempos });
         let (from, to, ov, swap, trimmed, tempo) = (clip.from, clip.to, clip.overlap, clip.swap, clip.trimmed, clip.tempo.clone());
         Self {
             file,
@@ -222,13 +237,13 @@ impl SavedClip {
     }
     /// Seconds of its track, if they were saved
     pub fn track_length(&self) -> Option<f64> {
-        self.track.as_ref().map(|t| t.len)
+        self.track.as_ref().map(|t| t.tempos.curve(t.bpm).time_of(t.len))
     }
     /// The track as it was when the mix was saved, or else just something as long
     fn remembered(&self, tempo: Option<f64>) -> Track {
-        let (bpm, len, key, grid) = match self.track.clone() {
-            Some(Facts { bpm, len, key, grid }) => (bpm, len, key, grid),
-            None => (tempo.unwrap_or(128.0), self.to, String::new(), Some(self.from)),
+        let Facts { bpm, len, key, grid, tempos } = match self.track.clone() {
+            Some(facts) => facts,
+            None => Facts { bpm: tempo.unwrap_or(128.0), len: self.to, key: String::new(), grid: Some(self.from), tempos: Tempos::default() },
         };
         Track {
             file: self.file.clone(),
@@ -242,6 +257,7 @@ impl SavedClip {
             confidence: None,
             corrected: false,
             loudness: None,
+            tempos,
             gone: false,
             guessed: self.track.is_none(),
         }
@@ -249,7 +265,12 @@ impl SavedClip {
     fn load(&self, found: Option<Track>, tempo: Option<f64>) -> Clip {
         // One that is not found cannot tell its ends either
         let known = found.is_some();
-        let track = found.unwrap_or_else(|| self.remembered(tempo));
+        let was = self.remembered(tempo);
+        let mut track = found.unwrap_or_else(|| was.clone());
+        // Until it is analysed the mix knows more about it
+        if track.phrases.is_empty() && track.tempos.0.is_empty() && !was.tempos.0.is_empty() {
+            (track.bpm, track.len, track.grid, track.tempos) = (was.bpm, was.len, was.grid, was.tempos.clone());
+        }
         let [low, mid, high, volume] = usual();
         let mut clip = Clip::new(track);
         clip.levels = [self.eq.low.over(low), self.eq.mid.over(mid), self.eq.high.over(high), self.volume.over(volume)];
@@ -263,6 +284,7 @@ impl SavedClip {
         if self.trimmed || !known {
             (clip.from, clip.to) = (self.from, self.to);
         }
+        clip.count_anew(&was, self.trimmed || !known);
         clip
     }
 }

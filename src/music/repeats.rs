@@ -58,6 +58,28 @@ impl Piece {
 pub struct Repeats(pub Vec<Repeat>);
 
 impl Repeats {
+    /// The same places by another way to count seconds
+    pub fn counted(&self, by: impl Fn(f64) -> f64) -> Self {
+        let other = |r: &Repeat| Repeat { from: by(r.from), long: by(r.end()) - by(r.from), fade: by(r.from) - by(r.from - r.fade), ..*r };
+        Self(self.0.iter().map(other).collect())
+    }
+    /// A played second, in the played seconds of `other`: the same repeats `counted` another way
+    pub fn played_by(&self, other: &Self, by: impl Fn(f64) -> f64, played: f64) -> f64 {
+        let (mut shift, mut shifted) = (0.0, 0.0);
+        for (r, o) in self.0.iter().zip(&other.0) {
+            let inside = played - shift - r.from;
+            if inside < 0.0 {
+                break;
+            }
+            if inside < r.whole() {
+                let pass = (inside / r.long).floor();
+                return shifted + pass * o.long + by(r.from + inside - pass * r.long);
+            }
+            shift += r.more();
+            shifted += o.more();
+        }
+        by(played - shift) + shifted
+    }
     pub fn more(&self) -> f64 {
         self.0.iter().map(Repeat::more).sum()
     }

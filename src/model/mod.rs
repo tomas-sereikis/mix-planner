@@ -1,4 +1,5 @@
 //! The mix without any screen or sound.
+mod changes;
 mod clip;
 mod cuts;
 mod edit;

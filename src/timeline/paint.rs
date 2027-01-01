@@ -260,6 +260,7 @@ impl Picture {
         for edge in [Edge::Start, Edge::End] {
             self.edge(pen, j, edge, edge_x((left, right), edge));
         }
+        self.tempo_change(pen, j);
         self.cuts(pen, j);
         self.loops(pen, j);
         key
@@ -273,7 +274,15 @@ impl Picture {
             return Vec::new();
         }
         let bpm = self.mix.bpm_at(clip.start);
-        let tempo = if (track.bpm - bpm).abs() > 0.05 { format!("{:.1} → {bpm:.1}", track.bpm) } else { format!("{:.1}", track.bpm) };
+        let sign = self.tempo_sign(j);
+        let bold = letters(11.0, look::ON_LIT).bold();
+        let tempo = if let Some((_, held)) = &sign {
+            held.clone()
+        } else if (track.bpm - bpm).abs() > 0.05 {
+            format!("{:.1} → {bpm:.1}", track.bpm)
+        } else {
+            format!("{:.1}", track.bpm)
+        };
         let (title, dim, strong) = (format!("{}. {}", j + 1, track.title), letters(12.0, 0x999999), letters(12.0, WHITE).semibold());
         let unsure = track.confidence.is_some_and(|c| c < UNSURE);
         let (volume, volume_look, volume_on) = self.volume_sign(j);
@@ -287,9 +296,10 @@ impl Picture {
             // Names shorten first, the artist's sooner; tempo and key stay
             let mut heard: Vec<String> = clip.key_parts().iter().map(|p| crate::model::transposed(&track.key, p.semitones)).collect();
             heard.dedup();
-            let (sign, changed) = (heard.join("→"), clip.is_transposed());
-            let key = if track.key.is_empty() { 0.0 } else { pen.width(&sign, strong) + 10.0 + 8.0 };
-            let rest = key + pen.width(&tempo, dim) + 8.0 + pen.width(&volume, volume_look) + 18.0 + if unsure { 30.0 } else { 0.0 };
+            let changes = sign.as_ref().map_or(0.0, |(text, _)| pen.width(text, bold) + 18.0);
+            let (key_sign, changed) = (heard.join("→"), clip.is_transposed());
+            let key = if track.key.is_empty() { 0.0 } else { pen.width(&key_sign, strong) + 10.0 + 8.0 };
+            let rest = key + changes + pen.width(&tempo, dim) + 8.0 + pen.width(&volume, volume_look) + 18.0 + if unsure { 30.0 } else { 0.0 };
             let (wide, by) = (pen.width(&title, strong), pen.width(&track.artist, dim));
             let missing = (wide + by + 16.0 - (to - x - rest)).max(0.0);
             let from_artist = (missing * 4.0 * by / (4.0 * by + wide).max(1.0)).max(missing - wide).min(by);
@@ -297,7 +307,7 @@ impl Picture {
             if key > 0.0 {
                 let on = self.is_on(Hit::Button(j, Button::Key));
                 let long = pen.tag(
-                    &sign,
+                    &key_sign,
                     [x, top + 2.0, 16.0],
                     strong,
                     rgb(if on {
@@ -313,6 +323,11 @@ impl Picture {
             }
             let artist = pen.short(&track.artist, by - from_artist + 0.5, [x, top, HEADER], dim);
             x += if artist > 0.0 { artist + 8.0 } else { 0.0 };
+            if let Some((text, _)) = &sign {
+                let long = pen.tag(text, [x, top + 2.0, 16.0], bold, rgb(if self.is_on(Hit::Tempo(j)) { WHITE } else { look::ENERGY }));
+                places.push((Hit::Tempo(j), x, x + long));
+                x += long + 8.0;
+            }
             x += pen.text(tempo, [x, top, HEADER], dim) + 8.0;
             let long = pen.tag(&volume, [x, top + 2.0, 16.0], volume_look, rgb(if volume_on { 0x555555 } else { 0x2a2a2a }));
             places.push((Hit::Volume(j), x, x + long));

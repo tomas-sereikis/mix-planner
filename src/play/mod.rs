@@ -9,6 +9,7 @@ mod prepared;
 mod record;
 mod resample;
 mod score;
+mod way;
 
 pub use output::Kind;
 pub use player::{Player, Request, Start, Status};

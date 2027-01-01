@@ -6,6 +6,7 @@ fn aside() -> Option<rayon::ThreadPool> {
 
 pub mod audio;
 pub mod beatgrid;
+pub mod changes;
 pub mod key;
 pub mod library;
 pub mod loudness;
@@ -14,5 +15,6 @@ pub mod sound;
 pub mod sounds;
 pub mod speed;
 pub mod tempo;
+pub mod tempos;
 pub mod traktor;
 pub mod unknown;

@@ -9,7 +9,7 @@ impl Planner {
     pub fn changed(&mut self, cx: &mut Context<Self>) {
         self.changed_with(None, cx);
     }
-    fn changed_with(&mut self, grid: Option<GridChange>, cx: &mut Context<Self>) {
+    pub(super) fn changed_with(&mut self, grid: Option<GridChange>, cx: &mut Context<Self>) {
         self.keep_head();
         self.commit(grid, cx);
         self.refresh(cx);

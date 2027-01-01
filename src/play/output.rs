@@ -203,6 +203,7 @@ mod tests {
         let part = Part {
             file: "a".into(),
             repeats: Default::default(),
+            tempos: Default::default(),
             speed: crate::music::speed::SpeedCurve::constant(1.0),
             at: 0.0,
             from: 0.0,

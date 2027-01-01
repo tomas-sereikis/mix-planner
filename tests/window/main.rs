@@ -1,6 +1,7 @@
 //! Drives the whole window with the author's own library, or else a made-up one, without a screen and without a sound.
 //! It has a `main` of its own, for macOS wants the text system made on the main thread. Every scenario runs in a process
 //! of its own, several at once. `cargo test --test window -- zoom` runs one of them.
+mod changes;
 mod demo;
 mod desk;
 mod editing;
@@ -16,7 +17,7 @@ use std::process::{Command, Stdio};
 use std::sync::Mutex;
 
 type Scenario = (&'static str, fn());
-const ALL: &[&[Scenario]] = &[editing::ALL, loops::ALL, listing::ALL, files::ALL, folders::ALL, playing::ALL];
+const ALL: &[&[Scenario]] = &[editing::ALL, changes::ALL, loops::ALL, listing::ALL, files::ALL, folders::ALL, playing::ALL];
 /// Has the scenarios run with the made-up library also where the real one is
 const MADE_UP: &str = "MIXPLANNER_MADE_UP";
 

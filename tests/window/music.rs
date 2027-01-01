@@ -97,9 +97,18 @@ pub fn make() -> Home {
     home
 }
 
+/// One that goes over from 140 to 150 in a break
+pub fn changing() -> Pcm {
+    let (mut first, second) = (song_of(140.0, "khaab"), song_of(150.0, "aabak"));
+    first.data.extend(second.data);
+    first
+}
 fn song(bpm: f64) -> Pcm {
+    song_of(bpm, FORM)
+}
+fn song_of(bpm: f64, form: &str) -> Pcm {
     let beat = 60.0 / bpm;
-    let mut out = vec![0f32; ((FORM.len() as f64 * 32.0 * beat + GRID + 1.0) * RATE) as usize];
+    let mut out = vec![0f32; ((form.len() as f64 * 32.0 * beat + GRID + 1.0) * RATE) as usize];
     let mut put = |second: f64, seconds: f64, wave: &dyn Fn(f64, usize) -> f64| {
         let from = (second * RATE).round() as usize;
         for (i, x) in out[from..].iter_mut().take((seconds * RATE) as usize).enumerate() {
@@ -107,7 +116,7 @@ fn song(bpm: f64) -> Pcm {
         }
     };
     let turn = std::f64::consts::TAU;
-    for (p, part) in FORM.chars().enumerate() {
+    for (p, part) in form.chars().enumerate() {
         for b in 0..32 {
             let at = GRID + (p * 32 + b) as f64 * beat;
             let note = 55.0 * [1.0, 1.189, 1.335, 0.891][b / 8];

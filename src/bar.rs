@@ -78,6 +78,7 @@ impl Planner {
             .child(self.tempo_buttons(bar, cx))
             .children(self.clip_menu(cx))
             .children(self.volume_menu(cx))
+            .children(self.tempo_menu(cx))
             .children(self.cut_menu(cx))
             .children(self.key_menu(cx))
     }

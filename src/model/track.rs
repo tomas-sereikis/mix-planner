@@ -1,12 +1,14 @@
 use super::EPS;
 use crate::music::library;
+use crate::music::tempos::Tempos;
 use serde::Deserialize;
 use std::borrow::Cow;
 
 /// Beats between two of the lines that everything is lined up by
 pub const PHRASE: usize = 32;
 
-/// A track with a known tempo, and its grid of beats, bars and 32-beat phrases in its own seconds
+/// A track with a known tempo, and its grid of beats, bars and 32-beat phrases. Its seconds are even ones: in them every beat
+/// is as long as at `bpm`, also when the track changes its tempo on the way. With one tempo they are its own
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct Track {
     pub file: String,
@@ -15,7 +17,9 @@ pub struct Track {
     pub bpm: f64,
     /// Open Key, e.g. "8m"; empty when unknown
     pub key: String,
-    /// Seconds
+    /// The one it begins with, if there are several
+    #[serde(default)]
+    pub tempos: Tempos,
     pub len: f64,
     /// Second of a downbeat
     pub grid: Option<f64>,
@@ -43,14 +47,18 @@ impl Track {
     /// None: its tempo is not known
     pub fn of(t: &library::Track) -> Option<Self> {
         let (file, title, artist, key) = (t.file.clone(), t.title.clone(), t.artist.clone(), t.key.clone());
+        let tempos = t.tempos.clone().unwrap_or_default();
+        let bpm = t.bpm?;
+        let (known, first) = (bpm, tempos.ends().map_or(bpm, |e| e.0));
         Some(Self {
             file,
             title,
             artist,
-            bpm: t.bpm?,
+            bpm: first,
             key,
-            len: t.len,
-            grid: t.grid,
+            len: tempos.curve(first).place_at(t.len),
+            grid: t.grid.filter(|_| (known - first).abs() < 0.1),
+            tempos,
             phrases: Vec::new(),
             confidence: None,
             corrected: false,
@@ -115,8 +123,19 @@ impl Track {
         (after, beat.rem_euclid(PHRASE as f64) as usize)
     }
 
+    /// The second of its file that is heard at one of its even ones, and back
+    pub fn own(&self, second: f64) -> f64 {
+        self.tempos.curve(self.bpm).time_of(second)
+    }
+    pub fn even(&self, own: f64) -> f64 {
+        self.tempos.curve(self.bpm).place_at(own)
+    }
+
     /// A 32 begins at this second, and the beats go by it; the track is then taken as correct
     pub fn set_one(&mut self, second: f64) {
+        if !self.tempos.0.is_empty() {
+            return self.set_one_of_part(second);
+        }
         let long = PHRASE as f64 * self.beat();
         let first = second.rem_euclid(long);
         self.phrases = (0..).map(|i| first + f64::from(i) * long).take_while(|x| *x <= self.len + EPS).collect();

@@ -1,6 +1,7 @@
 //! The open mix with everything that can be done to it, and the list of what could go into it.
 //! The views only show this and call its commands.
 mod carrying;
+mod changing;
 mod commands;
 mod document;
 mod exporting;
@@ -76,6 +77,8 @@ pub enum Menu {
     Key(KeyOf, Point<Pixels>),
     /// How loud a clip is
     Volume(u64, Point<Pixels>),
+    /// Of a clip that changes its tempo
+    Tempo(u64, Point<Pixels>),
 }
 pub struct Planner {
     backend: Backend,
@@ -90,6 +93,9 @@ pub struct Planner {
     pub failed: HashSet<String>,
     /// The tempo or key of some tracks is being worked out
     measuring: Option<Task<()>>,
+    /// Changes of tempo are looked for, and where that was tried already
+    looking: Option<Task<()>>,
+    tried: HashSet<String>,
     pub rows: Rows,
     pub list: Listing,
     pub mixes: Vec<MixSummary>,
@@ -161,6 +167,8 @@ impl Planner {
             waves: HashMap::new(),
             failed: HashSet::new(),
             measuring: None,
+            looking: None,
+            tried: HashSet::new(),
             rows: Rows::default(),
             list: Listing::new(memory.key_choice, memory.offer_after),
             mixes: Vec::new(),

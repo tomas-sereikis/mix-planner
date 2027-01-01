@@ -28,10 +28,12 @@ impl Planner {
         }
         for j in 0..self.mix.clips.len() {
             let track = self.mix.clips[j].track.clone();
-            let moved = self.moved_to(&track.file, track.len);
+            let moved = self.moved_to(&track.file, track.own(track.len));
             let file = moved.as_ref().unwrap_or(&track.file);
             if let Some(found) = self.playable(file).filter(|_| moved.is_some() || track.guessed) {
-                self.mix.clips[j].track = found;
+                let clip = &mut self.mix.clips[j];
+                clip.track = found;
+                clip.count_anew(&track, true);
             }
         }
         self.mark_gone();

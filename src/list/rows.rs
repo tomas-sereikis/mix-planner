@@ -2,7 +2,9 @@ use super::by_semitones;
 use crate::model::search::{Match, SortBy};
 use crate::model::{relate, transposed, KeyRelation};
 use crate::music::library::Track;
+use crate::music::tempos::Tempos;
 use crate::planner::{KeyOf, Menu, Planner};
+use crate::timeline::short;
 use crate::ui::controls::{raised, tip};
 use crate::ui::icons::{icon, Icon};
 use crate::ui::look::{self, faint, key_tone};
@@ -19,7 +21,7 @@ const NEW_FOR: i64 = 30 * 86_400;
 const GOLD: u32 = 0xe8b33a;
 
 /// Widths of the columns after the title and the waveform, which share what is left
-const BPM: f32 = 60.0;
+const BPM: f32 = 66.0;
 const KEY: f32 = 56.0;
 const STARS: f32 = 92.0;
 const PLAYS: f32 = 58.0;
@@ -49,6 +51,14 @@ fn date(seconds: i64) -> String {
     let month = (5 * rest + 2) / 153;
     let (d, m) = (rest - (153 * month + 2) / 5 + 1, if month < 10 { month + 3 } else { month - 9 });
     format!("{:04}-{m:02}-{d:02}", era * 400 + year + i64::from(m <= 2))
+}
+
+/// Both tempos of a track that changes it on the way
+fn tempo(track: &Track) -> Div {
+    match track.tempos.as_ref().and_then(Tempos::ends) {
+        Some((first, last)) => cell(BPM).text_right().text_size(px(13.0)).text_color(rgb(look::ENERGY)).child(format!("{}→{}", short(first), short(last))),
+        None => cell(BPM).text_right().child(track.bpm.map_or("NO BPM".into(), |b| format!("{b:.1}"))),
+    }
 }
 
 impl Planner {
@@ -143,7 +153,7 @@ impl Planner {
             .child(self.cover(i, track, heard, cx))
             .child(self.names(track))
             .child(self.wave(i, track, heard, cx))
-            .child(cell(BPM).text_right().child(track.bpm.map_or("NO BPM".into(), |b| format!("{b:.1}"))))
+            .child(tempo(track))
             .child(self.key(i, track, found.relation, cx))
             .child(self.stars(i, track, cx))
             .child(cell(PLAYS).text_right().text_color(quiet).child(if track.plays > 0 { track.plays.to_string() } else { String::new() }))

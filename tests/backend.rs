@@ -64,6 +64,7 @@ fn heard(p: &Path, speed: &SpeedCurve) -> Vec<f64> {
     let part = Part {
         file: p.to_string_lossy().into(),
         repeats: Default::default(),
+        tempos: Default::default(),
         speed: speed.clone(),
         at: 0.0,
         from: 0.0,

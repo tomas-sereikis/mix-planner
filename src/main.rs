@@ -49,7 +49,13 @@ fn open(cx: &mut App) -> Result<(), String> {
         inactive_frame_interval: None,
         ..WindowOptions::default()
     };
-    cx.open_window(options, move |window, cx| Screen::open(backend, window, cx)).detach_and_log_err(cx);
+    cx.open_window(options, move |window, cx| {
+        let screen = Screen::open(backend, window, cx);
+        let planner = screen.read(cx).planner().clone();
+        planner.update(cx, mix_planner::planner::Planner::look_for_changes);
+        screen
+    })
+    .detach_and_log_err(cx);
     Ok(())
 }
 

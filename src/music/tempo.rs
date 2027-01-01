@@ -8,12 +8,12 @@ const TEMPOS: std::ops::Range<f64> = 88.0..176.0;
 const WHOLE: f64 = 0.5;
 
 /// Attacks in the lows, mids and highs, each band made to count as much as another
-struct Attacks(Vec<Vec<f64>>);
+pub(super) struct Attacks(Vec<Vec<f64>>);
 
 impl Attacks {
-    const HOP: usize = 128;
+    pub(super) const HOP: usize = 128;
 
-    fn new(x: &[f32]) -> Self {
+    pub(super) fn new(x: &[f32]) -> Self {
         let bands = [(35.0, 150.0), (150.0, 1500.0), (1500.0, 9000.0)].iter().filter_map(|&(lo, hi)| {
             let e = rms(&band(x, lo, hi), Self::HOP);
             let rises: Vec<f32> = (0..e.len()).map(|i| if i < 2 { 0.0 } else { (e[i] - e[i - 2]).max(0.0) }).collect();
@@ -24,22 +24,28 @@ impl Attacks {
         });
         Self(bands.collect())
     }
+    /// Of all bands together
+    pub(super) fn sum(&self) -> Vec<f32> {
+        let count = self.0.first().map_or(0, Vec::len);
+        (0..count).map(|i| self.0.iter().map(|band| band[i]).sum::<f64>() as f32).collect()
+    }
     /// How well the attacks fall on the beats, eighths and sixteenths of a tempo
     fn fit(&self, bpm: f64) -> f64 {
         let cycles = bpm / 60.0 * Self::HOP as f64 / f64::from(SR);
-        self.0.iter().map(|a| [1.0, 2.0, 4.0].iter().map(|times| Self::strength(a, times * cycles)).sum::<f64>()).sum()
+        self.0.iter().map(|a| [1.0, 2.0, 4.0].iter().map(|times| strength(a, times * cycles)).sum::<f64>()).sum()
     }
-    /// How strongly something repeats `cycles` times a step
-    fn strength(v: &[f64], cycles: f64) -> f64 {
-        let (turn_s, turn_c) = (TAU * cycles).sin_cos();
-        let (mut s, mut c, mut re, mut im) = (0.0, 1.0, 0.0, 0.0);
-        for v in v {
-            re += v * c;
-            im += v * s;
-            (s, c) = (s * turn_c + c * turn_s, c * turn_c - s * turn_s);
-        }
-        re.hypot(im)
+}
+
+/// How strongly something repeats `cycles` times a step
+pub(super) fn strength(v: &[f64], cycles: f64) -> f64 {
+    let (turn_s, turn_c) = (TAU * cycles).sin_cos();
+    let (mut s, mut c, mut re, mut im) = (0.0, 1.0, 0.0, 0.0);
+    for v in v {
+        re += v * c;
+        im += v * s;
+        (s, c) = (s * turn_c + c * turn_s, c * turn_c - s * turn_s);
     }
+    re.hypot(im)
 }
 
 /// The tempo of a track nothing is known about; None: it has no beat

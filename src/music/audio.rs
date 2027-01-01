@@ -1,5 +1,4 @@
 //! Decoding. Analysis and playback use the same decoder, so a grid always lines up with what is heard.
-use super::speed::SpeedCurve;
 use signalsmith_stretch::Stretch;
 use std::fs::File;
 use std::path::Path;
@@ -10,6 +9,17 @@ use symphonia::core::formats::{FormatOptions, SeekMode, SeekTo};
 use symphonia::core::io::MediaSourceStream;
 use symphonia::core::meta::MetadataOptions;
 use symphonia::core::probe::Hint;
+
+/// How a sound is gone through
+pub trait Way {
+    /// The second of the sound that is heard after that time, and back
+    fn place_at(&self, time: f64) -> f64;
+    fn time_of(&self, place: f64) -> f64;
+    /// If it never changes, and neither does the pitch
+    fn only_speed(&self) -> Option<f64>;
+    /// By how much it is higher at that time
+    fn semitones(&self, time: f64) -> i32;
+}
 
 pub struct Pcm {
     pub rate: u32,
@@ -115,31 +125,27 @@ impl Pcm {
             .collect()
     }
 
-    /// Faster or slower with the pitch kept (key lock). What was at `t` seconds is then at `speed.time_of(t)`.
-    pub fn at_speed(self, speed: &SpeedCurve) -> Self {
-        self.at_speed_and_pitch(speed, |_| 0, false)
-    }
-    /// The same, and at each second so many semitones higher. `shifted`: whether it is anywhere
-    pub fn at_speed_and_pitch(self, speed: &SpeedCurve, semitones: impl Fn(f64) -> i32, shifted: bool) -> Self {
+    /// Faster or slower with the pitch kept (key lock), or changed
+    pub fn stretched(self, way: &impl Way) -> Self {
         // Chosen with `cargo run --example keylock`: the library's own preset puts bass notes up to half a semitone off
         let ms = |n: usize| self.rate as usize * n / 1000;
         let mut stretch = Stretch::new(2, ms(200), ms(40));
-        let frames = (speed.time_of(self.seconds()) * self.rate as f64).round() as usize;
-        match speed.as_constant() {
-            Some(v) if (v - 1.0).abs() < 1e-6 && !shifted => self,
+        let frames = (way.time_of(self.seconds()) * self.rate as f64).round() as usize;
+        match way.only_speed() {
+            Some(v) if (v - 1.0).abs() < 1e-6 => self,
             // Too short to stretch
             _ if frames <= 2 * stretch.output_latency() => self,
-            Some(_) if !shifted => {
+            Some(_) => {
                 let mut data = vec![0.0; frames * 2];
                 stretch.exact(&self.data, &mut data);
                 Self { rate: self.rate, data }
             }
-            _ => self.in_steps(speed, semitones, &mut stretch, frames),
+            None => self.in_steps(way, &mut stretch, frames),
         }
     }
 
     /// In small steps, each at the speed and pitch of its place
-    fn in_steps(self, speed: &SpeedCurve, semitones: impl Fn(f64) -> i32, stretch: &mut Stretch, frames: usize) -> Self {
+    fn in_steps(self, way: &impl Way, stretch: &mut Stretch, frames: usize) -> Self {
         const STEP: usize = 1024;
         /// Above this the overtones are moved along instead of multiplied: hats stay hats
         const TONAL: f32 = 8000.0;
@@ -149,15 +155,15 @@ impl Pcm {
         input.resize(input.len() + (ahead + 2 * STEP) * 2 * 6, 0.0);
         let last = input.len() / 2;
         // Input wanted once `n` frames have come out
-        let fed = |n: usize| ((speed.place_at(n as f64 / rate) * rate).round().max(0.0) as usize + ahead).min(last);
+        let fed = |n: usize| ((way.place_at(n as f64 / rate) * rate).round().max(0.0) as usize + ahead).min(last);
         let mut out = vec![0.0; (frames + late) * 2];
-        let mut now = semitones(speed.place_at(0.0));
+        let mut now = way.semitones(0.0);
         let limit = Some(TONAL / rate as f32);
         stretch.set_transpose_factor_semitones(now as f32, limit);
         stretch.seek(&input[..fed(0) * 2], (fed(STEP) - fed(0)) as f64 / STEP as f64);
         for from in (0..frames).step_by(STEP) {
             let to = (from + STEP).min(frames);
-            let wanted = semitones(speed.place_at((from + STEP / 2) as f64 / rate));
+            let wanted = way.semitones((from + STEP / 2) as f64 / rate);
             if wanted != now {
                 now = wanted;
                 stretch.set_transpose_factor_semitones(now as f32, limit);

@@ -131,6 +131,9 @@ impl Planner {
                 cx,
                 move |me, found, cx| match found {
                     Ok((track, wave)) => {
+                        if let Some(listed) = me.track_mut(&file).filter(|t| t.tempos.is_none() || !track.tempos.0.is_empty()) {
+                            listed.tempos = Some(track.tempos.clone());
+                        }
                         me.waves.insert(file.clone(), Arc::new(wave));
                         me.mix.regrid(&track);
                         me.grids.insert(file, track);
@@ -157,6 +160,9 @@ impl Planner {
     }
     /// A grid was moved by hand, or that was undone
     pub(super) fn keep_grid(&mut self, track: Track, cx: &mut Context<Self>) {
+        if let Some((wave, true)) = self.waves.get(&track.file).map(|w| w.along(&track)) {
+            self.waves.insert(track.file.clone(), Arc::new(wave));
+        }
         self.grids.insert(track.file.clone(), track.clone());
         self.in_background(move |backend| backend.save_grid(&track), cx, |_, (), _| ());
     }

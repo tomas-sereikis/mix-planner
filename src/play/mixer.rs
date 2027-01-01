@@ -316,6 +316,7 @@ mod tests {
         Part {
             file: file.into(),
             repeats: Default::default(),
+            tempos: Default::default(),
             speed: crate::music::speed::SpeedCurve::constant(1.0),
             at,
             from,

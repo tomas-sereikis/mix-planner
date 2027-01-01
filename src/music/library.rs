@@ -1,4 +1,5 @@
 //! The tracks of a music folder: the tags of its files joined with what DJ software knows about them. Read-only.
+use super::tempos::Tempos;
 use super::traktor::Known;
 use lofty::file::{AudioFile, TaggedFileExt};
 use lofty::prelude::{Accessor, ItemKey};
@@ -27,6 +28,9 @@ pub struct Track {
     pub hidden: bool,
     /// Its tempo or key was not known anywhere, so this app worked it out
     pub measured: bool,
+    /// How its tempo changes on the way; none: nobody has looked yet
+    #[serde(default)]
+    pub tempos: Option<Tempos>,
     /// Its folder cannot be reached now, e.g. the disk is not connected
     pub away: bool,
 }

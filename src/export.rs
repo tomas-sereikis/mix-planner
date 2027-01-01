@@ -1,5 +1,6 @@
 //! What a mix can be exported as, and playlists for DJ software. Each is a file of its own; no collection is touched.
 use crate::model::Mix;
+use crate::music::tempos::Change;
 use serde::{Deserialize, Serialize};
 use std::fmt::Write;
 use std::path::Path;
@@ -46,8 +47,9 @@ impl Format {
 }
 
 fn playlist(mix: &Mix) -> String {
-    let line =
-        |c: &crate::model::Clip| format!("#EXTINF:{},{} - {}\n{}\n", c.track.len.round(), one_line(&c.track.artist), one_line(&c.track.title), c.track.file);
+    let line = |c: &crate::model::Clip| {
+        format!("#EXTINF:{},{} - {}\n{}\n", c.track.own(c.track.len).round(), one_line(&c.track.artist), one_line(&c.track.title), c.track.file)
+    };
     format!("#EXTM3U\n{}", mix.clips.iter().map(line).collect::<String>())
 }
 fn one_line(text: &str) -> String {
@@ -110,13 +112,17 @@ fn rekordbox(name: &str, mix: &Mix) -> String {
             id + 1,
             escaped(&t.title),
             escaped(&t.artist),
-            t.len.round(),
+            t.own(t.len).round(),
             t.bpm,
             musical(&t.key),
             escaped(&location(file))
         );
         if let Some(grid) = t.grid {
-            let _ = writeln!(tracks, r#"      <TEMPO Inizio="{grid:.3}" Bpm="{:.2}" Metro="4/4" Battito="1"/>"#, t.bpm);
+            // Between two tempos an even one, by which the beats come out
+            let between = |c: &Change| [(c.from, c.beats * 60.0 / (c.to - c.from)), (c.to, c.after)];
+            for (from, bpm) in [(t.own(grid), t.bpm)].into_iter().chain(t.tempos.0.iter().flat_map(between)) {
+                let _ = writeln!(tracks, r#"      <TEMPO Inizio="{from:.3}" Bpm="{bpm:.2}" Metro="4/4" Battito="1"/>"#);
+            }
         }
         for (label, second) in places().flat_map(|(j, _)| cues(mix, j)) {
             let _ = writeln!(tracks, r#"      <POSITION_MARK Name="{label}" Type="0" Start="{second:.3}" Num="-1"/>"#);
@@ -148,8 +154,8 @@ fn rekordbox(name: &str, mix: &Mix) -> String {
 /// Where clip j starts, takes the bass over, gives way to the next one and is gone, in seconds of its track
 fn cues(mix: &Mix, j: usize) -> Vec<(&'static str, f64)> {
     let clip = &mix.clips[j];
-    let place = |second: f64| mix.to_track(clip, second).clamp(0.0, clip.track.len);
-    let mut cues = vec![("In", clip.from)];
+    let place = |second: f64| clip.track.own(mix.to_track(clip, second).clamp(0.0, clip.track.len));
+    let mut cues = vec![("In", clip.track.own(clip.from))];
     if j > 0 && clip.overlap > 0.0 {
         cues.push(("Swap in", place(mix.swap_second(j))));
     }
@@ -157,7 +163,7 @@ fn cues(mix: &Mix, j: usize) -> Vec<(&'static str, f64)> {
         cues.push(("Next in", place(next.start)));
         cues.push(("Swap out", place(mix.swap_second(j + 1))));
     }
-    cues.push(("Out", clip.to));
+    cues.push(("Out", clip.track.own(clip.to)));
     cues
 }
 
@@ -212,6 +218,7 @@ mod tests {
                 confidence: None,
                 corrected: false,
                 loudness: None,
+                tempos: Default::default(),
                 gone: false,
                 guessed: false,
             };

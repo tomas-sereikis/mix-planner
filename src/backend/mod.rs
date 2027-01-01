@@ -1,5 +1,6 @@
 //! The files behind the app: the library with the user's own marks, saved mixes, and what the analysis found out.
 //! Everything here may take a while, so it is called away from the window.
+mod changing;
 mod exporting;
 mod library;
 mod permits;
@@ -10,10 +11,12 @@ mod waves;
 use crate::model::{Document, History, Track};
 use crate::music::library::{cover, Track as Listed};
 use crate::music::sounds::{Alike, Sounds};
+use crate::music::tempos::Tempos;
 use crate::music::unknown::Unknown;
 use crate::music::{audio, beatgrid};
 use crate::play::{Kind, Player};
 use crate::store::{self, MixSummary, Store};
+use changing::Changing;
 use exporting::Exported;
 pub use exporting::{Export, Work};
 pub use library::{Collection, Library};
@@ -61,6 +64,7 @@ struct Inside {
     marks: Mutex<HashMap<String, Mark>>,
     sounds: Arc<Sounds>,
     unknown: Arc<Unknown>,
+    changing: Changing,
     player: Player,
     heavy: Slots,
 }
@@ -70,6 +74,9 @@ struct Inside {
 struct Correction {
     grid: f64,
     phrases: Vec<f64>,
+    /// Missing: it was made when nobody knew that a tempo may change
+    #[serde(default)]
+    tempos: Option<Tempos>,
 }
 /// The user's own stars and hidden tracks. Traktor's collection is never written to
 #[derive(Clone, Default, Serialize, Deserialize)]
@@ -113,6 +120,8 @@ impl Backend {
             let dir = folders.cache.join(kind);
             std::fs::create_dir_all(&dir).map_err(|e| format!("Cannot create {}: {e}", dir.display()))?;
         }
+        let tempos = folders.data.join("tempos");
+        std::fs::create_dir_all(&tempos).map_err(|e| format!("Cannot create {}: {e}", tempos.display()))?;
         // Older versions kept them in the cache
         let (kept, old) = (folders.data.join("unknown"), folders.cache.join("unknown"));
         if !kept.exists() {
@@ -134,6 +143,7 @@ impl Backend {
             folders,
             sounds: Arc::default(),
             unknown: Arc::default(),
+            changing: Changing::default(),
             player: Player::new(output),
             heavy: Slots(Mutex::new(3), Condvar::new()),
         })))
@@ -190,7 +200,7 @@ impl Backend {
     pub fn save_grid(&self, track: &Track) -> Result<(), String> {
         let mut grids = self.0.grids.lock().unwrap();
         match track.grid.filter(|_| track.corrected) {
-            Some(grid) => drop(grids.insert(track.file.clone(), Correction { grid, phrases: track.phrases.clone() })),
+            Some(grid) => drop(grids.insert(track.file.clone(), Correction { grid, phrases: track.phrases.clone(), tempos: Some(track.tempos.clone()) })),
             None => drop(grids.remove(&track.file)),
         }
         self.write_grids(&grids)

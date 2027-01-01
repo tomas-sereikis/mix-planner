@@ -1,7 +1,7 @@
 use super::hit::{Button, Hit};
 use super::loops::{LoopPart, Tool};
 use crate::model::{Edge, Mix, PlacedTempo};
-use crate::planner::{KeyOf, Moved, Planner, Shown, REDRAW_EVERY};
+use crate::planner::{KeyOf, Menu, Moved, Planner, Shown, REDRAW_EVERY};
 use gpui::Context;
 
 /// Pixels the mouse may move and still be a click
@@ -211,12 +211,13 @@ impl Planner {
                     self.mix.remove_turn(j, i);
                     self.changed(cx);
                 }
-                (Hit::Volume(_) | Hit::Cut(..) | Hit::Button(_, Button::Key), _) => {
+                (Hit::Volume(_) | Hit::Tempo(_) | Hit::Cut(..) | Hit::Button(_, Button::Key), _) => {
                     let place = self.view.origin + gpui::point(gpui::px(at.0 as f32), gpui::px(at.1 as f32 + 14.0));
                     match hold.hit {
                         Hit::Cut(j, i) => self.open_cut((j, i), place, cx),
                         Hit::Button(j, _) => self.open_key_menu(KeyOf::Clip(self.mix.clips[j].id), place, cx),
                         Hit::Volume(j) => self.open_volume(self.mix.clips[j].id, place, cx),
+                        Hit::Tempo(j) => self.menu = Some(Menu::Tempo(self.mix.clips[j].id, place)),
                         _ => (),
                     }
                 }

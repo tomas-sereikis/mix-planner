@@ -1,4 +1,5 @@
 //! The mix on two lanes, painted anew at every frame from the model.
+mod changes;
 mod cuts;
 mod hit;
 mod keys;
@@ -14,6 +15,7 @@ mod titles;
 mod volume;
 mod wave;
 
+pub use changes::short;
 pub use hit::{Button, Hit};
 pub use loops::{Looping, Tool};
 pub use mouse::Hold;
@@ -134,7 +136,7 @@ impl Planner {
             Hit::Clip(_) | Hit::TempoPoint(_) if held.is_some() => CursorStyle::ClosedHand,
             Hit::TempoPoint(_) => CursorStyle::OpenHand,
             Hit::Clip(j) if j > 0 => CursorStyle::OpenHand,
-            Hit::Button(..) | Hit::Playhead | Hit::Cut(..) | Hit::Loop(..) | Hit::Overlap(_) => CursorStyle::PointingHand,
+            Hit::Button(..) | Hit::Tempo(_) | Hit::Playhead | Hit::Cut(..) | Hit::Loop(..) | Hit::Overlap(_) => CursorStyle::PointingHand,
             Hit::Ruler => CursorStyle::IBeam,
             Hit::Bars(_) => CursorStyle::Crosshair,
             Hit::TempoLine => CursorStyle::DragCopy,

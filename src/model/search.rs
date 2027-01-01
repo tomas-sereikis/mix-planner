@@ -2,6 +2,7 @@
 use super::{relate, KeyRelation};
 use crate::music::library::Track;
 use crate::music::sounds::Alike;
+use crate::music::tempos::Tempos;
 use serde::{Deserialize, Serialize};
 use std::cmp::Reverse;
 use std::collections::{HashMap, HashSet};
@@ -96,7 +97,10 @@ pub fn search(tracks: &[Track], texts: &[String], criteria: &Criteria) -> Vec<Ma
     let mut found = Vec::new();
     for (index, track) in tracks.iter().enumerate().filter(|(_, t)| criteria.passes(t)) {
         let relation = criteria.key.map_or(KeyRelation::Clash, |key| relate(key, &track.key));
-        let distance = track.bpm.map_or(999.0, |bpm| (bpm - criteria.bpm).abs() / criteria.bpm * 100.0);
+        // One that changes its tempo goes with each of the two
+        let ends = track.tempos.as_ref().and_then(Tempos::ends).map(|(first, last)| [first, last]);
+        let tempos = ends.into_iter().flatten().chain(track.bpm);
+        let distance = tempos.map(|bpm| (bpm - criteria.bpm).abs() / criteria.bpm * 100.0).fold(999.0, f64::min);
         let fits = if words.is_empty() { criteria.only.is_some() || criteria.fits(relation, distance) } else { words.iter().all(|w| texts[index].contains(w)) };
         if fits {
             found.push(Match { index, relation, distance });

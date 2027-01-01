@@ -36,6 +36,8 @@ pub enum Hit {
     Button(usize, Button),
     /// How loud a clip is, in its title line
     Volume(usize),
+    /// That a clip changes its tempo, in its title line
+    Tempo(usize),
     /// The clip, which of its loops, and what of it
     Loop(usize, usize, LoopPart),
     /// Where something is cut out of a clip
@@ -56,6 +58,7 @@ impl Hit {
             Self::Clip(j)
             | Self::Bars(j)
             | Self::Volume(j)
+            | Self::Tempo(j)
             | Self::Overlap(j)
             | Self::Edge(j, _)
             | Self::Swap(j)
@@ -165,7 +168,7 @@ impl Planner {
             (left..=right).contains(&x) && (lanes.top(j)..lanes.top(j) + lanes.lane).contains(&y)
         })
     }
-    /// The key or volume in a title line. The line of the bass swap may run over it
+    /// The key, tempo or volume in a title line. The line of the bass swap may run over it
     fn sign_hit(&self, x: f64, y: f64, lanes: Lanes) -> Option<Hit> {
         let j = self.clip_at(x, y, lanes).filter(|&j| y < lanes.top(j) + HEADER && x < buttons(&self.mix, &self.view, j).0)?;
         let on_sign = |&&(hit, left, right): &&KeyPlace| hit.clip() == Some(j) && (left..right).contains(&x);
