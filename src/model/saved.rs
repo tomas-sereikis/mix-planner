@@ -21,6 +21,14 @@ struct SavedEq {
     mid: SavedLevels,
     high: SavedLevels,
 }
+/// What has to be known of a track to lay it out, also when its file cannot be found or nobody knows it any more
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+struct Facts {
+    bpm: f64,
+    len: f64,
+    key: String,
+    grid: Option<f64>,
+}
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SavedClip {
     pub file: String,
@@ -39,6 +47,9 @@ pub struct SavedClip {
     eq: SavedEq,
     #[serde(default)]
     trimmed: bool,
+    /// Not in mixes saved by older versions
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    track: Option<Facts>,
     #[serde(default)]
     tempo: Vec<TempoPoint>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -165,35 +176,35 @@ impl Snapshot {
     pub fn of(name: &str, maybe: &[String], mix: &Mix) -> Self {
         Self { name: name.into(), tempo: mix.tempo, clips: mix.clips.iter().map(SavedClip::of).collect(), maybe: maybe.to_vec() }
     }
+    /// Whether it can be laid out without the library
+    pub fn knows_its_tracks(&self) -> bool {
+        self.clips.iter().all(|c| c.track.is_some())
+    }
     /// `new`: where a file is now, if it was moved
     pub fn move_files(&mut self, new: &impl Fn(&str) -> Option<String>) {
         let files = self.clips.iter_mut().map(|c| &mut c.file).chain(&mut self.maybe);
         files.for_each(|f| *f = new(f).unwrap_or_else(|| std::mem::take(f)));
     }
-    /// Clips whose file is gone are left out and returned
-    pub fn load(&self, find: impl Fn(&str) -> Option<Track>) -> (Mix, Vec<SavedClip>) {
+    /// Every clip keeps its place, also one that `find` does not know
+    pub fn load(&self, find: impl Fn(&str) -> Option<Track>) -> Mix {
         let mut mix = Mix::default();
         mix.tempo = self.tempo;
-        let mut missing = Vec::new();
-        for s in &self.clips {
-            match find(&s.file) {
-                Some(track) => mix.clips.push(s.load(track)),
-                None => missing.push(s.clone()),
-            }
-        }
+        mix.clips = self.clips.iter().map(|s| s.load(find(&s.file), self.tempo)).collect();
         mix.layout();
-        (mix, missing)
+        mix
     }
 }
 impl SavedClip {
     fn of(clip: &Clip) -> Self {
         let [low, mid, high, volume] = clip.levels.map(SavedLevels::of);
-        let Track { file, title, artist, .. } = clip.track.clone();
+        let Track { file, title, artist, bpm, len, key, grid, guessed, .. } = clip.track.clone();
+        let track = (!guessed).then_some(Facts { bpm, len, key, grid });
         let (from, to, ov, swap, trimmed, tempo) = (clip.from, clip.to, clip.overlap, clip.swap, clip.trimmed, clip.tempo.clone());
         Self {
             file,
             title,
             artist,
+            track,
             from,
             to,
             ov,
@@ -209,7 +220,36 @@ impl SavedClip {
             turns: clip.turns.clone(),
         }
     }
-    fn load(&self, track: Track) -> Clip {
+    /// Seconds of its track, if they were saved
+    pub fn track_length(&self) -> Option<f64> {
+        self.track.as_ref().map(|t| t.len)
+    }
+    /// The track as it was when the mix was saved, or else just something as long
+    fn remembered(&self, tempo: Option<f64>) -> Track {
+        let (bpm, len, key, grid) = match self.track.clone() {
+            Some(Facts { bpm, len, key, grid }) => (bpm, len, key, grid),
+            None => (tempo.unwrap_or(128.0), self.to, String::new(), Some(self.from)),
+        };
+        Track {
+            file: self.file.clone(),
+            title: self.title.clone(),
+            artist: self.artist.clone(),
+            bpm,
+            key,
+            len,
+            grid,
+            phrases: Vec::new(),
+            confidence: None,
+            corrected: false,
+            loudness: None,
+            gone: false,
+            guessed: self.track.is_none(),
+        }
+    }
+    fn load(&self, found: Option<Track>, tempo: Option<f64>) -> Clip {
+        // One that is not found cannot tell its ends either
+        let known = found.is_some();
+        let track = found.unwrap_or_else(|| self.remembered(tempo));
         let [low, mid, high, volume] = usual();
         let mut clip = Clip::new(track);
         clip.levels = [self.eq.low.over(low), self.eq.mid.over(mid), self.eq.high.over(high), self.volume.over(volume)];
@@ -220,9 +260,38 @@ impl SavedClip {
         clip.set_volume(self.gain);
         clip.semitones = self.semitones;
         clip.turns.clone_from(&self.turns);
-        if self.trimmed {
+        if self.trimmed || !known {
             (clip.from, clip.to) = (self.from, self.to);
         }
         clip
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::loops::tests::mix;
+    use super::*;
+
+    #[test]
+    fn a_mix_keeps_every_place_without_its_library() {
+        let mut mix = mix();
+        mix.set_overlap(1, 16.0);
+        let saved = Snapshot::of("Set", &[], &mix);
+        let places = |m: &Mix| m.clips.iter().map(|c| (c.track.file.clone(), c.from, c.to, c.start, c.end, c.overlap)).collect::<Vec<_>>();
+        let only_last = |file: &str| mix.clips.iter().map(|c| c.track.clone()).find(|t| t.file == file && file == "c");
+        for known in [saved.load(|_| None), saved.load(only_last)] {
+            assert_eq!(places(&known), places(&mix));
+            assert!(known.clips.iter().all(|c| !c.track.guessed));
+            assert!(Snapshot::of("Set", &[], &known) == saved, "and saving it again loses nothing");
+        }
+        // Saved by an older version: as good as can be, in the same order, and it is not taken for known
+        let mut old = serde_json::to_value(&saved).unwrap();
+        old["tempo"] = 120.0.into();
+        old["clips"].as_array_mut().unwrap().iter_mut().for_each(|c| drop(c.as_object_mut().unwrap().remove("track")));
+        let old: Snapshot = serde_json::from_value(old).unwrap();
+        let guessed = old.load(only_last);
+        assert_eq!(places(&guessed), places(&mix));
+        assert_eq!(guessed.clips.iter().map(|c| c.track.guessed).collect::<Vec<_>>(), [true, true, false]);
+        assert!(!Snapshot::of("Set", &[], &guessed).knows_its_tracks());
     }
 }

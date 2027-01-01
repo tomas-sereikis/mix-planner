@@ -63,6 +63,12 @@ impl Picture {
         }
         pen.within([strip.left, strip.top, strip.right - strip.left, strip.height], |pen| {
             strip.phrases(pen);
+            if clip.track.gone {
+                pen.rect([strip.left, strip.top, strip.right - strip.left, strip.height], faint(look::BAD, 0.16));
+                let note = format!("Missing: {} (was at {})", clip.track.title, clip.track.file);
+                pen.short(&note, strip.right - strip.left - 16.0, [strip.left + 8.0, strip.top, strip.height], letters(12.0, look::BAD).semibold());
+                return;
+            }
             let Some(wave) = self.waves.get(&clip.track.file) else {
                 let note = if self.failed.contains(&clip.track.file) { "Could not read this file" } else { "Analysing…" };
                 pen.text(note, [strip.left + 8.0, strip.top, strip.height], letters(11.0, 0x777777));

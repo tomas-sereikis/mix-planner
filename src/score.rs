@@ -16,7 +16,7 @@ pub struct Score(Vec<Entry>);
 
 impl Score {
     pub fn new(mix: &Mix) -> Self {
-        Self((0..mix.clips.len()).map(|j| Entry::new(mix, j)).collect())
+        Self((0..mix.clips.len()).filter(|&j| !mix.clips[j].track.is_silent()).map(|j| Entry::new(mix, j)).collect())
     }
     pub fn parts(&self) -> Vec<Part> {
         self.0.iter().map(|e| e.part.clone()).collect()
@@ -25,7 +25,7 @@ impl Score {
     pub fn near(mix: &Mix, head: f64, selected: usize) -> Vec<Part> {
         let near = |j: usize| {
             let clip = &mix.clips[j];
-            (clip.start <= head + 0.5 && clip.end > head) || j == selected || j + 1 == selected
+            !clip.track.is_silent() && ((clip.start <= head + 0.5 && clip.end > head) || j == selected || j + 1 == selected)
         };
         (0..mix.clips.len()).filter(|&j| near(j)).map(|j| Entry::new(mix, j).part).collect()
     }

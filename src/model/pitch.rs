@@ -136,6 +136,8 @@ mod tests {
             confidence: None,
             corrected: false,
             loudness: None,
+            gone: false,
+            guessed: false,
         };
         let mut mix = Mix::default();
         mix.add(track, 0);

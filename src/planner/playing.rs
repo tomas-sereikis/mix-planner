@@ -89,7 +89,7 @@ impl Planner {
         if self.mix.clips.is_empty() {
             return;
         }
-        let files: Vec<String> = self.mix.clips.iter().map(|c| c.track.file.clone()).collect();
+        let files: Vec<String> = self.mix.clips.iter().filter(|c| !c.track.is_silent()).map(|c| c.track.file.clone()).collect();
         if files.iter().any(|f| self.ask_to_open(f, cx)) {
             return;
         }

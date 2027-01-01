@@ -7,8 +7,16 @@ use std::collections::HashSet;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
-pub const ALL: &[(&str, fn())] =
-    &[("tree", tree), ("tree-tags", tags), ("first-run", first_run), ("disk", disk), ("closed", closed), ("same-names", same_names), ("moved", moved)];
+pub const ALL: &[(&str, fn())] = &[
+    ("tree", tree),
+    ("tree-tags", tags),
+    ("first-run", first_run),
+    ("disk", disk),
+    ("closed", closed),
+    ("same-names", same_names),
+    ("moved", moved),
+    ("gone", gone),
+];
 
 /// The folders under the library that the rows are from
 fn styles(desk: &mut Desk) -> HashSet<String> {
@@ -256,4 +264,59 @@ fn moved() {
     let mut desk = desk.reopen();
     check(&mut desk);
     let _ = std::fs::remove_dir_all(new);
+}
+
+/// A track that is not there, or that nobody knows any more, keeps its place in the mix
+fn gone() {
+    let music = made_up("gone");
+    let file = |name: &str| music.join("X").join(name);
+    for name in ["A - One.wav", "B - Two.wav", "C - Three.wav"] {
+        write_track(&file(name));
+    }
+    let mut desk = Desk::with_folders(made_up("gone-data"), &[&music.to_string_lossy()]);
+    desk.until("measuring", |p| p.tracks.len() == 3 && p.tracks.iter().all(|t| t.bpm.is_some()));
+    ["one", "two", "three"].into_iter().for_each(|t| desk.add(t));
+    desk.until("analysed", |p| p.mix.clips.iter().all(|c| p.waves.contains_key(&c.track.file)));
+    desk.overlap(1, 4.0);
+    desk.with(|p, cx| p.rename("Set", cx));
+    let places = |desk: &mut Desk| desk.mix().clips.iter().map(|c| (c.track.title.clone(), (c.start * 1e3).round(), (c.end * 1e3).round())).collect::<Vec<_>>();
+    let all = places(&mut desk);
+    assert_eq!(all.len(), 3);
+
+    // As if it was never measured: the mix knows the tempo itself
+    let again = std::fs::File::options().write(true).open(file("B - Two.wav")).unwrap();
+    again.set_modified(std::time::SystemTime::now() - std::time::Duration::from_secs(4000)).unwrap();
+    let mut desk = desk.reopen();
+    assert_eq!(places(&mut desk), all);
+    assert!(desk.mix().clips.iter().all(|c| !c.track.is_silent()) && desk.with(|p, _| p.message.is_empty()));
+
+    // Deleted while the mix is open
+    std::fs::remove_file(file("B - Two.wav")).unwrap();
+    desk.until("it is gone", |p| p.mix.clips[1].track.gone);
+    assert_eq!(places(&mut desk), all);
+    assert!(desk.with(|p, _| p.message.contains("its place is kept: Two")));
+    desk.click("fit");
+    desk.shot("gone");
+    // The rest plays, over the hole too, and an edit keeps it
+    desk.with(|p, cx| p.seek(p.mix.clips[1].start - 2.0, true, cx));
+    desk.wait(0.5);
+    assert!(desk.with(|p, _| p.sound.is_playing()));
+    desk.key("space");
+    desk.with(|p, cx| {
+        p.mix.clips[2].set_volume(-3.0);
+        p.changed(cx);
+        p.export_now(cx);
+    });
+    assert!(desk.with(|p, _| p.message.contains("would have a hole")));
+    let mut desk = desk.reopen();
+    assert_eq!((places(&mut desk), desk.mix().clips[1].track.gone, desk.mix().clips[2].volume), (all.clone(), true, -3.0));
+    desk.key("cmd-z");
+    assert_eq!((places(&mut desk), desk.mix().clips[2].volume), (all.clone(), 0.0));
+
+    // It comes back in another folder
+    write_track(&music.join("Y/B - Two.wav"));
+    desk.until("it is found", |p| !p.mix.clips[1].track.gone);
+    assert_eq!(places(&mut desk), all);
+    assert!(desk.mix().clips[1].track.file.contains("/Y/"));
+    let _ = std::fs::remove_dir_all(music);
 }

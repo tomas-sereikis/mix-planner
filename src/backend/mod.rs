@@ -113,6 +113,14 @@ impl Backend {
             let dir = folders.cache.join(kind);
             std::fs::create_dir_all(&dir).map_err(|e| format!("Cannot create {}: {e}", dir.display()))?;
         }
+        // Older versions kept them in the cache
+        let (kept, old) = (folders.data.join("unknown"), folders.cache.join("unknown"));
+        if !kept.exists() {
+            std::fs::create_dir_all(&kept).map_err(|e| format!("Cannot create {}: {e}", kept.display()))?;
+            for file in std::fs::read_dir(old).into_iter().flatten().flatten() {
+                let _ = std::fs::copy(file.path(), kept.join(file.file_name()));
+            }
+        }
         Ok(Self(Arc::new(Inside {
             settings: Mutex::new(Settings::read(&folders.data.join("settings.json"), &folders.home)),
             watch: Mutex::default(),

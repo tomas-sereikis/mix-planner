@@ -61,6 +61,7 @@ impl Desk {
             std::fs::create_dir_all(known.join(kind)).unwrap();
             let _ = std::os::unix::fs::symlink(known.join(kind), cache.join(kind));
         }
+        let _ = std::os::unix::fs::symlink(known.join("unknown"), data.join("unknown"));
         let backend = Backend::new(Folders { home, data: data.clone(), cache }, Kind::Pretend).unwrap();
         let text = gpui_platform::current_platform(true).text_system();
         let mut cx = HeadlessAppContext::with_platform(text, Arc::new(()), gpui_platform::current_headless_renderer);

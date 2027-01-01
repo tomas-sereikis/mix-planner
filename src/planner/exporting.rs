@@ -182,6 +182,9 @@ impl Planner {
         if self.exporting.set.formats.is_empty() {
             return self.say("Choose what to export first", cx);
         }
+        if let Some(title) = self.hole().map(String::from) {
+            return self.say(format!("{title} is missing: the mix would have a hole. Put the file back, or remove the track"), cx);
+        }
         if !self.is_analysed() {
             return self.say("The tracks are still being analysed, try again in a moment", cx);
         }
@@ -232,7 +235,7 @@ impl Planner {
     /// A mix without a name would be written over by the next one
     fn exports_itself(&self) -> bool {
         let set = &self.exporting.set;
-        set.auto && set.folder.is_some() && !set.formats.is_empty() && !self.papers.is_untitled() && !self.mix.clips.is_empty()
+        set.auto && set.folder.is_some() && !set.formats.is_empty() && !self.papers.is_untitled() && !self.mix.clips.is_empty() && self.hole().is_none()
     }
     /// After a change of the mix
     pub(super) fn export_soon(&mut self, cx: &mut Context<Self>) {

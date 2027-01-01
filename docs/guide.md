@@ -24,6 +24,7 @@ Everything Mix Planner does. The short version is in the [README](../README.md).
 - **Tempo:** `TEMPO LINE` (`LINE` in a smaller window) beside the master tempo shows the line of the master tempo: press it to add a point, drag the point, double click removes it. The master field then shows the tempo at the playhead. Both tracks stay on the beat while it changes.
 - **Listen:** double click anywhere on the timeline, or `Space`. It plays at once; the rest of the track is read meanwhile. `FOLLOW` (`F`) runs the view along with the playhead, which stays in the middle; scrolling pauses it until you press it again or play from somewhere. Tracks play at the master tempo in their own key (key lock).
 - **32 grid:** worked out from the whole track. `32?` in yellow means the analysis is unsure: `◀ ▶` moves it by a bar, with `Shift` by a beat, and the correction is kept.
+- **A file is missing?** The track keeps its place in the mix, in red, with the path it was at; the rest plays and can be edited. Put the file back, or anywhere else in your music folders under the same name, and it is found again. Until then the mix is not exported, for it would have a hole.
 - **Save:** `SAVE` or `⌘S` asks for a name; after that the mix saves itself. `MIXES` opens the others. `↶` `↷` (`⌘Z`, `⌘⇧Z`) undo and redo the last 200 steps, also after the app was closed: they are kept with the mix. A mix opens the way it was left: zoom, place, playhead and filters.
 
 ## Export

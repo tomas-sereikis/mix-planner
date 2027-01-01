@@ -45,6 +45,7 @@ impl Planner {
                 if library.measuring {
                     me.ask_for_measured(cx);
                 }
+                me.meet_library(cx);
                 done(me, cx);
                 // New tracks on top do not move the highlight to another one
                 let row = highlighted.and_then(|f| me.list.found.iter().position(|m| me.tracks[m.index].file == f));
@@ -73,6 +74,7 @@ impl Planner {
                             me.ask_for_measured(cx);
                         }
                         if changed {
+                            me.meet_library(cx);
                             me.offer(cx);
                         }
                     },
@@ -111,13 +113,15 @@ impl Planner {
 
     /// All that can be known about the tracks of the mix is
     pub(super) fn is_analysed(&self) -> bool {
-        self.mix.clips.iter().all(|c| self.waves.contains_key(&c.track.file) || self.failed.contains(&c.track.file))
+        let done = |file: &String| self.waves.contains_key(file) || self.failed.contains(file);
+        self.mix.clips.iter().all(|c| c.track.gone || done(&c.track.file))
     }
     /// Works out the grid and waveform of every track in the mix that has none yet
     pub(super) fn analyse_all(&mut self, cx: &mut Context<Self>) {
-        let tracks: Vec<Track> = self.mix.clips.iter().map(|c| c.track.clone()).filter(|t| !self.asked.contains(&t.file)).collect();
+        let tracks: Vec<Track> = self.mix.clips.iter().map(|c| c.track.clone()).filter(|t| !t.is_silent() && !self.asked.contains(&t.file)).collect();
         for track in tracks {
-            let Some((bpm, grid)) = self.track(&track.file).and_then(|t| Some((t.bpm?, t.grid))) else { continue };
+            // What the mix remembers will do while nobody else knows the tempo
+            let Some((bpm, grid)) = self.track(&track.file).map(|t| (t.bpm.unwrap_or(track.bpm), t.grid)) else { continue };
             if !self.asked.insert(track.file.clone()) {
                 continue;
             }

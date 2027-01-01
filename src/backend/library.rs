@@ -177,7 +177,8 @@ impl Backend {
     }
 
     pub(super) fn kept_unknown(&self, file: &str) -> PathBuf {
-        self.cached("unknown", file, UNKNOWN)
+        // Not in the cache: macOS empties that, and a mix cannot be laid out without its tempos
+        self.0.folders.data.join("unknown").join(self.cached("unknown", file, UNKNOWN).file_name().unwrap_or_default())
     }
     /// The given tracks whose tempo or key was worked out meanwhile, and whether more are under way
     pub fn measured(&self, unknown: Vec<Track>) -> (Vec<Track>, bool) {

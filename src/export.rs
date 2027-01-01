@@ -212,6 +212,8 @@ mod tests {
                 confidence: None,
                 corrected: false,
                 loudness: None,
+                gone: false,
+                guessed: false,
             };
             mix.add(track, mix.clips.len());
         }

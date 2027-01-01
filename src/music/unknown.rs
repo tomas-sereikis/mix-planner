@@ -8,8 +8,9 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
-/// At once, so the computer stays usable meanwhile
-const THREADS: usize = 4;
+/// At once, so the computer stays usable meanwhile. Few, but not put last: on a busy computer they would never get their turn,
+/// and a track cannot go into a mix without its tempo
+const THREADS: usize = 2;
 /// Seconds; anything shorter is a sample, not a track
 const SHORTEST: f64 = 20.0;
 
@@ -62,7 +63,7 @@ impl Unknown {
         }
         let me = self.clone();
         std::thread::spawn(move || {
-            if let Some(pool) = super::aside(THREADS) {
+            if let Ok(pool) = rayon::ThreadPoolBuilder::new().num_threads(THREADS).build() {
                 // One that cannot be read stays unknown, and is tried again the next time
                 pool.install(|| jobs.par_iter().for_each(|(file, kept)| drop(measure(file, kept))));
             }

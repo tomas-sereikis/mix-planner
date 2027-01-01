@@ -5,6 +5,7 @@ mod commands;
 mod document;
 mod exporting;
 mod folders;
+mod gone;
 mod listing;
 mod memory;
 mod playing;

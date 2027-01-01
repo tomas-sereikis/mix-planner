@@ -1,7 +1,8 @@
 //! The open mix as a file: its name, saving, and undo that is kept with it.
 use super::Planner;
-use crate::model::{Document, GridChange, History, Mix, SavedClip, Snapshot, Step, UNTITLED};
+use crate::model::{Document, GridChange, History, Mix, Snapshot, Step, UNTITLED};
 use gpui::{AppContext, Context, Task};
+use std::collections::HashMap;
 use std::hash::{BuildHasher, Hasher, RandomState};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -15,8 +16,6 @@ pub struct Papers {
     /// None: never saved
     pub id: Option<String>,
     name: Option<String>,
-    /// Clips whose file is gone: kept in the saved mix, not shown
-    missing: Vec<SavedClip>,
     /// Files marked as maybe going into this mix
     maybe: Vec<String>,
     /// As it was after the last finished edit
@@ -64,9 +63,7 @@ impl Papers {
         self.current = self.snapshot(mix);
     }
     fn document(&self, id: &str) -> Document {
-        let mut mix = self.current.clone();
-        mix.clips.extend(self.missing.iter().cloned());
-        Document { id: id.into(), mix }
+        Document { id: id.into(), mix: self.current.clone() }
     }
 }
 
@@ -117,24 +114,24 @@ impl Planner {
             self.keep_grid(track, cx);
         }
         let old = std::mem::take(&mut self.mix);
-        let missing = self.restore();
-        let new = missing.into_iter().filter(|c| !self.papers.missing.contains(c)).collect::<Vec<_>>();
-        self.papers.missing.extend(new);
+        self.restore();
         self.mix.take_ids(&old);
         self.hold = None;
         self.save_soon(cx);
         self.show_mix(self.selected, cx);
         self.sound_changed(cx);
     }
-    /// The mix as the papers have it. Clips whose file is gone are given back
-    fn restore(&mut self) -> Vec<SavedClip> {
-        let current = self.papers.current.clone();
-        let (mix, missing) = current.load(|file| self.playable(file));
-        self.mix = mix;
+    /// The mix as the papers have it
+    fn restore(&mut self) {
+        let mut current = self.papers.current.clone();
+        // One that was moved within the library is found again by its name
+        let long: HashMap<String, f64> = current.clips.iter().filter_map(|c| Some((c.file.clone(), c.track_length()?))).collect();
+        current.move_files(&|file| self.moved_to(file, *long.get(file)?));
+        self.mix = current.load(|file| self.playable(file));
+        self.mark_gone();
         self.papers.set_name(&current.name);
         self.papers.maybe = current.maybe;
         self.papers.current = self.papers.snapshot(&self.mix);
-        missing
     }
 
     /* ---------- mixes ---------- */
@@ -144,17 +141,17 @@ impl Planner {
         match self.backend.open_mix(id) {
             Ok((Document { id, mix }, history)) => {
                 self.papers = Papers { id: Some(id), current: mix, history, done: self.papers.done.clone(), asked: self.papers.asked, ..Papers::default() };
-                let missing = self.restore();
+                let knew = self.papers.current.knows_its_tracks();
+                self.restore();
                 self.hush(cx);
-                if !missing.is_empty() {
-                    let titles: Vec<&str> = missing.iter().map(|c| c.title.as_str()).collect();
-                    let are = if titles.len() > 1 { "tracks are" } else { "track is" };
-                    self.say_on(format!("{} {are} not in the library: {}", titles.len(), titles.join(", ")), cx);
-                }
-                self.papers.missing = missing;
+                self.tell_gone(cx);
                 self.head = 0.0;
                 self.show_mix(1, cx);
                 self.recall_view(cx);
+                // One of an older version: from now on it holds without the library too
+                if !knew && self.papers.current.knows_its_tracks() {
+                    self.save_now();
+                }
                 self.resume_export(cx);
             }
             Err(why) => self.say(why, cx),

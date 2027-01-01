@@ -241,6 +241,8 @@ pub(super) mod tests {
             confidence: None,
             corrected: false,
             loudness: None,
+            gone: false,
+            guessed: false,
         };
         let mut mix = Mix::default();
         ["a", "b", "c"].into_iter().for_each(|f| mix.add(track(f), mix.clips.len()));
