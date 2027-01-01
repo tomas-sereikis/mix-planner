@@ -115,6 +115,15 @@ impl Track {
         (after, beat.rem_euclid(PHRASE as f64) as usize)
     }
 
+    /// A 32 begins at this second, and the beats go by it; the track is then taken as correct
+    pub fn set_one(&mut self, second: f64) {
+        let long = PHRASE as f64 * self.beat();
+        let first = second.rem_euclid(long);
+        self.phrases = (0..).map(|i| first + f64::from(i) * long).take_while(|x| *x <= self.len + EPS).collect();
+        self.grid = Some(first % self.bar());
+        self.confidence = Some(1.0);
+        self.corrected = true;
+    }
     /// Moves the 32 lines by some beats; the track is then taken as correct
     pub fn shift(&mut self, beats: f64) {
         let long = PHRASE as f64 * self.beat();

@@ -1,5 +1,5 @@
 use super::hit::{Button, Hit};
-use super::loops::LoopPart;
+use super::loops::{LoopPart, Tool};
 use crate::model::{Edge, Mix, PlacedTempo};
 use crate::planner::{KeyOf, Moved, Planner, Shown, REDRAW_EVERY};
 use gpui::Context;
@@ -75,6 +75,7 @@ impl Planner {
                 Drag::Trim { at, start: clip.start, scroll: self.view.scroll, mix: Box::new(self.mix.clone()) }
             }
             Hit::Loop(_, _, LoopPart::Strip | LoopPart::Beats | LoopPart::Times) => Drag::Loop(Box::new(self.mix.clone())),
+            Hit::Bars(_) if self.looping.tool == Tool::Beats => Drag::Nothing,
             Hit::Bars(j) => {
                 let second = self.view.second_at(at.0);
                 self.looping.picked = self.mix.bars_between(j, second, second, shift).map(|bars| (j, bars));
@@ -187,7 +188,7 @@ impl Planner {
         self.view.hold(false);
         let second = self.view.second_at(at.0);
         if let Some((j, bars)) = self.looping.picked.take() {
-            if self.looping.cuts {
+            if self.looping.tool == Tool::Cut {
                 self.cut_out(j, bars, cx);
             } else {
                 self.loop_bars(j, bars, cx);
@@ -204,6 +205,7 @@ impl Planner {
                 (Hit::TempoLine, _) => self.changed(cx),
                 (Hit::TempoPoint(_), Drag::Tempo(placed)) if double => self.remove_tempo(*placed, cx),
                 (Hit::Playhead, _) => self.show_playhead(cx),
+                (Hit::Bars(j), _) => self.press_kick(j, at.0, cx),
                 (Hit::KeyLine(j, _), _) => self.turn_key_from(j, second, cx),
                 (Hit::KeyTurn(j, i), _) if double => {
                     self.mix.remove_turn(j, i);
@@ -245,7 +247,8 @@ impl Planner {
     pub(super) fn press(&mut self, j: usize, button: Button, shift: bool, cx: &mut Context<Self>) {
         let beats = if shift { 1.0 } else { 4.0 };
         match button {
-            Button::Loop => self.toggle_looping(false, cx),
+            Button::Loop => self.toggle_looping(Tool::Loop, cx),
+            Button::Beats => self.toggle_looping(Tool::Beats, cx),
             Button::GridBack => self.shift_grid(j, -beats, cx),
             Button::GridForward => self.shift_grid(j, beats, cx),
             Button::Earlier => self.move_clip(j, -1, cx),

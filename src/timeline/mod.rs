@@ -2,6 +2,7 @@
 mod cuts;
 mod hit;
 mod keys;
+mod kick;
 mod loops;
 mod menu;
 mod mouse;
@@ -14,7 +15,7 @@ mod volume;
 mod wave;
 
 pub use hit::{Button, Hit};
-pub use loops::Looping;
+pub use loops::{Looping, Tool};
 pub use mouse::Hold;
 pub use paint::KeyPlace;
 pub use tempo::Range;

@@ -7,6 +7,8 @@ use crate::planner::{Planner, Shown, View};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Button {
+    /// The grid by a kick
+    Beats,
     Loop,
     GridBack,
     GridForward,
@@ -86,12 +88,12 @@ const RIGHT: f64 = 12.0;
 
 /// The buttons of clip j with their left edges, and the left edge of them all. They stand at the visible end of the clip
 pub fn buttons(mix: &Mix, view: &View, j: usize) -> (f64, Vec<(Button, f64)>) {
-    let all = [Button::Loop, Button::GridBack, Button::GridForward, Button::Earlier, Button::Later, Button::Show, Button::Alike, Button::Remove];
+    let all = [Button::Loop, Button::Beats, Button::GridBack, Button::GridForward, Button::Earlier, Button::Later, Button::Show, Button::Alike, Button::Remove];
     let last = mix.clips.len() - 1;
     let shown: Vec<Button> = all.into_iter().filter(|b| !(*b == Button::Earlier && j == 0 || *b == Button::Later && j == last)).collect();
     let right = span(mix, view, j).1.min(view.width);
     let first = right - RIGHT - shown.len() as f64 * (BUTTON + SPACE) + SPACE;
-    let place = |(i, b)| (b, first + i as f64 * (BUTTON + SPACE) - if b == Button::Loop { GRID_LABEL + SPACE } else { 0.0 });
+    let place = |(i, b)| (b, first + i as f64 * (BUTTON + SPACE) - if matches!(b, Button::Loop | Button::Beats) { GRID_LABEL + SPACE } else { 0.0 });
     let places = shown.into_iter().enumerate().map(place).collect();
     (first - GRID_LABEL - SPACE - LEFT, places)
 }

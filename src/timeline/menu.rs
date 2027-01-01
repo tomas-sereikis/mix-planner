@@ -1,5 +1,6 @@
 //! Everything that can be done with a track of the mix, in words, on the right mouse button.
 use super::hit::{Button, Hit};
+use super::Tool;
 use crate::planner::{KeyOf, Menu, Planner, Shown};
 use crate::ui::menus::{menu, Item, Look};
 use gpui::{AnyElement, Context, Pixels, Point};
@@ -29,7 +30,8 @@ impl Planner {
             items.push(Item::new(format!("Show what goes after {key}"), move |me: &mut Self, cx| me.choose_key(&key, cx)));
         }
         items.push(press("Loop some bars: drag over them", Button::Loop).note("L").apart(true));
-        items.push(Item::new("Cut out some bars: drag over them", |me: &mut Self, cx| me.toggle_looping(true, cx)).note("X"));
+        items.push(Item::new("Cut out some bars: drag over them", |me: &mut Self, cx| me.toggle_looping(Tool::Cut, cx)).note("X"));
+        items.push(Item::new("Beats are off: press on a kick", |me: &mut Self, cx| me.toggle_looping(Tool::Beats, cx)).note("B"));
         items.push(Item::new("Change the key…", move |me: &mut Self, cx| me.open_key_menu(KeyOf::Clip(id), at, cx)));
         items.push(Item::new("Change the key from a place on…", |me: &mut Self, cx| me.show(Shown::Key, cx)));
         items.push(Item::new("Volume…", move |me: &mut Self, cx| me.open_volume(id, at, cx)));

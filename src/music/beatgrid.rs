@@ -42,9 +42,10 @@ pub fn argmax(v: &[f64]) -> usize {
     (0..v.len()).max_by(|&a, &b| v[a].total_cmp(&v[b]).then(b.cmp(&a))).unwrap_or(0)
 }
 
-/// Where in the beat the kick hits: onsets that happen in several bands at the same moment. A rolling bass fools the low band alone.
-fn phase(x: &[f32], bpm: f64) -> f64 {
-    const BINS: usize = 230;
+/// Parts of a beat
+const BINS: usize = 230;
+/// How much begins at each part of the beat in several bands at the same moment. A rolling bass fools the low band alone.
+fn attacks(x: &[f32], bpm: f64) -> Vec<f64> {
     let beat = 60.0 / bpm;
     let mut p = vec![1.0f64; BINS];
     for (lo, hi) in [(120.0, 300.0), (300.0, 1000.0), (1000.0, 3000.0)] {
@@ -60,7 +61,63 @@ fn phase(x: &[f32], bpm: f64) -> f64 {
             *v *= (0..5).map(|k| q[(i + BINS + k - 2) % BINS]).sum::<f64>() / l.len() as f64 * 100.0;
         }
     }
-    (argmax(&p) as f64 + 0.5) / BINS as f64 * beat - 0.002
+    p
+}
+fn second_of(bin: usize, beat: f64) -> f64 {
+    (bin as f64 + 0.5) / BINS as f64 * beat - 0.002
+}
+/// Where in the beat the kick hits
+fn phase(x: &[f32], bpm: f64) -> f64 {
+    /// From how much on the other half of the beat is taken: a few kicks look like their offbeat
+    const SURE: f64 = 0.5;
+    let beat = 60.0 / bpm;
+    let found = second_of(argmax(&attacks(x, bpm)), beat);
+    if kick_rather_than_offbeat(x, beat, found) < -SURE {
+        found + beat / 2.0
+    } else {
+        found
+    }
+}
+/// The same, but near a second that somebody pointed at
+pub fn beat_near(x: &[f32], bpm: f64, at: f64) -> f64 {
+    const REACH: f64 = 0.12;
+    let beat = 60.0 / bpm;
+    let mut near = attacks(x, bpm);
+    let off = |second: f64| (second - at + beat / 2.0).rem_euclid(beat) - beat / 2.0;
+    near.iter_mut().enumerate().filter(|(i, _)| off(second_of(*i, beat)).abs() > REACH * beat).for_each(|(_, v)| *v = 0.0);
+    at + off(second_of(argmax(&near), beat))
+}
+/// Above 0: the kicks are at `start` and every beat after it, below: half a beat later. A kick has a body and a click,
+/// between two of them there are hats. Learned from Traktor's grids with `cargo run --release --example phases`
+fn kick_rather_than_offbeat(x: &[f32], beat: f64, start: f64) -> f64 {
+    /// Hertz, and how much the attack and the loudness count
+    const BANDS: [(f64, f64, f64, f64); 6] = [
+        (70.0, 120.0, 0.5, 1.0),
+        (120.0, 300.0, 0.5, 1.0),
+        (300.0, 1000.0, 0.5, 0.0),
+        (1000.0, 3000.0, 0.5, 0.0),
+        (3000.0, 5000.0, 0.0, -0.5),
+        (5000.0, 9500.0, 0.0, -1.0),
+    ];
+    let count = ((x.len() as f64 / f64::from(SR) - start) / beat) as usize;
+    let mut sum = 0.0;
+    for (lo, hi, attack, loud) in BANDS {
+        let e = rms(&band(x, lo, hi), HOP);
+        let floor = 0.03 * percentile(&e, 99.0) + 1e-9;
+        let l: Vec<f64> = e.iter().map(|v| f64::from(v + floor).ln()).collect();
+        let at = |second: f64| ((second.max(0.0) * f64::from(SR) / HOP as f64) as usize).min(l.len());
+        let mut both = [[1e-9; 2]; 2];
+        for k in 1..count.saturating_sub(1) {
+            for (half, both) in both.iter_mut().enumerate() {
+                let second = start + (k as f64 + half as f64 / 2.0) * beat;
+                both[0] += (at(second - 0.02).max(3)..at(second + 0.035)).map(|i| (l[i] - l[i - 3]).max(0.0)).sum::<f64>();
+                let body = &e[at(second + 0.005)..at(second + 0.09)];
+                both[1] += f64::from(body.iter().sum::<f32>()) / body.len().max(1) as f64;
+            }
+        }
+        sum += attack * (both[0][0] / both[1][0]).ln() + loud * (both[0][1] / both[1][1]).ln();
+    }
+    sum
 }
 
 /// How much the sound changes at each line `start + i * unit`: `w` units after it against `w` before. Peaks only, 0..1.

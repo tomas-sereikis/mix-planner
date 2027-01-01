@@ -135,6 +135,15 @@ impl Mix {
             clip.settle_loops();
             if !clip.trimmed {
                 clip.use_whole();
+                continue;
+            }
+            // Cut by hand on the old beats: to the nearest of the new ones
+            let beats = track.lines(1);
+            for end in [&mut clip.from, &mut clip.to] {
+                let near = nearest(beats.iter().copied(), *end).unwrap_or(*end);
+                if (near - *end).abs() > 0.1 * track.beat() {
+                    *end = near;
+                }
             }
         }
         self.layout();

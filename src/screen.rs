@@ -6,6 +6,7 @@ use crate::list::ListView;
 use crate::model::Edge;
 use crate::planner::{Menu, Moved, Planner};
 use crate::timeline::TimelineView;
+use crate::timeline::Tool;
 use crate::ui::controls::raised;
 use crate::ui::letter::{Answer, Letter};
 use crate::ui::look;
@@ -295,9 +296,11 @@ impl Screen {
                 "i" => p.cut(Edge::Start, cx),
                 "o" => p.cut(Edge::End, cx),
                 "l" if held => (),
-                "l" => p.toggle_looping(false, cx),
+                "l" => p.toggle_looping(Tool::Loop, cx),
                 "x" if held => (),
-                "x" => p.toggle_looping(true, cx),
+                "x" => p.toggle_looping(Tool::Cut, cx),
+                "b" if held => (),
+                "b" => p.toggle_looping(Tool::Beats, cx),
                 "backspace" | "delete" => p.remove_loop_here(cx),
                 "f" => p.toggle_follow(cx),
                 "s" | "n" => {

@@ -12,6 +12,7 @@ pub const ALL: &[(&str, fn())] = &[
     ("tempo", tempo),
     ("volume", volume),
     ("key-line", key_line),
+    ("beats", beats),
     ("clip-buttons", clip_buttons),
     ("zoom", zoom),
     ("steady", steady),
@@ -448,4 +449,51 @@ fn key_line() {
     let x = desk.on_timeline(second, 0.0).0;
     desk.double_click_at((x, y));
     assert!(desk.mix().clips[1].turns.is_empty());
+}
+
+/// Beats that are off are set by pressing on a kick
+fn beats() {
+    let mut desk = Desk::with_set("beats", 3);
+    let good = desk.mix().clips[1].track.clone();
+    let beat = good.beat();
+    let off = |desk: &mut Desk| (desk.mix().clips[1].track.grid.unwrap() - good.grid.unwrap() + beat / 2.0).rem_euclid(beat) - beat / 2.0;
+    // Half a beat off, and the clip was cut by hand on those beats
+    desk.with(|p, cx| {
+        let mut wrong = good.clone();
+        wrong.set_one(good.phrases[4] + beat / 2.0);
+        p.mix.regrid(&wrong);
+        let end = p.mix.clips[1].from + p.mix.clips[1].length() - 16.0 * 4.0 * beat;
+        p.mix.trim(1, Edge::End, end, false);
+        p.changed(cx);
+    });
+    assert!(off(&mut desk).abs() > 0.4 * beat);
+    let wrong = desk.mix();
+    let kick = wrong.to_mix(&wrong.clips[1], good.phrases[9]);
+    // From afar the first press only comes nearer
+    desk.key("b");
+    let y = desk.in_clip(1, 0.5, 60.0).1;
+    let x = desk.on_timeline(kick, 0.0).0;
+    desk.hover((x, y));
+    desk.shot("beats-far");
+    desk.click_at((x, y));
+    assert!(desk.with(|p, _| p.view.scale > 40.0 && p.looping.on));
+    let x = desk.on_timeline(kick, 0.0).0 + 5.0;
+    desk.hover((x, y));
+    desk.shot("beats-near");
+    desk.click_at((x, y));
+    desk.until("set", |p| p.mix.clips[1].track.corrected && !p.looping.on && !p.message.contains("Setting"));
+    let now = desk.mix();
+    print!("{:.1} ms from the grid that was known", off(&mut desk) * 1000.0);
+    assert!(off(&mut desk).abs() < 0.012);
+    assert!(now.clips[1].track.phrases.iter().any(|p| (p - good.phrases[9]).abs() < 0.02), "a 32 begins there");
+    let on_beat = |second: f64| ((second - now.clips[1].track.grid.unwrap()) / beat + 0.5).rem_euclid(1.0) - 0.5;
+    assert!(on_beat(now.clips[1].to).abs() < 0.05, "the end that was cut by hand came along");
+    assert!(now.off_by(1) % 4 == 0 || now.clips[1].overlap == 0.0);
+    desk.shot("beats-set");
+    desk.key("cmd-z");
+    assert!(same(&desk.mix(), &wrong));
+    desk.key("cmd-shift-z");
+    let mut desk = desk.reopen();
+    desk.until("analysed", |p| p.mix.clips.iter().all(|c| p.waves.contains_key(&c.track.file)));
+    assert!(off(&mut desk).abs() < 0.012, "kept");
 }

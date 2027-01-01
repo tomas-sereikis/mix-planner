@@ -59,13 +59,21 @@ pub fn how_long(beats: f64) -> String {
     format!("{count:.0} {one}{}", if count > 1.0 { "s" } else { "" })
 }
 
+/// What a press or drag on a track does for once
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Tool {
+    #[default]
+    Loop,
+    Cut,
+    /// Sets the beats by a kick
+    Beats,
+}
 /// Picking the bars of a new loop, and the loop whose buttons stay on the screen
 #[derive(Debug, Clone, Default)]
 pub struct Looping {
     /// The next drag over a track picks bars
     pub on: bool,
-    /// They are cut out, not looped
-    pub cuts: bool,
+    pub tool: Tool,
     /// The clip, and its played seconds
     pub picked: Option<(usize, (f64, f64))>,
     /// The number of the clip, and where the loop is in the track
@@ -175,7 +183,11 @@ impl Picture {
     }
     /// The bars that will be looped
     pub(super) fn picked_bars(&self, pen: &mut Pen) {
-        let (color, label, word) = if self.cutting { (look::BAD, 0x7a2a25, "cut out") } else { (look::GOOD, LABEL, "loop") };
+        let (color, label, word) = match self.tool {
+            Tool::Beats => return self.pointed_kick(pen),
+            Tool::Cut => (look::BAD, 0x7a2a25, "cut out"),
+            Tool::Loop => (look::GOOD, LABEL, "loop"),
+        };
         let Some((j, (from, to), held)) = self.picking else { return };
         let clip = &self.mix.clips[j];
         let x = |played: f64| self.view.x_of(self.mix.from_played(clip, played));
@@ -204,6 +216,10 @@ impl Planner {
         }
         let (Hit::Bars(j), Some((x, _))) = (self.hover, self.pointer) else { return None };
         let second = self.view.second_at(x);
+        if self.looping.tool == Tool::Beats {
+            let played = self.mix.to_played(&self.mix.clips[j], self.view.second_at(self.kick_at(j, x)));
+            return Some((j, (played, played), false));
+        }
         Some((j, self.mix.bars_between(j, second, second, false)?, false))
     }
     pub(super) fn loop_hit(&self, x: f64, y: f64, lanes: Lanes) -> Option<Hit> {

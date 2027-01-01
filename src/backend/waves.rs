@@ -8,6 +8,8 @@ use base64::Engine;
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 
+/// Raise when beats are found in another way where nobody knows them: then these tracks are analysed anew
+const GRID: u32 = 3;
 /// Steps of a whole track in the list
 const OVERVIEW: usize = 800;
 const HOP: usize = 110; // 200 frames a second
@@ -42,7 +44,7 @@ struct Overview {
 impl Backend {
     /// The track with its grid, the user's own if it was corrected, and its waveform
     pub fn analyse(&self, mut track: Track, bpm: f64, grid: Option<f64>) -> Result<(Track, Wave), String> {
-        let p = self.cached("waves", &track.file, (ANALYSIS + u32::from(grid.is_none()), Some(bpm.to_bits()), grid.map(f64::to_bits)));
+        let p = self.cached("waves", &track.file, (if grid.is_none() { GRID } else { ANALYSIS }, Some(bpm.to_bits()), grid.map(f64::to_bits)));
         let hit = std::fs::read(&p).ok().and_then(|b| serde_json::from_slice::<Analysis>(&b).ok());
         let found = match hit {
             Some(found) if found.loudness.is_some() => found,
@@ -66,6 +68,14 @@ impl Backend {
             (track.grid, track.phrases, track.confidence, track.corrected) = (Some(grid), phrases, Some(1.0), true);
         }
         Ok((track, Wave { fps: found.fps, bands: decode(&found.wave) }))
+    }
+
+    /// The track with a 32 beginning at the kick nearest to a second that was pointed at
+    pub fn set_beats(&self, mut track: Track, at: f64) -> Result<Track, String> {
+        let _slot = self.0.heavy.take();
+        let (_, x) = listen(&track.file)?;
+        track.set_one(beatgrid::beat_near(&x, track.bpm, at));
+        Ok(track)
     }
 
     /// The whole track at a glance, for the list. Also for tracks without a BPM. `ready_only`: none instead of making it

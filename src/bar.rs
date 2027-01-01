@@ -2,6 +2,7 @@
 use crate::export::Format;
 use crate::model::Band;
 use crate::planner::{Menu, Planner, Progress, Shown, EVERY};
+use crate::timeline::Tool;
 use crate::ui::controls::{button, dimmed, field, filled, group, raised, tip, GAP};
 use crate::ui::icons::{icon, Icon};
 use crate::ui::look::{self, clock, faint};
@@ -207,17 +208,17 @@ impl Planner {
             .on_click(cx.listener(|me, _, _, cx| me.toggle_follow(cx)))
     }
     fn loop_button(&self, bar: &Bar, cx: &mut Context<Self>) -> impl IntoElement {
-        let on = |cuts: bool| self.looping.on && self.looping.cuts == cuts;
+        let on = |tool: Tool| self.looping.on && self.looping.tool == tool;
         group([
             bar.button("loop", "LOOP", false)
-                .when(on(false), |b| filled(b, look::GOOD))
+                .when(on(Tool::Loop), |b| filled(b, look::GOOD))
                 .tooltip(tip("Repeat a part of a track (L): press, then drag over its bars on the timeline"))
-                .on_click(cx.listener(|me, _, _, cx| me.toggle_looping(false, cx)))
+                .on_click(cx.listener(|me, _, _, cx| me.toggle_looping(Tool::Loop, cx)))
                 .into_any_element(),
             bar.button("cut out", "CUT", false)
-                .when(on(true), |b| filled(b, look::BAD))
+                .when(on(Tool::Cut), |b| filled(b, look::BAD))
                 .tooltip(tip("Take a part out of a track (X): press, then drag over its bars. What is left is joined with a fade of one bar"))
-                .on_click(cx.listener(|me, _, _, cx| me.toggle_looping(true, cx)))
+                .on_click(cx.listener(|me, _, _, cx| me.toggle_looping(Tool::Cut, cx)))
                 .into_any_element(),
         ])
     }

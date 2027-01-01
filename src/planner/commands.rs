@@ -1,5 +1,6 @@
 use super::{OfferAfter, Planner, Shown};
 use crate::model::{usual, Edge, GridChange, GridState, LevelName, Loop, PlacedTempo, FASTEST, SLOWEST};
+use crate::timeline::Tool;
 use gpui::Context;
 use std::time::Duration;
 
@@ -116,10 +117,31 @@ impl Planner {
         self.changed(cx);
         self.view.reveal(self.head);
     }
-    /// `L`, `X`: the next bars that are dragged over on a track are looped, or cut out
-    pub fn toggle_looping(&mut self, cuts: bool, cx: &mut Context<Self>) {
-        let was = self.looping.on && self.looping.cuts == cuts;
-        (self.looping.on, self.looping.cuts) = (!was && !self.mix.clips.is_empty(), cuts);
+    /// A kick of clip j was pressed, at a second of its track: a 32 begins there, and all beats go by it
+    pub fn set_beats(&mut self, j: usize, at: f64, cx: &mut Context<Self>) {
+        let track = self.mix.clips[j].track.clone();
+        let before = GridState::of(&track);
+        self.looping.on = false;
+        self.say_on("Setting the beats…", cx);
+        self.in_background(
+            move |backend| Ok(backend.set_beats(track, at)),
+            cx,
+            |me, found, cx| match found {
+                Ok(track) => {
+                    me.mix.regrid(&track);
+                    let change = GridChange { file: track.file.clone(), before, after: GridState::of(&track) };
+                    me.keep_grid(track, cx);
+                    me.say("The beats go by this kick now. ◀ ▶ on the track move the 32, ⌘Z takes it back", cx);
+                    me.changed_with(Some(change), cx);
+                }
+                Err(why) => me.say(why, cx),
+            },
+        );
+    }
+    /// `L`, `X`, `B`: what the next press or drag on a track does
+    pub fn toggle_looping(&mut self, tool: Tool, cx: &mut Context<Self>) {
+        let was = self.looping.on && self.looping.tool == tool;
+        (self.looping.on, self.looping.tool) = (!was && !self.mix.clips.is_empty(), tool);
         self.looping.picked = None;
         cx.notify();
     }

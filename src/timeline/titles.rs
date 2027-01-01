@@ -13,6 +13,7 @@ fn title(hit: Hit) -> Option<&'static str> {
     Some(match hit {
         Hit::Button(_, button) => match button {
             Button::Loop => "Loop: then drag over the bars to repeat (L)",
+            Button::Beats => "The beats are off? Then press on a kick where a 32 begins (B)",
             Button::GridBack => "Move the 32 grid a bar back, with Shift a beat",
             Button::GridForward => "Move the 32 grid a bar forward, with Shift a beat",
             Button::Earlier => "Move the track one place earlier in the mix",

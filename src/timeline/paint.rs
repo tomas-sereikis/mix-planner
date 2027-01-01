@@ -2,6 +2,7 @@ use super::hit::{buttons, Button, Hit, BUTTON, SPACE};
 use super::places::{edge_x, level_clip, level_second, span, Lanes, GAP, HEADER, RULER};
 use super::tempo::{places, Range};
 use super::tiles::Tiles;
+use super::Tool;
 use crate::backend::Wave;
 use crate::model::{relate, usual, Edge, LevelName, Mix, EPS, LEVELS};
 use crate::planner::{Planner, Shown, View};
@@ -40,8 +41,7 @@ pub struct Picture {
     pub(super) chosen: Option<(usize, usize)>,
     /// A clip, played seconds of it, and whether they are held by the mouse
     pub(super) picking: Option<(usize, (f64, f64), bool)>,
-    /// They are to be cut out
-    pub(super) cutting: bool,
+    pub(super) tool: Tool,
     range: Range,
     /// Where a track carried from the list would land
     landing: Option<f64>,
@@ -82,7 +82,7 @@ impl Picture {
             held: p.hold.as_ref().map(|h| h.hit()),
             chosen: p.chosen_loop(),
             picking: p.picking(),
-            cutting: p.looping.cuts,
+            tool: p.looping.tool,
             range: p.range,
             landing: p.carried.as_ref().and_then(|c| c.place).map(|(_, x)| x),
             tiles,
@@ -350,7 +350,7 @@ impl Picture {
         let top = self.lanes.top(j);
         let right = span(&self.mix, &self.view, j).1.min(self.view.width);
         pen.rect([first, top + 1.0, right - first - 3.0, HEADER - 1.0], rgb(0x2b2b2b));
-        pen.text("32", [first + 8.0 + BUTTON + SPACE, top, HEADER], letters(11.0, 0x999999));
+        pen.text("32", [first + 8.0 + 2.0 * (BUTTON + SPACE), top, HEADER], letters(11.0, 0x999999));
         for (button, x) in buttons {
             let on = self.hover == Hit::Button(j, button);
             let ground = match (on, button) {
@@ -361,6 +361,7 @@ impl Picture {
             pen.rounded([x, top + 2.0, BUTTON, 16.0], 2.0, rgb(ground));
             let sign = match button {
                 Button::Loop => "↺",
+                Button::Beats => "♩",
                 Button::GridBack => "◀",
                 Button::GridForward => "▶",
                 Button::Earlier => "⇤",
