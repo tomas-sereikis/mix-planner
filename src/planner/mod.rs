@@ -100,6 +100,8 @@ pub struct Planner {
     pub shown: Shown,
     /// Mix second of the playhead
     pub head: f64,
+    /// The mix when the playhead was last put in its place: after an edit it stays on the same music
+    laid: Mix,
     pub message: String,
     hushing: Option<Task<()>>,
     pub menu: Option<Menu>,
@@ -167,6 +169,7 @@ impl Planner {
             selected: 1,
             shown: Shown::Band(Band::Volume),
             head: 0.0,
+            laid: Mix::default(),
             message: String::new(),
             hushing: None,
             menu: None,

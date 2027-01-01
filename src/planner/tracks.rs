@@ -139,6 +139,7 @@ impl Planner {
                             me.papers.note(&me.mix);
                         }
                         me.settle_view();
+                        me.head_is_laid();
                         me.sound_changed(cx);
                         me.resume_export(cx);
                         cx.notify();

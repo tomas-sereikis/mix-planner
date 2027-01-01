@@ -30,6 +30,7 @@ fn title(hit: Hit) -> Option<&'static str> {
             LoopPart::Remove => "Remove the loop",
             LoopPart::Strip | LoopPart::Beats | LoopPart::Times => return None,
         },
+        Hit::Playhead => "The playhead is there: press to go to it",
         Hit::Cut(..) => "Cut out here. Press to change the fade or put it back",
         Hit::KeyLine(..) => "Drag up or down: another key. Press: the key can change from here on",
         Hit::KeyTurn(..) => "Drag it up, down or along. A double click removes it",
@@ -52,6 +53,7 @@ impl Picture {
                 let Some((x, top)) = self.loop_button_place((j, i), part) else { return };
                 (x, top - HEIGHT - 4.0)
             }
+            Hit::Playhead => (pointer, super::places::RULER + 3.0),
             _ => return,
         };
         let look = letters(12.0, look::TEXT);

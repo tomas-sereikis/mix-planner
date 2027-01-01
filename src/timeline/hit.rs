@@ -1,6 +1,6 @@
 //! What is under the pointer.
 use super::loops::LoopPart;
-use super::paint::KeyPlace;
+use super::paint::{KeyPlace, AWAY};
 use super::places::{edge_x, level_clip, level_second, span, Lanes, HEADER, RULER};
 use crate::model::{Edge, LevelName, Mix, LEVELS};
 use crate::planner::{Planner, Shown, View};
@@ -21,6 +21,8 @@ pub enum Button {
 pub enum Hit {
     Nothing,
     Ruler,
+    /// The sign that tells where the playhead is when it is not on the screen
+    Playhead,
     Clip(usize),
     /// A clip whose bars are picked for a loop
     Bars(usize),
@@ -104,6 +106,9 @@ impl Planner {
             if let Some(hit) = self.tempo_hit(x, y) {
                 return hit;
             }
+        }
+        if y < RULER && super::paint::away(self.view.x_of(self.head), self.view.width).is_some_and(|left| (left..left + AWAY).contains(&x)) {
+            return Hit::Playhead;
         }
         if y < RULER {
             return Hit::Ruler;

@@ -194,6 +194,8 @@ impl Planner {
             }
         } else if hold.dragging {
             self.view.scroll_to(self.view.scroll, self.mix.total());
+            // What is dragged moves under it
+            self.head_is_laid();
             self.changed(cx);
         } else {
             match (hold.hit, &hold.drag) {
@@ -201,6 +203,7 @@ impl Planner {
                 (Hit::TempoStart, Drag::Tempo(placed)) => self.mix.remove_tempo(*placed),
                 (Hit::TempoLine, _) => self.changed(cx),
                 (Hit::TempoPoint(_), Drag::Tempo(placed)) if double => self.remove_tempo(*placed, cx),
+                (Hit::Playhead, _) => self.show_playhead(cx),
                 (Hit::KeyLine(j, _), _) => self.turn_key_from(j, second, cx),
                 (Hit::KeyTurn(j, i), _) if double => {
                     self.mix.remove_turn(j, i);

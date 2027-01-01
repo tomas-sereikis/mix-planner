@@ -47,6 +47,15 @@ pub struct Picture {
     landing: Option<f64>,
     pub tiles: Rc<RefCell<Tiles>>,
 }
+/// Width of the sign for a playhead that is not on the screen, and where it stands then
+pub const AWAY: f64 = 62.0;
+pub fn away(x: f64, width: f64) -> Option<f64> {
+    if x < 0.0 {
+        Some(2.0)
+    } else {
+        (x > width).then_some(width - AWAY - 2.0)
+    }
+}
 /// Where a sign that can be pressed was painted in a title line: what it is, left and right
 pub type KeyPlace = (Hit, f64, f64);
 
@@ -387,7 +396,18 @@ impl Picture {
     }
     fn playhead(&self, pen: &mut Pen) {
         let x = self.head_x;
-        pen.rect([x, 0.0, 1.0, self.view.height], rgb(look::PLAYHEAD));
+        if let Some(left) = away(x, self.view.width) {
+            let on = self.is_on(Hit::Playhead);
+            let time = clock(self.mix.to_clock(self.head));
+            let text = if x < 0.0 { format!("◀ {time}") } else { format!("{time} ▶") };
+            let look = letters(11.0, WHITE).bold();
+            pen.rounded([left, 2.0, AWAY, RULER - 5.0], 2.0, rgb(if on { 0xff6a60 } else { look::PLAYHEAD }));
+            pen.text(text.clone(), [left + (AWAY - pen.width(&text, look)) / 2.0, 2.0, RULER - 5.0], look);
+            return;
+        }
+        // Dark on both sides, or it would be lost on the waveforms
+        pen.rect([x - 1.5, RULER, 4.0, self.view.height - RULER], faint(0, 0.65));
+        pen.rect([x - 0.5, 0.0, 2.0, self.view.height], rgb(look::PLAYHEAD));
         pen.fill_path([(x - 4.5, 0.0), (x + 5.5, 0.0), (x + 0.5, 7.0)], rgb(look::PLAYHEAD));
         if self.mix.tempo_points().iter().any(|p| p.second >= EPS) {
             pen.tag(&format!("{:.1}", self.mix.bpm_at(self.head)), [x + 7.0, 1.0, 17.0], letters(11.0, WHITE).bold(), rgb(look::PLAYHEAD));

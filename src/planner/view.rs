@@ -129,6 +129,12 @@ impl Planner {
         }
         cx.emit(Moved);
     }
+    /// Back to the playhead, wherever the view was scrolled
+    pub fn show_playhead(&mut self, cx: &mut Context<Self>) {
+        self.view.away = false;
+        self.view.scroll_by(self.view.x_of(self.head) - self.view.width / 2.0, self.mix.total());
+        cx.emit(Moved);
+    }
     pub fn fit(&mut self, cx: &mut Context<Self>) {
         self.view.fit(self.mix.total());
         cx.emit(Moved);

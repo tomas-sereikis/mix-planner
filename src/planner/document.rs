@@ -116,6 +116,7 @@ impl Planner {
         let old = std::mem::take(&mut self.mix);
         self.restore();
         self.mix.take_ids(&old);
+        self.keep_head();
         self.hold = None;
         self.save_soon(cx);
         self.show_mix(self.selected, cx);

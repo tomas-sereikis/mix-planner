@@ -14,6 +14,7 @@ pub const ALL: &[(&str, fn())] = &[
     ("kicks", kicks),
     ("kicks-in-a-curve", kicks_in_a_curve),
     ("long", long),
+    ("playhead", playhead),
 ];
 
 fn plays(desk: &mut Desk) -> bool {
@@ -260,4 +261,48 @@ fn long() {
     desk.wait(1.5);
     let held = desk.with(|p, _| p.held_tracks());
     assert!(plays(&mut desk) && held <= 4, "{held}");
+}
+
+/// The playhead keeps its place in the music, and is never lost from sight
+fn playhead() {
+    let mut desk = Desk::with_set("playhead", 4);
+    desk.zoom_to(14.0, 0.0);
+    let under = |desk: &mut Desk| desk.with(|p, _| p.mix.to_track(&p.mix.clips[1], p.head));
+    let start = desk.mix().clips[1].start;
+    desk.with(|p, cx| p.seek(start + 90.0, false, cx));
+    let was = under(&mut desk);
+    let check = |desk: &mut Desk, what: &str| {
+        let off = under(desk) - was;
+        assert!(off.abs() < 1e-6, "{what}: moved by {off} s of the music");
+    };
+    let bars = |p: &mix_planner::planner::Planner, from: f64, to: f64| p.mix.bars_between(1, start + from, start + to, false).unwrap();
+    desk.with(|p, cx| p.loop_bars(1, bars(p, 30.0, 35.0), cx));
+    check(&mut desk, "a loop before it");
+    desk.with(|p, cx| p.cut_out(1, bars(p, 2.0, 14.0), cx));
+    check(&mut desk, "a cut before it");
+    desk.overlap(1, 16.0);
+    check(&mut desk, "another overlap");
+    desk.with(|p, cx| p.remove(0, cx));
+    assert!((desk.with(|p, _| p.mix.to_track(&p.mix.clips[0], p.head)) - was).abs() < 1e-6, "a track before it is gone");
+    for what in ["the track is back", "the overlap is back", "the cut is undone", "the loop is undone"] {
+        desk.key("cmd-z");
+        check(&mut desk, what);
+    }
+    // Out of sight there is a sign that leads back, at either side
+    let x = |desk: &mut Desk| desk.with(|p, _| (p.view.x_of(p.head), p.view.width));
+    for (to, left) in [(0.0, false), (1e6, true)] {
+        desk.with(|p, cx| {
+            p.view.scroll_to(to, p.mix.total());
+            cx.notify();
+        });
+        desk.settle();
+        let (at, width) = x(&mut desk);
+        assert!(if left { at < 0.0 } else { at > width });
+        desk.shot(if left { "playhead-left" } else { "playhead-right" });
+        let (origin, head) = desk.with(|p, _| (f64::from(p.view.origin.x), p.head));
+        let y = desk.on_timeline(0.0, 10.0).1;
+        desk.click_at((origin + if left { 20.0 } else { width - 20.0 }, y));
+        let (at, width) = x(&mut desk);
+        assert!((at - width / 2.0).abs() < 2.0 && desk.with(|p, _| p.head) == head, "{at}");
+    }
 }

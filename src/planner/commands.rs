@@ -9,9 +9,26 @@ impl Planner {
         self.changed_with(None, cx);
     }
     fn changed_with(&mut self, grid: Option<GridChange>, cx: &mut Context<Self>) {
+        self.keep_head();
         self.commit(grid, cx);
         self.refresh(cx);
         self.sound_changed(cx);
+    }
+    /// What was before the playhead may be longer or shorter now: it stays on the music it was on. While the mix plays
+    /// the sound itself tells where it is
+    pub(super) fn keep_head(&mut self) {
+        if self.sound.is_active() {
+            return;
+        }
+        let old = self.laid.leading(self.head).map(|j| &self.laid.clips[j]);
+        if let Some((was, now)) = old.and_then(|was| Some((was, self.mix.clips.iter().find(|c| c.id == was.id)?))) {
+            let played = was.repeats().carry(self.laid.to_played(was, self.head), &now.repeats());
+            self.head = self.mix.from_played(now, played).max(now.start).min(now.end);
+        }
+    }
+    /// The playhead was put where it belongs already, or is to stay where it is on the screen
+    pub(crate) fn head_is_laid(&mut self) {
+        self.laid.clone_from(&self.mix);
     }
     /// Shows a mix, or another state of it
     pub(super) fn show_mix(&mut self, select: usize, cx: &mut Context<Self>) {
@@ -23,6 +40,7 @@ impl Planner {
     pub(super) fn refresh(&mut self, cx: &mut Context<Self>) {
         self.select(self.selected);
         self.head = self.head.min(self.mix.total());
+        self.head_is_laid();
         self.offer(cx);
         self.warm(cx);
         self.load_rows(cx);
@@ -49,6 +67,7 @@ impl Planner {
         let start = self.mix.clips[at].start;
         if !self.sound.is_active() && self.list.offer_after == OfferAfter::Playhead {
             self.head = start;
+            self.head_is_laid();
         }
         self.edited(at, cx);
         self.view.reveal(start);
@@ -92,6 +111,7 @@ impl Planner {
         };
         if edge == Edge::Start && !self.sound.is_active() {
             self.head = self.mix.clips[j].start;
+            self.head_is_laid();
         }
         self.changed(cx);
         self.view.reveal(self.head);
