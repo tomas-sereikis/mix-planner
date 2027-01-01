@@ -8,8 +8,6 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, RwLock};
 
-/// At once, so the computer stays usable while a whole library is measured
-const THREADS: usize = 4;
 /// A part counts as alike when it is among the nearest of all
 const CLOSE: f64 = 10.0;
 
@@ -55,7 +53,7 @@ impl Sounds {
         }
         let me = self.clone();
         std::thread::spawn(move || {
-            if let Some(pool) = super::aside(THREADS) {
+            if let Some(pool) = super::aside() {
                 // One that cannot be read is left out
                 pool.install(|| jobs.par_iter().for_each(|job| drop(me.get(job))));
             }

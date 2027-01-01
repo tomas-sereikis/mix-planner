@@ -126,7 +126,8 @@ impl Planner {
                 return hit;
             }
         }
-        self.handle_hit(x, y, lanes)
+        self.sign_hit(x, y, lanes)
+            .or_else(|| self.handle_hit(x, y, lanes))
             .or_else(|| self.loop_hit(x, y, lanes).or_else(|| self.cut_hit(x, y, lanes)))
             .or_else(|| self.clip_hit(x, y, lanes))
             .or_else(|| self.overlap_hit(x, y, lanes))
@@ -164,12 +165,14 @@ impl Planner {
             (left..=right).contains(&x) && (lanes.top(j)..lanes.top(j) + lanes.lane).contains(&y)
         })
     }
+    /// The key or volume in a title line. The line of the bass swap may run over it
+    fn sign_hit(&self, x: f64, y: f64, lanes: Lanes) -> Option<Hit> {
+        let j = self.clip_at(x, y, lanes).filter(|&j| y < lanes.top(j) + HEADER && x < buttons(&self.mix, &self.view, j).0)?;
+        let on_sign = |&&(hit, left, right): &&KeyPlace| hit.clip() == Some(j) && (left..right).contains(&x);
+        self.key_places.iter().find(on_sign).map(|sign| sign.0)
+    }
     fn clip_hit(&self, x: f64, y: f64, lanes: Lanes) -> Option<Hit> {
         let j = self.clip_at(x, y, lanes)?;
-        let on_sign = |&&(hit, left, right): &&KeyPlace| hit.clip() == Some(j) && (left..right).contains(&x) && y < lanes.top(j) + HEADER;
-        if let Some(&(hit, ..)) = self.key_places.iter().find(on_sign) {
-            return Some(hit);
-        }
         let place = span(&self.mix, &self.view, j);
         let edge = [Edge::Start, Edge::End].into_iter().find(|&e| (x - edge_x(place, e)).abs() <= 12.0);
         Some(edge.map_or(Hit::Clip(j), |e| Hit::Edge(j, e)))

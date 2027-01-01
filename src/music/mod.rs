@@ -1,8 +1,7 @@
 //! The music itself: Traktor's collection, sound files, and what can be told from their sound.
-/// Threads for work that can wait: whatever is played or drawn goes first
-fn aside(threads: usize) -> Option<rayon::ThreadPool> {
-    let last = |_| drop(thread_priority::set_current_thread_priority(thread_priority::ThreadPriority::Min));
-    rayon::ThreadPoolBuilder::new().num_threads(threads).start_handler(last).build().ok()
+/// Threads for work that can wait. Only a few, but not put behind everything else: on a busy computer they would never get a turn
+fn aside() -> Option<rayon::ThreadPool> {
+    rayon::ThreadPoolBuilder::new().num_threads(2).build().ok()
 }
 
 pub mod audio;

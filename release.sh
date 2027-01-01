@@ -9,6 +9,8 @@ keys="${MIXPLANNER_KEYS:-$HOME/.config/mix-planner-signing}"
 [[ "$(git branch --show-current)" == main && -z "$(git status --porcelain)" ]] || { echo "Everything has to be committed on main first" >&2; exit 1 }
 git pull -q --ff-only
 ./check.sh
+# The same as on GitHub, where there is only made-up music
+MIXPLANNER_MADE_UP=1 nice cargo test --test window
 # Until it is published the number stays what it was
 trap 'git checkout -q Cargo.toml Cargo.lock' ERR INT
 tag="v$(./version.sh "$1")"

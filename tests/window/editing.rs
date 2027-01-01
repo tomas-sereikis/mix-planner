@@ -353,8 +353,9 @@ fn volume() {
     let mut desk = Desk::with_set("volume", 3);
     desk.until("analysed", |p| p.mix.clips.iter().all(|c| c.track.loudness.is_some()));
     let mix = desk.mix();
-    let even: Vec<f64> = mix.clips.iter().map(|c| c.track.loudness.unwrap() + c.decibels()).collect();
-    assert!(even.iter().all(|e| (e - even[0]).abs() < 1e-9), "{even:?}");
+    // One that is very quiet is turned up only so far
+    let even: Vec<f64> = mix.clips.iter().filter(|c| c.matching() < 6.0).map(|c| c.track.loudness.unwrap() + c.decibels()).collect();
+    assert!(even.windows(2).all(|e| (e[0] - e[1]).abs() < 1e-9), "{even:?}");
     // As it is really played
     let loud = |mix: &Mix, j: usize| {
         let mut part = mix_planner::score::Score::new(mix).parts().swap_remove(j);
